@@ -109,8 +109,8 @@ Every player is dealt **all three specials at game start** (`WARRANT`, `DRAGNET`
 
 | Special | Effect |
 |---------|--------|
-| **Warrant** | Search one player's kit — you privately see **everything** they hold (items AND specials) and **take one thing** of your choice (respecting your regular-item caps; specials are cap-exempt). The victim learns they were searched and what vanished — never by whom. |
-| **Dragnet** | Privately see **every player's items**. Specials stay dark — only a search reveals those. |
+| **Warrant** *(INQUEST)* | Search one player's **Relics (regular items) ONLY** — their Rites (specials) stay completely hidden and are **never stealable**. Take **one Relic** of your choice (respecting your regular-item caps). If the target holds **0 Relics** (even if they hold Rites), Warrant is consumed cleanly with no pending pick and reports **No Relics held**. The victim learns they were searched and what vanished — never by whom. |
+| **Dragnet** *(VISION)* | Privately see **every living player's full inventory** — **both Relics (regular items) AND Rites (specials)**. |
 | **Handler** | During **any** player's decision phase (bot turns pause ~5s to aim), silently re-aim their coming shot: you pick the real target **now**, from shots they could legally take (their Terms respected; **in 1v1 with 2 players remaining, self-redirect is blocked**) — and they are told **nothing**. They keep aiming and firing normally; the bullet simply lands where you pointed. To the whole table — record included — it reads as **their** shot at **your** target. The shooter learns only from the damage, and can never prove they aimed elsewhere; if you picked the same target they did, they never know at all. Even a timed-out shot obeys the seize. First seize locks the trigger in escrow — a second Handler that turn is privately refused, and if a mid-decision Flip invalidates the seized target the escrowed Handler is refunded and the shooter's chosen shot proceeds. The clock is untouched. |
 
 ---

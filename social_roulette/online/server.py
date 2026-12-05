@@ -17,6 +17,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from social_roulette.engine.state import player_by_id
 from social_roulette.online import storage
 from social_roulette.online.room import Room, IllegalAction
 
@@ -54,9 +55,62 @@ def _caller(request):
     return client.host if client and getattr(client, "host", None) else "?"
 
 
+RECLAIM_GRACE_S = 8.0                       # live-match Tier-2 disconnect grace window (BF-03)
+MAX_PRIOR_PIDS = 16                         # cap prior_pids per seat (BF-09)
+_SENSITIVE_RECORD_KEYS = frozenset({"pid", "prior_pids", "member_pids"})
+
+
+def _is_throttled(key, limit, window, now=None):
+    now = time.time() if now is None else now
+    q = _HITS.get(key)
+    if not q:
+        return False
+    while q and q[0] <= now - window:
+        q.popleft()
+    return len(q) >= limit
+
+
+def _norm_initials(s):
+    return re.sub(r"\s+", "", str(s or "").strip().upper())
+
+
+def _norm_portrait(val):
+    if isinstance(val, bool):
+        return None
+    try:
+        v = int(val)
+    except (TypeError, ValueError):
+        return None
+    return v if 0 <= v <= 11 else None
+
+
+def _add_prior_pid(existing, old_pid, active_pid=None):
+    out = [x for x in (existing or ()) if x and x != active_pid]
+    if old_pid and old_pid != active_pid:
+        if old_pid in out:
+            out.remove(old_pid)
+        out.append(old_pid)
+    if len(out) > MAX_PRIOR_PIDS:
+        out = out[-MAX_PRIOR_PIDS:]
+    return out
+
+
+def _serialize_house_seats(house_seats):
+    return {
+        str(k): {
+            "name": v["name"],
+            "portrait": v["portrait"],
+            **({"pid": v["pid"]} if v.get("pid") else {}),
+            **({"prior_pids": list(v["prior_pids"])[-MAX_PRIOR_PIDS:]} if v.get("prior_pids") else {}),
+            **({"host": True} if v.get("host") else {}),
+        }
+        for k, v in house_seats.items()
+    }
+
+
 def _strip_pids(obj):
     if isinstance(obj, dict):
-        return {k: _strip_pids(v) for k, v in obj.items() if k != "pid"}
+        return {k: _strip_pids(v) for k, v in obj.items() if k not in _SENSITIVE_RECORD_KEYS}
     if isinstance(obj, list):
         return [_strip_pids(v) for v in obj]
     return obj
@@ -231,7 +285,16 @@ def _persist(lb):
         return
     entry = {"t": time.time(), "gen": lb.room.gen, "snapshot": lb.room.to_dict()}
     if lb.house_seats:
-        entry["house_seats"] = {str(k): v for k, v in lb.house_seats.items()}
+        entry["house_seats"] = _serialize_house_seats(lb.house_seats)
+    member_pids = {
+        str(m["seat"]): {
+            "pid": m["pid"],
+            "prior_pids": list(m.get("prior_pids") or ())[-MAX_PRIOR_PIDS:],
+        }
+        for m in lb.members if m.get("seat") is not None
+    }
+    if member_pids:
+        entry["member_pids"] = member_pids
     storage.session_append(lb.code, entry)
     if lb.room.winner is not None:
         storage.session_append(lb.code, {"ended": lb.room.winner, "t": time.time()})
@@ -262,51 +325,53 @@ async def _hold_watch(lb, since):
     await _broadcast_views(lb, payloads)
 
 
+def _sync_hold_locked(lb):
+    """Reconcile hold state inside lb.lock. Returns True if hold state changed."""
+    r = lb.room
+    if r is None or r.winner is not None:
+        return False
+    missing = sorted(m["seat"] for m in lb.members
+                     if m["seat"] is not None and m["ws"] is None
+                     and m["seat"] in r.human)
+    if missing and r.held_since is None:
+        r.hold(missing)
+        r.hold_chooser = _appoint_chooser(lb)
+        if lb.deadline_task is not None:     # the frozen clock must not fire
+            lb.deadline_task.cancel()
+            lb.deadline_task = None
+        if lb.hold_task is not None:
+            lb.hold_task.cancel()
+        lb.hold_task = asyncio.create_task(_hold_watch(lb, r.held_since))
+        return True
+    if missing and r.held_since is not None and set(missing) != r.hold_missing:
+        r.hold(missing)                      # another agent left / one came back
+        r.hold_chooser = _appoint_chooser(lb)
+        return True
+    if not missing and r.held_since is not None and lb.cold:
+        if r.hold_missing:
+            r.hold_missing = set()
+            r.hold_chooser = _appoint_chooser(lb)
+            return True
+        return False
+    if not missing and r.held_since is not None and not lb.cold:
+        r.release()                          # all aboard — 3·2·1 rides the new deadline
+        if lb.hold_task is not None:         # (cold cars wait for the READY VOTE instead)
+            lb.hold_task.cancel()
+            lb.hold_task = None
+        return True
+    return False
+
+
 async def _sync_hold(lb):
     """Reconcile the hold with who is actually connected (call on every drop and
     rejoin). Enters, refreshes, or releases the hold; broadcasts on change."""
     changed = False
     payloads = None
     async with lb.lock:
-        r = lb.room
-        if r is None or r.winner is not None:
-            return
-        missing = sorted(m["seat"] for m in lb.members
-                         if m["seat"] is not None and m["ws"] is None
-                         and m["seat"] in r.human)
-        if missing and r.held_since is None:
-            r.hold(missing)
-            r.hold_chooser = _appoint_chooser(lb)
-            if lb.deadline_task is not None:     # the frozen clock must not fire
-                lb.deadline_task.cancel()
-                lb.deadline_task = None
-            if lb.hold_task is not None:
-                lb.hold_task.cancel()
-            lb.hold_task = asyncio.create_task(_hold_watch(lb, r.held_since))
+        changed = _sync_hold_locked(lb)
+        if changed:
             _persist(lb)
             payloads = _capture_payloads(lb, events=False)
-            changed = True
-        elif missing and r.held_since is not None and set(missing) != r.hold_missing:
-            r.hold(missing)                      # another agent left / one came back
-            r.hold_chooser = _appoint_chooser(lb)
-            _persist(lb)
-            payloads = _capture_payloads(lb, events=False)
-            changed = True
-        elif not missing and r.held_since is not None and lb.cold:
-            if r.hold_missing:
-                r.hold_missing = set()
-                r.hold_chooser = _appoint_chooser(lb)
-                _persist(lb)
-                payloads = _capture_payloads(lb, events=False)
-                changed = True
-        elif not missing and r.held_since is not None and not lb.cold:
-            r.release()                          # all aboard — 3·2·1 rides the new deadline
-            if lb.hold_task is not None:         # (cold cars wait for the READY VOTE instead)
-                lb.hold_task.cancel()
-                lb.hold_task = None
-            _persist(lb)
-            payloads = _capture_payloads(lb, events=False)
-            changed = True
     if changed:
         await _broadcast_views(lb, payloads)     # release path re-arms the deadline here
 
@@ -341,6 +406,7 @@ async def _depart(lb, me, ws):
                 LOBBIES.pop(lb.code, None)
         else:
             me["ws"] = None        # seat held; the papers reclaim it
+            me["disconnected_at"] = time.time()
             action = "hold"
     if action == "lobby":
         await _lobby_state(lb)
@@ -366,19 +432,43 @@ def restore_sessions():
             lb = Lobby(code)
             lb.seats = meta.get("seats", 5)
             lb.room = Room.from_dict(last["snapshot"])
-            lb.house_seats = {int(k): v for k, v in last.get("house_seats", {}).items()}
+            lb.house_seats = {}
+            for k, v in last.get("house_seats", {}).items():
+                lb.house_seats[int(k)] = {
+                    "name": v["name"],
+                    "portrait": v["portrait"],
+                    "pid": v.get("pid"),
+                    "prior_pids": list(v.get("prior_pids") or ())[-MAX_PRIOR_PIDS:],
+                    "host": bool(v.get("host")),
+                }
+            saved_pids = last.get("member_pids") or {}
             lb.members = []
             for mm in meta.get("members", []):
                 s = mm.get("seat")
                 if s in lb.room.human:
+                    sp = saved_pids.get(str(s)) if isinstance(saved_pids, dict) else None
+                    active_pid = (sp.get("pid") if isinstance(sp, dict) and sp.get("pid") else mm["pid"])
+                    prior = _add_prior_pid(
+                        sp.get("prior_pids") if isinstance(sp, dict) else (),
+                        mm["pid"],
+                        active_pid=active_pid,
+                    )
                     lb.members.append({
-                        "pid": mm["pid"], "name": mm["initials"],
+                        "pid": active_pid, "name": mm["initials"],
                         "portrait": mm["portrait"], "seat": s,
                         "ws": None, "host": False, "ready": False,
-                        "tutorial_vote": False,
+                        "tutorial_vote": False, "prior_pids": prior,
+                        "disconnected_at": None,
                     })
-                elif s is not None and s not in lb.house_seats:
-                    lb.house_seats[s] = {"name": mm["initials"], "portrait": mm["portrait"]}
+                elif s is not None:
+                    if s not in lb.house_seats:
+                        lb.house_seats[s] = {
+                            "name": mm["initials"], "portrait": mm["portrait"],
+                            "pid": mm["pid"], "prior_pids": [], "host": False,
+                        }
+                    elif not lb.house_seats[s].get("pid"):
+                        lb.house_seats[s]["pid"] = mm["pid"]
+                    lb.room.house_seats.add(s)
             if lb.members:
                 lb.members[0]["host"] = True
             lb.room.hold(set(lb.room.human))
@@ -432,8 +522,16 @@ async def _apply_hold_choice(lb, seat, kind):
                 r.human.discard(s)
                 mm = next((x for x in lb.members if x["seat"] == s), None)
                 if mm:
-                    lb.house_seats[s] = {"name": mm["name"], "portrait": mm["portrait"]}
+                    lb.house_seats[s] = {
+                        "name": mm["name"],
+                        "portrait": mm["portrait"],
+                        "pid": mm["pid"],
+                        "prior_pids": list(mm.get("prior_pids") or ())[-MAX_PRIOR_PIDS:],
+                        "host": bool(mm.get("host")),
+                    }
                     lb.members.remove(mm)
+            if lb.members and not any(m.get("host") for m in lb.members):
+                lb.members[0]["host"] = True
             if evicted:
                 if hasattr(r, "evict_seats"):
                     r.evict_seats(evicted)
@@ -477,7 +575,7 @@ async def _apply_hold_choice(lb, seat, kind):
             # END THE LINE: no verdict; the record closes and opens for download
             entry = {"t": time.time(), "gen": r.gen, "snapshot": r.to_dict()}
             if lb.house_seats:
-                entry["house_seats"] = {str(k): v for k, v in lb.house_seats.items()}
+                entry["house_seats"] = _serialize_house_seats(lb.house_seats)
             if not lb.in_tutorial:
                 storage.session_append(lb.code, entry)
                 storage.session_append(lb.code, {"ended": "abandoned", "t": time.time()})
@@ -675,18 +773,211 @@ async def record_get(code: str):
                              else "no such record"}, status_code=st)
     with open(path, encoding="utf-8") as f:
         lines = f.readlines()
-    if lines and lines[0].strip():
+    cleaned = []
+    for raw in lines:
+        if not raw.strip():
+            continue
         try:
-            meta = json.loads(lines[0])
-            lines[0] = json.dumps(_strip_pids(meta)) + "\n"
+            cleaned.append(json.dumps(_strip_pids(json.loads(raw))) + "\n")
         except json.JSONDecodeError:
-            pass
+            continue
     filename = "mercy-" + code.upper() + ".jsonl"
     return Response(
-        content="".join(lines),
+        content="".join(cleaned),
         media_type="application/jsonl",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+
+def _seat_is_alive(room, seat):
+    try:
+        return bool(player_by_id(room.state, seat).alive)
+    except (StopIteration, ValueError):
+        return False
+
+
+def _restore_house_seat_locked(target_lb, seat, prof, ws):
+    """Pop a Shade-taken seat from target_lb.house_seats and rebind to human."""
+    hs = target_lb.house_seats.pop(seat)
+    if hasattr(target_lb.room, "reclaim_house_seat"):
+        target_lb.room.reclaim_house_seat(seat)
+    else:
+        target_lb.room.human.add(seat)
+        target_lb.room.house_seats.discard(seat)
+    prior = _add_prior_pid(hs.get("prior_pids"), hs.get("pid"), active_pid=prof["pid"])
+    has_host = any(m.get("host") for m in target_lb.members)
+    target_me = {
+        "pid": prof["pid"],
+        "name": hs["name"],
+        "portrait": hs["portrait"],
+        "seat": seat,
+        "ws": ws,
+        "host": bool(hs.get("host")) and not has_host,
+        "ready": False if target_lb.cold else True,
+        "tutorial_vote": False,
+        "prior_pids": prior,
+        "disconnected_at": None,
+    }
+    target_lb.members.append(target_me)
+    target_lb.members.sort(key=lambda m: (m["seat"] is None, m["seat"] if m["seat"] is not None else 999))
+    if not any(m.get("host") for m in target_lb.members):
+        target_lb.members[0]["host"] = True
+    return target_me
+
+
+def _reclaim_or_join_locked(target_lb, prof, ws, *, tier2_throttled=False):
+    """Resolve WS join inside target_lb.lock.
+
+    Returns (target_me, old_ws, err_code, err_msg, reclaimed, from_shade, mutated_persist, tier2_failed).
+    SECURITY INVARIANT: Tier-2 (Table Code + Initials + Portrait) NEVER matches
+    or hijacks any seat with ws is not None.
+    """
+    pid = prof["pid"]
+    initials = prof["initials"]
+    portrait = prof["portrait"]
+    norm_init = _norm_initials(initials)
+    norm_port = _norm_portrait(portrait)
+
+    if target_lb.abandoned:
+        return None, None, None, "the line has ended", False, False, False, False
+
+    in_room = target_lb.room is not None
+    ended = in_room and target_lb.room.winner is not None
+
+    # ---- Tier 1a: Exact current Soul Mark (PID) match (0s; may supersede lingering ws) ----
+    target_me = target_lb.by_pid(pid)
+    if target_me is not None:
+        old, target_me["ws"] = target_me["ws"], ws
+        target_me["disconnected_at"] = None
+        return target_me, old, None, None, False, False, False, False
+
+    if ended:
+        return None, None, None, "the line has ended", False, False, False, False
+
+    # ---- Tier 1b: Prior-PID Soul Mark fallback (0s; ONLY when currently disconnected) ----
+    prior_me = next(
+        (m for m in target_lb.members if m["ws"] is None and pid in (m.get("prior_pids") or ())),
+        None,
+    )
+    if prior_me is not None:
+        prior_me["prior_pids"] = _add_prior_pid(prior_me.get("prior_pids"), prior_me["pid"], active_pid=pid)
+        prior_me["pid"] = pid
+        prior_me["ws"] = ws
+        prior_me["disconnected_at"] = None
+        return prior_me, None, None, None, True, False, in_room, False
+
+    # ---- Tier 1c: Shade-taken seat by Soul Mark PID / prior_pids (0s; living only, non-tutorial) ----
+    if in_room and not target_lb.in_tutorial:
+        hs_seat = next(
+            (s for s, hs in target_lb.house_seats.items()
+             if hs.get("pid") == pid or pid in (hs.get("prior_pids") or ())),
+            None,
+        )
+        if hs_seat is not None:
+            if not _seat_is_alive(target_lb.room, hs_seat):
+                return None, None, "SEAT_ELIMINATED", "that soul has already fallen", False, False, False, False
+            target_me = _restore_house_seat_locked(target_lb, hs_seat, prof, ws)
+            return target_me, None, None, None, True, True, True, False
+
+    # ---- Tier 2 throttle check BEFORE running Tier 2 on a started room (BF-02) ----
+    if in_room and tier2_throttled:
+        return None, None, "RATE_LIMITED", "rate limited", False, False, False, False
+
+    # ---- Tier 2: Incognito / Lost-Tab Reclaim by (Table Code + Initials + Portrait) ----
+    # STRICTLY disconnected seats ONLY (m["ws"] is None, or Shade seat in house_seats).
+    now = time.time()
+    disc_members = []
+    reconnecting_members = []
+    for m in target_lb.members:
+        if m["ws"] is not None:
+            continue
+        if _norm_initials(m["name"]) == norm_init and _norm_portrait(m["portrait"]) == norm_port:
+            # BF-03: live non-cold matches enforce RECLAIM_GRACE_S before Tier-2 reclaim
+            disc_at = m.get("disconnected_at")
+            if in_room and not target_lb.cold and disc_at is not None and (now - disc_at) < RECLAIM_GRACE_S:
+                reconnecting_members.append(m)
+            else:
+                disc_members.append(m)
+
+    disc_house = []
+    dead_house = []
+    if in_room and not target_lb.in_tutorial:
+        for s, hs in target_lb.house_seats.items():
+            if _norm_initials(hs["name"]) == norm_init and _norm_portrait(hs["portrait"]) == norm_port:
+                if _seat_is_alive(target_lb.room, s):
+                    disc_house.append(s)
+                else:
+                    dead_house.append(s)
+
+    total_cands = len(disc_members) + len(disc_house)
+    if total_cands == 1:
+        if disc_members:
+            target_me = disc_members[0]
+            if target_me["pid"] != pid:
+                target_me["prior_pids"] = _add_prior_pid(
+                    target_me.get("prior_pids"), target_me["pid"], active_pid=pid
+                )
+                target_me["pid"] = pid
+            target_me["ws"] = ws
+            target_me["disconnected_at"] = None
+            return target_me, None, None, None, True, False, in_room, False
+        else:
+            target_me = _restore_house_seat_locked(target_lb, disc_house[0], prof, ws)
+            return target_me, None, None, None, True, True, True, False
+
+    if total_cands > 1:
+        return (
+            None, None, "RECLAIM_AMBIGUOUS",
+            "multiple disconnected seats match — restore with your Soul Mark",
+            False, False, False, in_room,
+        )
+
+    if reconnecting_members:
+        return (
+            None, None, "SEAT_RECONNECTING",
+            "that seat just disconnected — wait a moment or use your Soul Mark",
+            False, False, False, in_room,
+        )
+
+    if dead_house:
+        return (
+            None, None, "SEAT_ELIMINATED",
+            "that soul has already fallen",
+            False, False, False, in_room,
+        )
+
+    # ---- No disconnected match found ----
+    if in_room:
+        active_match = any(
+            m["ws"] is not None and (
+                pid in (m.get("prior_pids") or ())
+                or (_norm_initials(m["name"]) == norm_init and _norm_portrait(m["portrait"]) == norm_port)
+            )
+            for m in target_lb.members
+        )
+        if active_match:
+            return None, None, "SEAT_ACTIVE", "that seat is already connected", False, False, False, True
+        return None, None, None, "the car has departed", False, False, False, True
+
+    # Pre-start lobby: never hijack active members; join as new member if seats allow
+    if len(target_lb.members) >= target_lb.seats:
+        return None, None, None, "the car is full", False, False, False, False
+
+    target_me = {
+        "pid": pid,
+        "name": initials,
+        "portrait": portrait,
+        "seat": None,
+        "ws": ws,
+        "host": len(target_lb.members) == 0,
+        "ready": False,
+        "tutorial_vote": False,
+        "prior_pids": [],
+        "disconnected_at": None,
+    }
+    target_lb.members.append(target_me)
+    return target_me, None, None, None, False, False, False, False
 
 
 @app.websocket("/ws")
@@ -712,7 +1003,18 @@ async def ws(ws: WebSocket):
                 if not _allow(("look", _caller(ws)), 30, 60):
                     await _send(ws, {"type": "error", "msg": "rate limited"})
                     continue
-                code = str(msg.get("code") or "").strip().upper() or secrets.token_hex(2).upper()
+                if "create" in msg and not isinstance(msg["create"], bool):
+                    await _send(ws, {"type": "error", "msg": "bad payload"})
+                    continue
+                allow_create = msg.get("create", True)
+                raw_code = str(msg.get("code") or "").strip().upper()
+                if not raw_code:
+                    if not allow_create:
+                        await _send(ws, {"type": "error", "code": "TABLE_NOT_FOUND", "msg": "no such table"})
+                        continue
+                    code = secrets.token_hex(2).upper()
+                else:
+                    code = raw_code
                 if not CODE_RE.fullmatch(code):
                     await _send(ws, {"type": "error", "msg": "a car code is 3 to 12 letters or digits"})
                     continue
@@ -720,7 +1022,12 @@ async def ws(ws: WebSocket):
                 if not prof:                             # papers ARE the identity (spec §2)
                     await _send(ws, {"type": "error", "code": "MARK_NOT_FOUND", "msg": "papers not in order"})
                     continue
-                allow_create = msg.get("create", True)
+                # BF-03: prevent same-socket seat-hopping inside an active match
+                if (lb is not None and me is not None and lb.code == code
+                        and lb.room is not None and lb.room.winner is None
+                        and me.get("pid") != prof["pid"]):
+                    await _send(ws, {"type": "error", "msg": "already seated at this table"})
+                    continue
                 if not allow_create and code not in LOBBIES:
                     await _send(ws, {"type": "error", "code": "TABLE_NOT_FOUND", "msg": "no such table"})
                     continue
@@ -730,34 +1037,38 @@ async def ws(ws: WebSocket):
                     await _depart(lb, me, ws)
                     lb = None
                     me = None
-                target_lb = LOBBIES.setdefault(code, Lobby(code))
+                # BF-05: resolve target_lb AFTER any await _depart (zero ghost lobby resurrection)
+                if allow_create:
+                    target_lb = LOBBIES.setdefault(code, Lobby(code))
+                else:
+                    target_lb = LOBBIES.get(code)
+                    if target_lb is None:
+                        await _send(ws, {"type": "error", "code": "TABLE_NOT_FOUND", "msg": "no such table"})
+                        continue
+                caller_ip = _caller(ws)
+                tier2_throttled = _is_throttled(("reclaim_fail", caller_ip, code), 8, 60)
                 old = None
+                err_code = None
                 err_msg = None
+                reclaimed = False
+                from_shade = False
+                tier2_failed = False
                 join_payloads = None
                 in_room = False
                 async with target_lb.lock:
-                    target_me = target_lb.by_pid(prof["pid"])
-                    if target_me:                        # reconnect: reclaim seat
-                        old, target_me["ws"] = target_me["ws"], ws
-                    else:
-                        if target_lb.abandoned:
-                            err_msg = "the line has ended"
-                        elif target_lb.room is not None: # started cars accept only their own
-                            err_msg = "the car has departed"
-                        elif len(target_lb.members) >= target_lb.seats:  # the dial gates boarding (spec §3)
-                            err_msg = "the car is full"
-                        else:
-                            target_me = {
-                                "pid": prof["pid"], "name": prof["initials"],
-                                "portrait": prof["portrait"], "seat": None,
-                                "ws": ws, "host": len(target_lb.members) == 0, "ready": False,
-                                "tutorial_vote": False,
-                            }
-                            target_lb.members.append(target_me)
+                    (target_me, old, err_code, err_msg,
+                     reclaimed, from_shade, mutated_persist, tier2_failed) = _reclaim_or_join_locked(
+                        target_lb, prof, ws, tier2_throttled=tier2_throttled
+                    )
                     if err_msg is None:
                         in_room = target_lb.room is not None
+                        hold_changed = False
                         if in_room:
                             _cold_touch(target_lb)       # first rejoin starts the 5:00 signal clock
+                            hold_changed = _sync_hold_locked(target_lb)  # BF-07: atomic inside lock
+                        if mutated_persist or hold_changed:
+                            _persist(target_lb)
+                        if in_room:
                             join_payloads = _capture_payloads(target_lb, events=False)
                 if old is not None and old is not ws:
                     try:                                 # evict the lingering socket NOW —
@@ -765,16 +1076,28 @@ async def ws(ws: WebSocket):
                     except Exception:
                         pass
                 if err_msg is not None:
-                    await _send(ws, {"type": "error", "msg": err_msg})
+                    if tier2_failed:
+                        _allow(("reclaim_fail", caller_ip, code), 8, 60)
+                    err_payload = {"type": "error", "msg": err_msg}
+                    if err_code:
+                        err_payload["code"] = err_code
+                    await _send(ws, err_payload)
                     continue
                 lb = target_lb
                 me = target_me
-                await _send(ws, {"type": "joined", "seat": me["seat"], "pid": me["pid"], "host": me["host"]})
+                await _send(ws, {
+                    "type": "joined",
+                    "code": lb.code,
+                    "seat": me["seat"],
+                    "pid": me["pid"],
+                    "host": me["host"],
+                    "reclaimed": reclaimed,
+                    "from_shade": from_shade,
+                })
                 if not in_room:
                     await _lobby_state(lb)
                 else:
                     await _broadcast_views(lb, join_payloads)
-                    await _sync_hold(lb)                 # a rejoin may release the held car
 
             elif t == "leave" and lb and me:
                 left_ok = False
@@ -809,9 +1132,17 @@ async def ws(ws: WebSocket):
                 async with lb.lock:
                     r = lb.room
                     if r is not None:
-                        lb.house_seats[seat] = {"name": me["name"], "portrait": me["portrait"]}
+                        lb.house_seats[seat] = {
+                            "name": me["name"],
+                            "portrait": me["portrait"],
+                            "pid": me["pid"],
+                            "prior_pids": list(me.get("prior_pids") or ())[-MAX_PRIOR_PIDS:],
+                            "host": bool(me.get("host")),
+                        }
                         if me in lb.members:
                             lb.members.remove(me)
+                        if lb.members and not any(m.get("host") for m in lb.members):
+                            lb.members[0]["host"] = True
                         r.release_human_to_bot(seat)
                         _persist(lb)
                         payloads = _capture_payloads(lb)

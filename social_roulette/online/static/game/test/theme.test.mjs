@@ -49,3 +49,48 @@ test("seatName: roster (string keys) wins, truncated 8 upper; bots get codenames
   assert.equal(THEME.CODENAMES.length, 12);
   assert.equal(new Set(THEME.CODENAMES).size, 12);
 });
+
+test("VISION/INQUEST post-flip copy and canonical ERROR_MAP parity", () => {
+  assert.ok(
+    THEME.COPY.visionSub.includes("RELICS & RITES"),
+    `COPY.visionSub must include "RELICS & RITES", got: ${THEME.COPY.visionSub}`
+  );
+  assert.equal(
+    THEME.COPY.visionSub.includes("RITES STAY HIDDEN"),
+    false,
+    `COPY.visionSub must not say "RITES STAY HIDDEN", got: ${THEME.COPY.visionSub}`
+  );
+  assert.match(
+    THEME.SPECIALS.DRAGNET.blurb,
+    /RELICS\s*&\s*RITES/i,
+    `DRAGNET.blurb must mention Relics & Rites, got: ${THEME.SPECIALS.DRAGNET.blurb}`
+  );
+  assert.match(
+    THEME.SPECIALS.WARRANT.blurb,
+    /RELIC/i,
+    `WARRANT.blurb must restrict INQUEST to Relics, got: ${THEME.SPECIALS.WARRANT.blurb}`
+  );
+  assert.equal(
+    /TAKE ONE THING/i.test(THEME.SPECIALS.WARRANT.blurb),
+    false,
+    `WARRANT.blurb must not say "TAKE ONE THING", got: ${THEME.SPECIALS.WARRANT.blurb}`
+  );
+
+  for (const [raw, forbiddenWord] of [
+    ["the line has ended", "line"],
+    ["can only trade with a living teammate", "teammate"],
+    ["no handler left", "handler"],
+  ]) {
+    assert.ok(
+      Object.prototype.hasOwnProperty.call(THEME.ERROR_MAP, raw),
+      `ERROR_MAP missing canonical mapping for "${raw}"`
+    );
+    const mapped = THEME.formatError(raw);
+    assert.ok(mapped && mapped.length > 0, `formatError("${raw}") must return non-empty string`);
+    assert.equal(
+      mapped.toLowerCase().includes(forbiddenWord),
+      false,
+      `formatError("${raw}") still leaks legacy word "${forbiddenWord}": "${mapped}"`
+    );
+  }
+});

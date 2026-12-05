@@ -1,4 +1,4 @@
-"""Comprehensive test suite for the 13-step click-gated interactive tutorial & lobby opt-in protocol."""
+"""Comprehensive test suite for the 10-step Real-Action Interactive Tutorial & lobby opt-in protocol."""
 import json
 import re
 
@@ -9,7 +9,12 @@ from social_roulette.engine.constants import POINT_VALUE, Item
 from social_roulette.online import server, storage
 from social_roulette.online.room import Room
 from social_roulette.online.server import app
-from social_roulette.online.tutorial import TutorialRoom, _BEATS, _STEPS
+from social_roulette.online.tutorial import (
+    FORBIDDEN_PASSIVE_TARGETS,
+    TutorialRoom,
+    _BEATS,
+    _STEPS,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -101,29 +106,53 @@ def test_lobby_tutorial_vote_toggle_broadcast():
         assert lob1["tutorial_votes"] == 0 and lob1["tutorial_enabled"] is False
 
 
-def test_tutorial_cognitive_load_budget_and_zero_legacy_strings():
-    """All 13 steps must satisfy strict cognitive-load ceilings and zero legacy Meridian/train strings."""
-    assert len(_STEPS) == 13
-    assert len(_BEATS) == 13
+def test_tutorial_zero_fake_clicks_and_cognitive_load_budget():
+    """All 10 steps enforce fake_click_steps == 0, strict copy ceilings, and zero legacy strings."""
+    assert len(_STEPS) == 10
+    assert len(_BEATS) == 10
     legacy = re.compile(
-        r"\b(DRAGNET|GEIGER|PASSPORT|SHAKEDOWN|WARRANT|HANDLER|MAGNET|POISON|TERMS|CONDUCTOR|TRAIN|MERIDIAN|PAPERS|MANIFEST)\b",
+        r"\b(DRAGNET|GEIGER|PASSPORT|SHAKEDOWN|WARRANT|HANDLER|MAGNET|POISON|TERMS|CONDUCTOR|TRAIN|MERIDIAN|PAPERS|MANIFEST|THE EYE)\b",
         re.I,
     )
-    for idx in range(1, 14):
+    fake_click_steps = 0
+    for idx in range(1, 11):
         st = _STEPS[idx]
         assert "\n" not in st["cue"]
         assert "\n" not in st["reward_msg"]
         assert len(st["cue"]) <= 65, f"Step {idx} cue too long: {st['cue']!r}"
         assert len(st["reward_msg"]) <= 65, f"Step {idx} reward too long: {st['reward_msg']!r}"
-        assert not legacy.search(st["cue"]), f"Legacy string in step {idx} cue: {st['cue']!r}"
-        assert not legacy.search(st["reward_msg"]), f"Legacy string in step {idx} reward: {st['reward_msg']!r}"
+        assert not legacy.search(st["cue"]), f"Legacy/banned string in step {idx} cue: {st['cue']!r}"
+        assert not legacy.search(st["reward_msg"]), f"Legacy/banned string in step {idx} reward: {st['reward_msg']!r}"
+
+        # Structural fake_click_steps == 0 check: zero passive/dead canvas targets
+        if st["target_canvas_kind"] in FORBIDDEN_PASSIVE_TARGETS:
+            fake_click_steps += 1
+        if any(p in FORBIDDEN_PASSIVE_TARGETS for p in st.get("sub_path", [])):
+            fake_click_steps += 1
+
+        if idx == 1:
+            assert st["interaction_kind"] == "coach_button"
+            assert st["advance_mode"] == "coach_next"
+            assert st["target_selector"] == "#tut-next-btn"
+            assert st["target_canvas_kind"] is None
+        elif idx == 10:
+            assert st["interaction_kind"] == "handoff_button"
+            assert st["advance_mode"] == "handoff"
+            assert st["target_selector"] == "#tut-enter-real"
+            assert st["target_canvas_kind"] is None
+        else:
+            assert st["interaction_kind"] == "real_action"
+            assert st["advance_mode"] == "server_action"
+            assert st["target_canvas_kind"] is not None
+
+    assert fake_click_steps == 0
 
 
-def test_solo_tutorial_all_13_steps_to_clean_real_match():
-    """Walk through ALL 13 interactive hands-on micro-steps on the real engine -> clean real match."""
+def test_solo_tutorial_all_10_real_action_steps_to_clean_real_match():
+    """Walk through ALL 10 real-action tutorial steps end-to-end -> clean real match."""
     client = TestClient(app)
     p1 = _pid("S", "K", 3)
-    code = "TUT13"
+    code = "TUT10"
 
     with client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "join", "code": code, "pid": p1})
@@ -135,117 +164,116 @@ def test_solo_tutorial_all_13_steps_to_clean_real_match():
         ws.send_json({"type": "start"})
         v = ws.receive_json()
 
-        # Step 1: inspect_self (client_ack)
+        # Step 1: orientation (explicit NEXT button -> coach_next)
         assert v["tutorial"]["active"] is True
         assert v["tutorial"]["step"] == 1
-        assert v["tutorial"]["total_steps"] == 13
-        assert v["tutorial"]["step_id"] == "inspect_self"
+        assert v["tutorial"]["total_steps"] == 10
+        assert v["tutorial"]["step_id"] == "orientation"
+        assert v["tutorial"]["advance_mode"] == "coach_next"
         assert v["tutorial"]["suppress_timer"] is True
         assert not storage.session_path(code).exists()
 
-        ws.send_json({"type": "tutorial_ack", "step_id": "inspect_self", "step": 1})
+        ws.send_json({"type": "tutorial_ack", "step_id": "orientation", "step": 1})
         v = ws.receive_json()
         assert v["tutorial"]["step"] == 2
-        assert v["tutorial"]["step_id"] == "inspect_chamber"
+        assert v["tutorial"]["step_id"] == "shoot_self_blank"
         assert v["tutorial"]["last_reward"]
 
-        # Step 2: inspect_chamber (client_ack)
-        ws.send_json({"type": "tutorial_ack", "step_id": "inspect_chamber", "step": 2})
-        v = ws.receive_json()
-        assert v["tutorial"]["step"] == 3
-        assert v["tutorial"]["step_id"] == "open_move"
-
-        # Step 3: open_move (client_ack)
-        ws.send_json({"type": "tutorial_ack", "step_id": "open_move", "step": 3})
-        v = ws.receive_json()
-        assert v["tutorial"]["step"] == 4
-        assert v["tutorial"]["step_id"] == "shoot_self_blank"
-
-        # Step 4: shoot_self_blank -> real BLANK shot + Bonus Turn
+        # Step 2: shoot_self_blank -> real BLANK shot + Bonus Turn
         self_shoot = next(a for a in v["legal"] if a["kind"] == "shoot" and a["target"] == v["you"])
         ws.send_json({"type": "action", "i": self_shoot["i"]})
         v = ws.receive_json()
         shot_ev = next(e for e in v["events"] if e["type"] == "shot")
         assert shot_ev["bullet"] == "BLANK"
-        assert v["tutorial"]["step"] == 5
-        assert v["tutorial"]["step_id"] == "open_relics"
-
-        # Step 5: open_relics (client_ack)
-        ws.send_json({"type": "tutorial_ack", "step_id": "open_relics", "step": 5})
-        v = ws.receive_json()
-        assert v["tutorial"]["step"] == 6
+        assert v["tutorial"]["step"] == 3
         assert v["tutorial"]["step_id"] == "cast_omen"
 
-        # Step 6: cast_omen (GEIGER) -> private scan populated
+        # Step 3: cast_omen (GEIGER) -> real private scan populated
         omen_act = next(a for a in v["legal"] if a["kind"] == "item" and a["item"] == "GEIGER")
         ws.send_json({"type": "action", "i": omen_act["i"]})
         v = ws.receive_json()
         assert v["scan"] is not None
-        assert v["tutorial"]["step"] == 7
+        assert v["scan"]["of"] == 2 and v["scan"]["live"] == 1
+        assert v["tutorial"]["step"] == 4
         assert v["tutorial"]["step_id"] == "arm_venom"
 
-        # Step 7: arm_venom (POISON) -> poison_armed True
+        # Step 4: arm_venom (POISON) -> real poison_armed True
         venom_act = next(a for a in v["legal"] if a["kind"] == "item" and a["item"] == "POISON")
         ws.send_json({"type": "action", "i": venom_act["i"]})
         v = ws.receive_json()
         assert v["poison_armed"] is True
-        assert v["tutorial"]["step"] == 8
+        assert v["tutorial"]["step"] == 5
         assert v["tutorial"]["step_id"] == "shoot_enemy_live"
 
-        # Step 8: shoot_enemy_live -> real LIVE shot on enemy
+        # Step 5: shoot_enemy_live -> real LIVE shot on enemy drops enemy Grace
         my_team = next(p["team"] for p in v["players"] if p["id"] == v["you"])
         enemy_id = next(p["id"] for p in v["players"] if p["alive"] and p["team"] != my_team)
+        enemy_cover_before = next(p["cover"] for p in v["players"] if p["id"] == enemy_id)
         enemy_shoot = next(a for a in v["legal"] if a["kind"] == "shoot" and a["target"] == enemy_id)
         ws.send_json({"type": "action", "i": enemy_shoot["i"]})
         v = ws.receive_json()
         shot_ev2 = next(e for e in v["events"] if e["type"] == "shot")
         assert shot_ev2["bullet"] == "LIVE"
-        assert v["tutorial"]["step"] == 9
+        assert shot_ev2["target"] == enemy_id
+        enemy_cover_after = next(p["cover"] for p in v["players"] if p["id"] == enemy_id)
+        assert enemy_cover_after < enemy_cover_before or shot_ev2["damage"] >= 1
+        assert v["tutorial"]["step"] == 6
         assert v["tutorial"]["step_id"] == "offer_ally"
         assert v["phase"] == "talk"
 
-        # Step 9: premature proceed is blocked!
+        # Step 6: premature proceed & empty offer are both blocked!
         ws.send_json({"type": "proceed"})
-        err = ws.receive_json()
-        assert err["type"] == "error"
-
-        # Step 9: send private OFFER to living ally -> advances to Step 10 in decision phase
+        assert ws.receive_json()["type"] == "error"
         ally_id = v["tutorial"]["target_meta"]["ally_id"]
         assert ally_id is not None
+        ws.send_json({"type": "trade_offer", "to": ally_id, "give": [], "want": []})
+        assert ws.receive_json()["type"] == "error"
+
+        # Step 6: send real private OFFER to living ally -> advances to Step 7 in decision phase
         ws.send_json({"type": "trade_offer", "to": ally_id, "give": ["MAGNET"], "want": []})
         v = ws.receive_json()
-        assert v["tutorial"]["step"] == 10
+        assert v["tutorial"]["step"] == 7
         assert v["tutorial"]["step_id"] == "convert_soul"
         assert v["phase"] == "decision"
 
-        # Step 10: convert_soul -> pay >= 5 pts to flip an enemy
+        # Step 7: convert_soul -> real Flip paying >= 5 pts
         flip_act = next(a for a in v["legal"] if a["kind"] == "flip")
         pay_items = _pick_payment(v["your_hand"], flip_act["cost"])
         ws.send_json({"type": "flip", "target": flip_act["target"], "items": pay_items})
         v = ws.receive_json()
-        assert v["tutorial"]["step"] == 11
+        assert v["tutorial"]["step"] == 8
         assert v["tutorial"]["step_id"] == "pay_toll"
         assert v["phase"] == "tax"
 
-        # Step 11: pay_toll -> all 3 tiers legal, settle Tier 6
+        # Step 8: pay_toll -> all 3 tiers legal, settle Tier 6
         tiers = {a["tier"] for a in v["legal"] if a["kind"] == "tax"}
         assert tiers == {0, 4, 6}
         pay6 = _pick_payment(v["your_hand"], 6)
         ws.send_json({"type": "tax", "tier": 6, "items": pay6})
         v = ws.receive_json()
-        assert v["tutorial"]["step"] == 12
+        assert v["tutorial"]["step"] == 9
         assert v["tutorial"]["step_id"] == "cast_rite"
 
-        # Step 12: cast_rite (VISION / DRAGNET) -> advances to Step 13 completion handoff
+        # Step 9: cast_rite (flipped VISION / DRAGNET) -> reveals Relics + Rites, stays open until report_close ACK
         ws.send_json({"type": "special", "kind": "DRAGNET"})
         v = ws.receive_json()
-        assert v["tutorial"]["step"] == 13
+        assert v["tutorial"]["step"] == 9
+        assert v["tutorial"]["advance_mode"] == "report_close"
+        assert v["tutorial"]["awaiting_report_close"] is True
+        rep = v["dragnet_report"]
+        assert rep and all("hand" in entry and "specials" in entry for entry in rep.values())
+        assert any(entry["specials"] for entry in rep.values())
+
+        # Closing VISION report advances cleanly to Step 10 completion handoff
+        ws.send_json({"type": "tutorial_ack", "step_id": "cast_rite", "step": 9})
+        v = ws.receive_json()
+        assert v["tutorial"]["step"] == 10
         assert v["tutorial"]["step_id"] == "complete_handoff"
         assert v["tutorial"]["advance_mode"] == "handoff"
         old_tut_gen = v["gen"]
         assert not storage.session_path(code).exists()
 
-        # Step 13: ENTER REAL WAGER (tutorial_next) -> clean real Room with strictly higher gen
+        # Step 10: ENTER REAL WAGER (tutorial_next) -> clean real Room with strictly higher gen
         ws.send_json({"type": "tutorial_next"})
         real_v = ws.receive_json()
         assert real_v["type"] == "view"
@@ -259,11 +287,11 @@ def test_solo_tutorial_all_13_steps_to_clean_real_match():
     _assert_clean_session_jsonl(code)
 
 
-def test_tutorial_step12_inquest_branch_waits_for_warrant_take():
-    """In Step 12, casting INQUEST (WARRANT) waits for warrant_take before advancing to Step 13."""
+def test_tutorial_step9_inquest_branch_relics_only_and_waits_for_warrant_take():
+    """In Step 9, casting flipped INQUEST (WARRANT) shows Relics only, blocks Rites, and advances on warrant_take."""
     client = TestClient(app)
     p1 = _pid("I", "Q", 2)
-    code = "INQ12"
+    code = "INQ09"
     with client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "join", "code": code, "pid": p1})
         ws.receive_json(); ws.receive_json()
@@ -273,27 +301,51 @@ def test_tutorial_step12_inquest_branch_waits_for_warrant_take():
         ws.receive_json()
         ws.send_json({"type": "start"})
         v = ws.receive_json()
-        # Advance to Step 12 directly via server tutorial_next
-        for _ in range(11):
+        for _ in range(8):
             ws.send_json({"type": "tutorial_next"})
             v = ws.receive_json()
-        assert v["tutorial"]["step"] == 12
+        assert v["tutorial"]["step"] == 9
         target_id = v["tutorial"]["target_meta"]["enemy_id"]
         ws.send_json({"type": "special", "kind": "WARRANT", "target": target_id})
         v = ws.receive_json()
-        assert v["tutorial"]["step"] == 12
-        assert v["warrant_pick"] is not None
-        ws.send_json({"type": "warrant_take", "name": ""})
+        assert v["tutorial"]["step"] == 9
+        pick = v["warrant_pick"]
+        assert pick is not None and pick["hand"]
+        assert "specials" not in pick
+
+        # Rites cannot be stolen via INQUEST
+        ws.send_json({"type": "warrant_take", "name": "HANDLER"})
+        assert ws.receive_json()["type"] == "error"
+
+        # Taking a real Relic completes Step 9 -> Step 10
+        relic_name = next(iter(pick["hand"]))
+        ws.send_json({"type": "warrant_take", "name": relic_name})
         v = ws.receive_json()
-        assert v["tutorial"]["step"] == 13
+        assert v["tutorial"]["step"] == 10
+        assert v["tutorial"]["step_id"] == "complete_handoff"
+
+
+@pytest.mark.parametrize("tier", [4, 0])
+def test_tutorial_step8_pay4_and_skip_allow_step9_rites(tier):
+    """Fix T-01: PAY 4 (shoot-only) or SKIP on Step 8 must clear tax_silent so Step 9 Rites stay legal."""
+    room = TutorialRoom(human_seats={0}, n_players=5, seed=777)
+    room._transition_to(8, reward_from_step=7)
+    v8 = room.view(0)
+    items = _pick_payment(v8["your_hand"], tier) if tier > 0 else []
+    room.pay_tax(0, tier, items)
+    assert room.step == 9
+    assert room.state.tax_silent is False
+    # VISION (DRAGNET) must succeed cleanly on Step 9
+    room.use_special(0, "DRAGNET")
+    assert room.awaiting_report_close is True
 
 
 def test_tutorial_ack_security_idempotency_and_multi_human_guards():
-    """Hostile WS probes: out-of-order ACK, engine-step ACK, non-lead ACK, non-host skip all return error."""
+    """Hostile WS probes: wrong step_id, engine-step ACK, non-lead ACK, non-host skip all return error."""
     client = TestClient(app)
     p1 = _pid("H", "O", 0)
     p2 = _pid("G", "U", 1)
-    code = "SEC13"
+    code = "SEC10"
     with client.websocket_connect("/ws") as ws1, client.websocket_connect("/ws") as ws2:
         ws1.send_json({"type": "join", "code": code, "pid": p1})
         ws1.receive_json(); ws1.receive_json()
@@ -309,14 +361,16 @@ def test_tutorial_ack_security_idempotency_and_multi_human_guards():
         v1 = ws1.receive_json()
         v2 = ws2.receive_json()
         assert v1["tutorial"]["is_lead"] is True
+        assert v1["tutorial"]["can_control"] is True
         assert v2["tutorial"]["is_lead"] is False
+        assert v2["tutorial"]["can_control"] is False
 
         # Wrong step_id rejected
-        ws1.send_json({"type": "tutorial_ack", "step_id": "inspect_chamber", "step": 1})
+        ws1.send_json({"type": "tutorial_ack", "step_id": "shoot_self_blank", "step": 1})
         assert ws1.receive_json()["type"] == "error"
 
         # Non-lead ACK rejected
-        ws2.send_json({"type": "tutorial_ack", "step_id": "inspect_self", "step": 1})
+        ws2.send_json({"type": "tutorial_ack", "step_id": "orientation", "step": 1})
         assert ws2.receive_json()["type"] == "error"
 
         # Non-host skip rejected
@@ -327,16 +381,15 @@ def test_tutorial_ack_security_idempotency_and_multi_human_guards():
         ws1.send_json({"type": "tutorial_vote", "want": False})
         assert ws1.receive_json()["type"] == "error"
 
-        # Advance to Step 4 (server_action) -> tutorial_ack must be rejected!
-        for sid, st in [("inspect_self", 1), ("inspect_chamber", 2), ("open_move", 3)]:
-            ws1.send_json({"type": "tutorial_ack", "step_id": sid, "step": st})
-            v1 = ws1.receive_json(); v2 = ws2.receive_json()
-        assert v1["tutorial"]["step"] == 4
-        ws1.send_json({"type": "tutorial_ack", "step_id": "shoot_self_blank", "step": 4})
+        # Advance Step 1 -> Step 2 (server_action): tutorial_ack MUST be rejected on real-action steps!
+        ws1.send_json({"type": "tutorial_ack", "step_id": "orientation", "step": 1})
+        v1 = ws1.receive_json(); v2 = ws2.receive_json()
+        assert v1["tutorial"]["step"] == 2
+        ws1.send_json({"type": "tutorial_ack", "step_id": "shoot_self_blank", "step": 2})
         assert ws1.receive_json()["type"] == "error"
 
         # Duplicate stale ACK rejected
-        ws1.send_json({"type": "tutorial_ack", "step_id": "open_move", "step": 3})
+        ws1.send_json({"type": "tutorial_ack", "step_id": "orientation", "step": 1})
         assert ws1.receive_json()["type"] == "error"
 
         # Host skip transitions cleanly with monotonic gen
@@ -347,6 +400,19 @@ def test_tutorial_ack_security_idempotency_and_multi_human_guards():
         assert r1["gen"] > old_gen
 
     _assert_clean_session_jsonl(code)
+
+
+def test_tutorial_untimed_deadline_and_multi_human_lead_reassignment():
+    """Fix T-06: on_deadline() is a no-op and evicting lead reassigns control to remaining human."""
+    t = [1000.0]
+    room = TutorialRoom(human_seats={0, 1}, n_players=5, seed=777, now_fn=lambda: t[0])
+    assert room.lead == 0
+    t[0] += 9999.0
+    assert room.on_deadline() is False
+    room.evict_seats({0})
+    assert room.lead == 1
+    assert room.view(1)["tutorial"]["is_lead"] is True
+    assert room.view(1)["tutorial"]["can_control"] is True
 
 
 def test_tutorial_skip_and_solo_leave_cleanup():
@@ -371,9 +437,9 @@ def test_tutorial_skip_and_solo_leave_cleanup():
     assert code not in server.LOBBIES
 
 
-@pytest.mark.parametrize("step_num", list(range(1, 14)))
+@pytest.mark.parametrize("step_num", list(range(1, 11)))
 def test_tutorial_each_step_metadata_and_preconditions(step_num):
-    """Every single one of the 13 steps has valid metadata, non-empty cue/reward, and legal setup."""
+    """Every single one of the 10 steps has valid metadata, non-empty cue/reward, and legal setup."""
     room = TutorialRoom(human_seats={0}, n_players=5, seed=777)
     if step_num > 1:
         room._transition_to(step_num, reward_from_step=step_num - 1)
@@ -381,9 +447,10 @@ def test_tutorial_each_step_metadata_and_preconditions(step_num):
     t = v["tutorial"]
     assert t["active"] is True
     assert t["step"] == step_num
-    assert t["total_steps"] == 13
+    assert t["total_steps"] == 10
     assert t["suppress_timer"] is True
     assert t["is_lead"] is True
+    assert t["target_canvas_kind"] not in FORBIDDEN_PASSIVE_TARGETS
     assert 8 <= len(t["cue"]) <= 65
     assert 8 <= len(t["reward_msg"]) <= 65
     assert t["target_meta"]["self_id"] == 0

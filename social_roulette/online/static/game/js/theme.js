@@ -1,35 +1,47 @@
-/* THEME — the ONE display table for ONE LAST MERCY (Canonical v2 Naming Bible + AAA Palette).
+/* THEME — the ONE display table for ONE LAST MERCY (Canonical v2 Naming Bible + Pure 1-Bit Art Deco Palette).
  * Engine enums remain untouched for clean protocol compatibility; every user-facing
  * name, 3-letter code, curated Darkmoonfire icon index, palette token, and UI copy lives here.
  * UMD so Node tests and browser scripts share the exact same single source of truth. */
 (function (global) {
   "use strict";
 
-  // Dark Sacred-Macabre / Occult-Noir Palette (Blasphemous x Inscryption x Darkest Dungeon)
+  // Pure 1-Bit Minimal Art Deco x Dark Macabre Palette
+  // EXACT 3-COLOR INVARIANT: #000000 (ABYSS), #FFFFFF (STARK), #C8102E (ARTERIAL lethal-only).
+  // ZERO gold, ZERO brass, ZERO beige/cream/parchment, ZERO gray.
+  // Note: Legacy aliases below are retained strictly for backward-compatible imports;
+  // all draw code MUST express hierarchy via 1-bit structural grammar (polarity inversion,
+  // stepped hairlines, dashed borders, and Bayer/woodcut pixel dithering), never gray/brass tints.
   const PALETTE = {
-    VOID:        0x070607,
-    STAGE:       0x0a090b,
-    PLATE:       0x0e0c0f,
-    ELEVATED:    0x141114,
-    BONE:        0xede6d6,
-    BONE_HEX:    "#ede6d6",
-    BONE_HI:     0xf6f1e4,
-    PARCHMENT:   0xbfb49e,
-    PARCHMENT_H: "#bfb49e",
-    ASH:         0x857c6f,
-    ASH_HEX:     "#857c6f",
-    CHARCOAL:    0x544e47,
-    CHARCOAL_H:  "#544e47",
-    HAIRLINE:    0x262226,
-    PEWTER:      0x3d383c,
-    PEWTER_HI:   0x5e575a,
-    BRASS_DEEP:  0x5c4a2a,
-    BRASS:       0x9a7e48,
-    BRASS_HEX:   "#9a7e48",
-    BRASS_HI:    0xc8ab6c,
-    BRASS_HI_H:  "#c8ab6c",
-    CRIMSON:     0xc8102e, // STRICTLY in-game danger/lethal only
-    CRIMSON_HEX: "#c8102e",
+    // === CANONICAL 3-COLOR TOKENS ===
+    ABYSS:        0x000000,
+    ABYSS_HEX:    "#000000",
+    STARK:        0xffffff,
+    STARK_HEX:    "#ffffff",
+    CRIMSON:      0xc8102e, // STRICTLY in-game blood/lethal/danger/live threat ONLY
+    CRIMSON_HEX:  "#c8102e",
+
+    // === DEPRECATED LEGACY ALIASES (STRICTLY MAPPED TO THE 3 COLORS ONLY) ===
+    VOID:         0x000000,
+    STAGE:        0x000000,
+    PLATE:        0x000000,
+    ELEVATED:     0x000000,
+    BONE:         0xffffff,
+    BONE_HEX:     "#ffffff",
+    BONE_HI:      0xffffff,
+    PARCHMENT:    0xffffff,
+    PARCHMENT_H:  "#ffffff",
+    ASH:          0xffffff,
+    ASH_HEX:      "#ffffff",
+    CHARCOAL:     0xffffff,
+    CHARCOAL_H:   "#ffffff",
+    HAIRLINE:     0xffffff,
+    PEWTER:       0xffffff,
+    PEWTER_HI:    0xffffff,
+    BRASS_DEEP:   0xffffff,
+    BRASS:        0xffffff,
+    BRASS_HEX:    "#ffffff",
+    BRASS_HI:     0xffffff,
+    BRASS_HI_H:   "#ffffff",
   };
 
   // Final curated Darkmoonfire Mystery_Icons.png indices (16x16, 8x6 grid, frames 0..47).
@@ -44,7 +56,7 @@
   };
 
   // SIDE = POLARITY: plates carry the side; frames are 1px hairline —
-  // SAINTS full alpha, SINNERS half alpha (preserved for Node contract compatibility).
+  // SAINTS stark inverted (#ffffff plate / #000000 ink), SINNERS abyss (#000000 plate / #ffffff ink).
   const TEAMS = {
     RED:  { name: "SAINTS",  plate: 0xffffff, text: "#000000", tk: 1, fa: 1 },
     BLUE: { name: "SINNERS", plate: 0x000000, text: "#ffffff", tk: 1, fa: 0.5 },
@@ -52,8 +64,8 @@
 
   // One-shot Rites of the Angel (0 pts, never drawn/recharged, tradable, anonymous).
   const SPECIALS = {
-    WARRANT: { name: "INQUEST", short: "INQ", icon: 32, blurb: "SEARCH ONE SOUL — TAKE ONE THING" },
-    DRAGNET: { name: "VISION",  short: "VIS", icon: 23, blurb: "SEE EVERY SOUL'S RELICS — ONCE" },
+    WARRANT: { name: "INQUEST", short: "INQ", icon: 32, blurb: "SEARCH ONE SOUL'S RELICS — TAKE ONE" },
+    DRAGNET: { name: "VISION",  short: "VIS", icon: 23, blurb: "SEE EVERY SOUL'S RELICS & RITES — ONCE" },
     HANDLER: { name: "SEIZE",   short: "SEI", icon: 33, blurb: "RE-AIM SHOT (NO SELF IN 1V1) — SECRET" },
   };
 
@@ -112,7 +124,7 @@
     tollPay4Sub: "SHOOT ONLY — NO TALK, NO TRADES, NO RELICS",
     tollSkip: "SKIP TURN",
     tollSkipSub: "PAY NOTHING — SIT IT OUT",
-    visionSub: "EVERY SOUL'S RELICS — RITES STAY HIDDEN",
+    visionSub: "EVERY SOUL'S RELICS & RITES",
     inquestTakeNothing: "TAKE NOTHING",
     inquestWalkAway: "WALK AWAY",
     seizePrompt: "THEIR SHOT — TAP THE REAL TARGET",
@@ -147,6 +159,9 @@
     "a warrant is already open": "an inquest is already open",
     "no warrant of yours is open": "no inquest of yours is open",
     "the trigger is already held": "the hand is already seized",
+    "the line has ended": "the wager has ended",
+    "can only trade with a living teammate": "can only trade with a living ally",
+    "no handler left": "no seize left",
   };
 
   const MAX_COVER = 5, MAX_PER_TYPE = 3, MAX_TOTAL = 8;

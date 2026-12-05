@@ -1,4 +1,4 @@
-/* Social Roulette — pure visual layer. No WebSocket, no bootstrap, no load-time
+/* ONE LAST MERCY — pure 1-bit visual layer. No WebSocket, no bootstrap, no load-time
  * side effects. render() draws the BOARD (seats laid out in TURN ORDER); #controls
  * (verb bar + tap-to-target) are owned by index.html glue.
  *   SRUI.render(root, view) / setTargets / clearTargets
@@ -10,6 +10,19 @@
   const el = (root, id) => root.querySelector("#" + id);
   let _skip = false, _tt = null;
   const wait = (ms) => new Promise((res) => (_skip || ms <= 0 ? res() : setTimeout(res, ms)));
+
+  const NAMES = {
+    PASSPORT: "CHALICE",
+    SHAKEDOWN: "TOLL",
+    GEIGER: "OMEN",
+    POISON: "VENOM",
+    MAGNET: "PURGE",
+    TERMS: "OATH",
+    WARRANT: "INQUEST",
+    DRAGNET: "VISION",
+    HANDLER: "SEIZE",
+  };
+  const rname = (k) => NAMES[k] || k;
 
   function decoder(node, text, opts) {
     opts = opts || {};
@@ -52,18 +65,19 @@
       const pos = seatPos(n, order.indexOf(p.id));
       const cls = ["seat", p.id === v.current ? "current" : "", p.id === v.you ? "me" : "", p.alive ? "" : "dead"].join(" ").trim();
       const pips = Array.from({ length: Math.max(0, p.cover) }, () => "<i></i>").join("");
-      const imm = (p.immune_from || []).map((c) => `<span class="immtag">P${c}<b>M</b></span>`).join("");
+      const imm = (p.immune_from || []).map((c) => `<span class="immtag">P${c}<b>!</b></span>`).join("");
+      const taxed = p.shaken || p.handcuffed;
       return `<div class="${cls}" data-seat="${p.id}" style="left:${pos.left}%;top:${pos.top}%">
         <div class="imm">${imm}</div>
         <div class="badge"><div class="form ${form(p.team)}"></div><div class="x">✕</div></div>
         <div class="name">P${p.id}</div><div class="pips">${pips}</div>
-        ${p.handcuffed ? '<div class="held">HELD</div>' : ""}</div>`;
+        ${taxed ? '<div class="held">TAXED</div>' : ""}</div>`;
     }).join("");
     dotTo(root, order, v.current);
     const items = Object.entries(v.your_hand || {}).filter(([, c]) => c > 0);
     el(root, "hand").innerHTML = items.length
-      ? items.map(([t, c]) => `<div class="card"><div class="t">${t}</div><div class="c">${c}</div></div>`).join("")
-      : '<div class="card empty">NO ITEMS</div>';
+      ? items.map(([t, c]) => `<div class="card"><div class="t">${rname(t)}</div><div class="c">${c}</div></div>`).join("")
+      : '<div class="card empty">NO RELICS</div>';
     el(root, "peek").textContent = v.scan ? `NEXT ${v.scan.of}: ${v.scan.live} LIVE` : "";
     const turn = el(root, "turn"), label = v.winner != null ? "" : (v.current === v.you ? "YOUR TURN" : `P${v.current}'S TURN`);
     if (turn.dataset.label !== label) { turn.dataset.label = label; if (label) decoder(turn, label, { dur: 620 }); else turn.textContent = ""; }
@@ -75,24 +89,24 @@
     ids.forEach((id) => { const s = root.querySelector(`.seat[data-seat="${id}"]`); if (s) s.classList.add("selectable"); });
   }
 
-  /* JS-timed toast so each message can HOLD for a chosen duration (announce = 5s) */
+  /* JS-timed transient toast (announce capped <= 2.5s; zero persistent round counter) */
   function toast(root, text, hold) {
     const t = el(root, "toast");
     clearTimeout(_tt);
     t.style.transition = "none"; t.style.opacity = "1";
     decoder(t, text, { dur: 440 });
-    _tt = setTimeout(() => { t.style.transition = "opacity .6s"; t.style.opacity = "0"; }, hold || 1500);
+    _tt = setTimeout(() => { t.style.transition = "opacity .4s"; t.style.opacity = "0"; }, hold || 1500);
   }
-  const announce = (root, e) => toast(root, `${e.total} BULLETS · ${e.live} LIVE`, 5000);
+  const announce = (root, e) => toast(root, `${e.total} ROUNDS · ${e.live} LIVE`, 2400);
 
   /* SLOW, LABELLED, IN-ORDER cascade so a human can follow who did what after their shot */
-  const DUR = { shot: 1500, item: 1200, elimination: 1400, reload: 1700, flip: 1200, announce: 5000 };
+  const DUR = { shot: 1500, item: 1200, elimination: 1400, reload: 1700, flip: 1200, announce: 2400 };
   const BEAT = 450;
   async function playEvents(root, events, endView) {
     _skip = false; events = events || [];
     const order = (endView && endView.order) || (endView && endView.players.map((p) => p.id)) || [0, 1, 2, 3, 4];
     for (const e of events) {
-      if (e.type === "announce" || e.type === "reload") { toast(root, `${e.total} BULLETS · ${e.live} LIVE`, DUR.announce); await wait(DUR.announce); }
+      if (e.type === "announce" || e.type === "reload") { toast(root, `${e.total} ROUNDS · ${e.live} LIVE`, DUR.announce); await wait(DUR.announce); }
       else if (e.type === "shot") {
         dotTo(root, order, e.actor); await wait(340);              // dot glides to the shooter first
         const live = e.bullet === "LIVE", center = el(root, "center");
@@ -107,15 +121,15 @@
       else if (e.type === "item") {
         dotTo(root, order, e.actor);
         const msg = e.item === "MAGNET" ? `P${e.actor} · PURGE — ROUND OUT`
-          : `P${e.actor} · ${e.item}${e.target != null ? " → P" + e.target : ""}`;
+          : `P${e.actor} · ${rname(e.item)}${e.target != null ? " → P" + e.target : ""}`;
         toast(root, msg, DUR.item);
         await wait(DUR.item);
       }
       else if (e.type === "elimination") {
         const s = root.querySelector(`.seat[data-seat="${e.target}"]`); if (s) s.classList.add("dying");
-        toast(root, `P${e.target} OUT`, DUR.elimination); await wait(DUR.elimination);
+        toast(root, `P${e.target} CLAIMED`, DUR.elimination); await wait(DUR.elimination);
       }
-      else if (e.type === "flip") { toast(root, `P${e.actor} FLIP P${e.target}`, DUR.flip); await wait(DUR.flip); }
+      else if (e.type === "flip") { toast(root, `P${e.actor} CONVERT P${e.target}`, DUR.flip); await wait(DUR.flip); }
       await wait(BEAT);
     }
     if (endView) render(root, endView);
@@ -129,12 +143,12 @@
     [...seats, ...cards, dial, arm].forEach((n) => n && (n.style.opacity = "0"));
     const turn = el(root, "turn");
     table.style.transition = "opacity .4s"; table.style.opacity = "1";
-    await decoder(turn, "ASSIGNING TEAMS", { dur: 520 });
+    await decoder(turn, "ASSIGNING SIDES", { dur: 520 });
     for (const s of seats) { s.style.transition = "opacity .25s"; s.style.opacity = "1"; await wait(90); }
-    await decoder(turn, "LOADING CHAMBER", { dur: 520 });
+    await decoder(turn, "LOADING ROUNDS", { dur: 520 });
     [dial, arm].forEach((x) => x && (x.style.transition = "opacity .4s", x.style.opacity = "1"));
     await wait(340);
-    await decoder(turn, "DEALING", { dur: 420 });
+    await decoder(turn, "DEALING RELICS", { dur: 420 });
     for (const c of cards) { c.style.transition = "opacity .2s"; c.style.opacity = "1"; await wait(110); }
     await wait(160); turn.dataset.label = ""; render(root, v);
   }

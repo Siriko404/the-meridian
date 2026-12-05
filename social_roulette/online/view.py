@@ -1,8 +1,10 @@
 """Per-seat view serializer — the ONLY game state a client ever receives.
 
-Public info + that seat's own hand + its own Geiger peek + its own legal
-actions. The full GameState (other players' hands, the bullet order) is never
-serialized. Faithful to game_guide "Information & Visibility".
+Zero-leak contract: public table info + that seat's own hand/specials + its own
+OMEN (Geiger) peek + its own legal actions/flipback discount. Other players'
+hands/specials, persistent chamber counts/bullet order, and anonymous Rite
+caster identities are NEVER serialized here. Faithful to game_guide
+"Information & Visibility" and the W2-08 Zero-Leak Security Contract.
 """
 from social_roulette.engine.state import player_by_id
 from social_roulette.engine.actions import Shoot, UseItem, Flip, PayTax, legal_actions

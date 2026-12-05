@@ -1,29 +1,34 @@
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Social Roulette</title>
+<title>ONE LAST MERCY</title>
 <link rel="stylesheet" href="/static/sr_ui.css">
 </head><body><div id="app">
 
   <section id="setup" class="screen on">
-    <div id="brand"><img src="/static/logo.jpeg" alt="Social Roulette"><div class="sub">Social Roulette</div></div>
+    <div id="brand"><img src="/static/logo.jpeg" alt="ONE LAST MERCY"><div class="sub">ONE LAST MERCY</div></div>
     <div class="field">
-      <input id="name" placeholder="your name" autocomplete="off">
-      <input id="code" placeholder="invite code — blank = new" autocomplete="off">
+      <input id="name" placeholder="your initials" autocomplete="off">
+      <input id="code" placeholder="table code — blank = new" autocomplete="off">
       <button onclick="join()">Enter</button>
     </div>
-    <p class="hint">Blank code opens a new room. Share the code next. Empty seats fill with bots.</p>
+    <p class="hint">Blank code opens a new table. Share the code next. Empty seats fill with Shades.</p>
   </section>
 
   <section id="lobby" class="screen">
-    <div class="sub">Room</div><div id="lcode"></div>
+    <div class="sub">Table</div><div id="lcode"></div>
     <div id="members"></div>
-    <button id="startbtn" style="display:none" onclick="send({type:'start'})">Start game</button>
-    <p class="hint">The host starts; empty seats become bots.</p>
+    <button id="startbtn" style="display:none" onclick="send({type:'start'})">Begin</button>
+    <p class="hint">The host begins; empty seats become Shades.</p>
   </section>
 
   <section id="game" class="screen">
-    <div id="topbar"><img src="/static/logo.jpeg" alt=""><div id="turn"></div><div id="roomcode"></div></div>
+    <div id="topbar">
+      <img src="/static/logo.jpeg" alt="">
+      <div id="turn"></div>
+      <div id="roomcode"></div>
+      <button id="v1-mute" type="button" aria-label="Toggle audio mute" onclick="toggleMute()">♪</button>
+    </div>
     <div id="table"><div id="ring">
       <div id="seats"></div>
       <div id="center"><div id="dial"></div><div id="dotarm"><div id="turndot"></div></div></div>
@@ -46,13 +51,27 @@ const app = document.getElementById("app");
 let ws, token = localStorage.token || null, host = false;
 let queue = [], busy = false, started = false, ended = false, endWinner = null;
 let curView = null, sel = null;             // sel: null | {menu} | {verb:'shoot'|'flip'} | {verb:'item',item} | {pay:{target,cost,chosen}}
-const POINTS = { TERMS: 6, PASSPORT: 6, GEIGER: 5, POISON: 5, MAGNET: 4, SHAKEDOWN: 4 };  // public (game_guide:110)
+const POINTS = { PASSPORT: 6, SHAKEDOWN: 6, GEIGER: 5, POISON: 5, MAGNET: 4, TERMS: 4 };  // canonical POINT_VALUE
+const RELIC_NAMES = {
+  PASSPORT: "CHALICE", SHAKEDOWN: "TOLL", GEIGER: "OMEN",
+  POISON: "VENOM", MAGNET: "PURGE", TERMS: "OATH",
+  WARRANT: "INQUEST", DRAGNET: "VISION", HANDLER: "SEIZE"
+};
+const rname = k => RELIC_NAMES[k] || k;
 
 const el = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
 const send = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
 const show = id => { document.querySelectorAll(".screen").forEach(s => s.classList.remove("on")); el(id).classList.add("on"); };
-const sys = t => { el("feed").innerHTML = `<span style="color:var(--noise)">· ${esc(t)}</span>`; };
+const sys = t => { el("feed").innerHTML = `<span class="sys-msg">· ${esc(t)}</span>`; };
+
+function toggleMute(){
+  const next = localStorage.mercy_mute === "1" ? "0" : "1";
+  localStorage.mercy_mute = next;
+  const b = el("v1-mute");
+  if (b) b.textContent = next === "1" ? "✕" : "♪";
+}
+if (el("v1-mute")) el("v1-mute").textContent = localStorage.mercy_mute === "1" ? "✕" : "♪";
 
 function join(){
   const proto = location.protocol === "https:" ? "wss" : "ws";
@@ -71,7 +90,7 @@ function handle(m){
     el("members").innerHTML = m.members.map(x => `<div class="member">${esc(x.name)}${x.host ? " · HOST" : ""}</div>`).join(""); }
   else if (m.type === "view"){ if (!el("game").classList.contains("on")) show("game"); queue.push({ events: m.events || [], view: m }); drain(); }
   else if (m.type === "chat"){ el("feed").innerHTML = `<b>${esc(m.from)}</b> ${esc(m.text)}`; }
-  else if (m.type === "error"){ sys("⚠ " + m.msg); if (curView) buildControls(); }
+  else if (m.type === "error"){ sys(m.msg); if (curView) buildControls(); }
   else if (m.type === "end"){ ended = true; endWinner = m.winner; drain(); }
 }
 
@@ -85,35 +104,35 @@ async function drain(){
     else await SRUI.playEvents(app, it.events, it.view);
     curView = it.view; sel = null; buildControls();
   }
-  if (ended && endWinner != null){ ended = false; SRUI.toast(app, `WINNER · P${endWinner}`); }
+  if (ended && endWinner != null){ ended = false; SRUI.toast(app, `ONE LAST MERCY · P${endWinner}`); }
   busy = false;
 }
 
-/* ---- controls: verb bar -> item picker -> tap-a-seat (each maps to ONE legal action) ---- */
+/* ---- controls: verb bar -> relic picker -> tap-a-seat (each maps to ONE legal action) ---- */
 function buildControls(){
   const v = curView, c = el("controls");
   if (!v){ c.innerHTML = ""; return; }
-  if (v.winner != null){ c.innerHTML = `<div class="win">WINNER · P${v.winner}</div>`; SRUI.clearTargets(app); return; }
+  if (v.winner != null){ c.innerHTML = `<div class="win">ONE LAST MERCY · P${v.winner}</div>`; SRUI.clearTargets(app); return; }
   if (v.current !== v.you || !v.legal || !v.legal.length){ c.innerHTML = `<div class="wait">P${v.current} deciding…</div>`; SRUI.clearTargets(app); return; }
-  if (sel && sel.pay){                                    // flip payment picker — you choose which items pay
+  if (sel && sel.pay){                                    // convert payment picker — you choose which relics pay
     const pay = sel.pay, total = pay.chosen.reduce((s, it) => s + POINTS[it], 0);
     const avail = { ...v.your_hand }; pay.chosen.forEach(it => avail[it]--);
     const items = Object.keys(POINTS).filter(it => (v.your_hand[it] || 0) > 0);
-    c.innerHTML = `<div class="pay"><div class="payhd">FLIP P${pay.target} · ${total}/${pay.cost} PTS</div>
-      <div class="payitems">${items.map(it => `<button class="pick" data-add="${it}"${(avail[it] || 0) <= 0 ? " disabled" : ""}>${it} ${POINTS[it]}</button>`).join("")}</div>
+    c.innerHTML = `<div class="pay"><div class="payhd">CONVERT P${pay.target} · ${total}/${pay.cost} PTS</div>
+      <div class="payitems">${items.map(it => `<button class="pick" data-add="${it}"${(avail[it] || 0) <= 0 ? " disabled" : ""}>${rname(it)} ${POINTS[it]}</button>`).join("")}</div>
       <div class="payact"><button data-cancel>Cancel</button>${pay.chosen.length ? `<button data-undo>Undo</button>` : ""}${total >= pay.cost ? `<button class="go" data-confirm>Confirm</button>` : ""}</div></div>`;
   } else if (sel && sel.menu){
     const items = [...new Set(v.legal.filter(a => a.kind === "item").map(a => a.item))];
-    c.innerHTML = items.map(it => `<button class="pick" data-item="${it}">${it}</button>`).join("") + `<button class="pick" data-cancel>Back</button>`;
+    c.innerHTML = items.map(it => `<button class="pick" data-item="${it}">${rname(it)}</button>`).join("") + `<button class="pick" data-cancel>Back</button>`;
   } else if (sel){
-    const what = sel.verb === "item" ? sel.item : sel.verb.toUpperCase();
-    c.innerHTML = `<div class="prompt"><span>${what} · TAP TARGET</span><button data-cancel>Cancel</button></div>`;
+    const what = sel.verb === "item" ? rname(sel.item) : (sel.verb === "flip" ? "CONVERT" : sel.verb.toUpperCase());
+    c.innerHTML = `<div class="prompt"><span>${what} · TAP SOUL</span><button data-cancel>Cancel</button></div>`;
   } else {
     const has = k => v.legal.some(a => a.kind === k);
     let b = "";
     if (has("shoot")) b += `<button class="verb" data-verb="shoot">Shoot</button>`;
-    if (has("item")) b += `<button class="verb" data-verb="item">Item</button>`;
-    if (has("flip")) b += `<button class="verb" data-verb="flip">Flip</button>`;
+    if (has("item")) b += `<button class="verb" data-verb="item">Relic</button>`;
+    if (has("flip")) b += `<button class="verb" data-verb="flip">Convert</button>`;
     c.innerHTML = b;
   }
 }

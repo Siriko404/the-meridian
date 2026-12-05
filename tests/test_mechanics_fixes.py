@@ -244,9 +244,15 @@ def test_fix05_handler_escrow_secrecy_and_warrant_cannot_steal():
     assert r.view(shooter)["special_counts"]["HANDLER"] == before_public_count
     assert player_by_id(r.state, seizer).specials["HANDLER"] == 0
 
-    # Mid-decision WARRANT on seizer must NOT see or steal the escrowed HANDLER
+    # Mid-decision WARRANT on seizer must NOT see or steal Rites (including escrowed HANDLER)
+    player_by_id(r.state, seizer).inventory[Item.MAGNET] = 1
     rep = SP.warrant_inspect(r.state, shooter, seizer)
-    assert rep["specials"].get("HANDLER", 0) == 0
+    assert "specials" not in rep
+    with pytest.raises(ValueError, match="rites cannot be stolen"):
+        SP.warrant_take(r.state, shooter, seizer, "HANDLER")
+    # Mid-decision VISION (DRAGNET) must mask the escrowed HANDLER (+1) so active seize never leaks
+    r.use_special(shooter, "DRAGNET")
+    assert r.view(shooter)["dragnet_report"][seizer]["specials"]["HANDLER"] == 1
 
 
 def test_fix05_handler_mid_decision_flip_refunds_exactly_one_never_two():
@@ -307,14 +313,17 @@ def test_fix06_engine_owned_pending_warrant_and_invalid_item_guard():
     with pytest.raises(ValueError):
         SP.warrant_take(s, actor, target, "HANDLER")
 
-    # Room-level: invalid item raises IllegalAction, and turn end clears pending_warrant
+    # Room-level: invalid item & Rite theft raise IllegalAction, and turn end clears pending_warrant
     r, wall = _clockroom(humans={0, 1, 2, 3, 4}, seed=5)
     a = r.current
     t = next(i for i in range(5) if i != a)
+    player_by_id(r.state, t).inventory[Item.MAGNET] = 1
     r.use_special(a, "WARRANT", t)
     assert r.state.pending_warrant == (a, t)
     with pytest.raises(IllegalAction):
         r.warrant_take(a, "NONEXISTENT_ITEM")
+    with pytest.raises(IllegalAction, match="rites cannot be stolen"):
+        r.warrant_take(a, "HANDLER")
     # Advancing past turn clears pending_warrant
     r.proceed(a)
     shot_i = next(x["i"] for x in r.view(a)["legal"] if x["kind"] == "shoot" and x["target"] != a)

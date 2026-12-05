@@ -7,35 +7,59 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
 </head><body>
 <div id="stage"></div>
 
-<!-- Interactive Click-Gated Step-by-Step Tutorial Coach (SVG spotlight mask + gated pointer) -->
+<!-- Persistent 1-tap global audio mute control for overlays (Landing, Dashboard, Lobby, Record) -->
+<button id="global-mute" class="global-mute" type="button" aria-label="Toggle audio mute" title="Toggle audio mute">♪</button>
+
+<!-- Interactive Click-Gated Step-by-Step Tutorial Coach (1-bit Bayer scrim + gated pointer) -->
 <div id="tut-coach-root" class="hidden" aria-live="polite">
   <svg id="tut-scrim-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
     <defs>
+      <pattern id="tut-bayer-50" width="2" height="2" patternUnits="userSpaceOnUse">
+        <rect x="0" y="0" width="1" height="1" fill="#000000"/>
+        <rect x="1" y="1" width="1" height="1" fill="#000000"/>
+      </pattern>
       <mask id="tut-hole-mask">
-        <rect x="0" y="0" width="100%" height="100%" fill="white"/>
-        <rect id="tut-hole" x="0" y="0" width="0" height="0" rx="10" ry="10" fill="black"/>
+        <rect x="0" y="0" width="100%" height="100%" fill="#ffffff"/>
+        <rect id="tut-hole" x="0" y="0" width="0" height="0" rx="0" ry="0" fill="#000000"/>
       </mask>
     </defs>
-    <rect id="tut-scrim-rect" x="0" y="0" width="100%" height="100%" fill="rgba(5,4,6,0.76)" mask="url(#tut-hole-mask)"/>
+    <rect id="tut-scrim-rect" x="0" y="0" width="100%" height="100%" fill="url(#tut-bayer-50)" mask="url(#tut-hole-mask)"/>
   </svg>
   <div id="tut-header">
     <div class="tut-header-row">
       <button id="tut-exit" class="tut-pill-btn" type="button">EXIT</button>
-      <div id="tut-step-badge">GUIDED TUTORIAL · STEP 1/13</div>
+      <div id="tut-step-badge">GUIDED TUTORIAL · STEP 1/10</div>
+      <button id="tut-mute" class="tut-pill-btn tut-icon-btn" type="button" aria-label="Toggle audio mute" title="Mute">♪</button>
+      <button id="tut-codex" class="tut-pill-btn tut-icon-btn" type="button" aria-label="Open Angel's Codex" title="Angel's Codex">?</button>
       <button id="tut-skip" class="tut-pill-btn" type="button">SKIP</button>
     </div>
     <div id="tut-progress-rail"></div>
   </div>
   <div id="tut-ring" class="hidden"></div>
-  <svg id="tut-chevron" class="hidden" viewBox="0 0 24 16">
-    <path d="M2 2 L12 13 L22 2" fill="none" stroke="#c8ab6c" stroke-width="3" stroke-linecap="square"/>
-    <path d="M6 2 L12 8.5 L18 2" fill="none" stroke="#ede6d6" stroke-width="1.5" stroke-linecap="square"/>
+  <svg id="tut-chevron" class="hidden" viewBox="0 0 24 14" shape-rendering="crispEdges">
+    <path d="M2 0h4v2h2v2h2v2h4V4h2V2h2V0h4v4h-2v2h-2v2h-2v2h-2v2h-2v2h-4v-2H8v-2H6V8H4V6H2V0z" fill="#ffffff"/>
+    <path d="M6 2h2v2h2v2h4V4h2V2h2v2h-2v2h-2v2h-4V6H8V4H6V2z" fill="#000000"/>
   </svg>
   <div id="tut-cue" class="hidden"></div>
   <div id="tut-reward"></div>
+
+  <!-- Step 1 calm orientation card with explicit NEXT button (zero fake canvas clicks) -->
+  <div id="tut-orient-card" class="hidden">
+    <div class="deco-crest" aria-hidden="true"></div>
+    <div class="sub">ONE LAST MERCY · THE WAGER</div>
+    <div class="rule"></div>
+    <ul class="tut-orient-list">
+      <li><b>3 GRACE</b> keeps you alive. 0 Grace = Claimed.</li>
+      <li><b>SAINTS</b> vs <b>SINNERS</b> — allies share your Side.</li>
+      <li><b>5 ROUNDS</b> loaded in secret order (3 Live, 2 Blank).</li>
+    </ul>
+    <button id="tut-next-btn" type="button">NEXT ▸</button>
+  </div>
+
+  <!-- Final tutorial handoff card -->
   <div id="tut-complete-card" class="hidden">
-    <div class="crest">✦ ❖ ✦</div>
-    <div class="brand" style="font-size:22px;letter-spacing:4px">RITES MASTERED</div>
+    <div class="deco-crest" aria-hidden="true"></div>
+    <div class="brand brand-sm">RITES MASTERED</div>
     <div class="sub">YOU ARE READY FOR THE WAGER</div>
     <div class="rule"></div>
     <div class="tut-pillars">
@@ -51,7 +75,7 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
 <!-- Single-screen zero-friction entry: 2 initials + tap portrait -> instant Soul Mark -->
 <section id="terminus" class="overlay on">
   <div class="ticket">
-    <div class="crest">✦ ❖ ✦</div>
+    <div class="deco-crest" aria-hidden="true"></div>
     <div class="brand">ONE LAST MERCY</div>
     <div class="sub">ALL SOULS DEAD · ONE RETURNS</div>
     <div class="rule"></div>
@@ -66,6 +90,7 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
     <div id="pgrid" class="pgrid"></div>
     <button id="issuebtn">ENTER</button>
     <button id="signinbtn" class="linkbtn">HAVE A SOUL MARK? RESTORE</button>
+    <p class="hint">Lost tab or Incognito? Enter with your original Initials &amp; Face to reclaim a seat via Table Code.</p>
     <div class="rule"></div>
     <p class="credits">ART: JJ99 (PORTRAITS) · DARKMOONFIRE (ICONS)</p>
   </div>
@@ -74,7 +99,7 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
 <!-- Tucked-away Soul Mark restore drawer -->
 <section id="signin" class="overlay">
   <div class="ticket">
-    <div class="crest">❖</div>
+    <div class="deco-crest" aria-hidden="true"></div>
     <div class="sub">RESTORE SOUL MARK</div>
     <div class="rule"></div>
     <label class="lbl">INITIALS</label>
@@ -93,7 +118,7 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
 
 <section id="confirm" class="overlay">
   <div class="ticket">
-    <div class="crest">❖</div>
+    <div class="deco-crest" aria-hidden="true"></div>
     <div class="sub">IS THIS YOU?</div>
     <div class="rule"></div>
     <div class="prow"><div id="cface" class="pface"></div>
@@ -148,11 +173,12 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
     <div id="journeys" class="jlist"><p class="hint">NO ACTIVE TABLES.</p></div>
     <div class="rule"></div>
     <button id="newcarbtn">OPEN A TABLE</button>
-    <label class="lbl">OR JOIN WITH A CODE</label>
+    <label class="lbl">JOIN OR RECLAIM WITH A CODE</label>
     <div class="row">
-      <input id="code" class="codein flex1" autocomplete="off" maxlength="8" placeholder="····">
+      <input id="code" class="codein flex1" autocomplete="off" maxlength="12" placeholder="····">
       <button id="enterbtn" class="inline">JOIN</button>
     </div>
+    <p class="hint reclaim-note">Reclaiming from Incognito? Match your original Initials &amp; Face (tap EDIT above), then enter the Table Code.</p>
     <div class="rule"></div>
   </div>
 </section>
@@ -160,7 +186,10 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
 <section id="lobby" class="overlay">
   <div class="ticket lobby-ticket">
     <div id="lsub" class="sub">THE WAGER</div>
-    <div id="lcode" class="code"></div>
+    <div class="codebar">
+      <div id="lcode" class="code"></div>
+      <button id="lcopybtn" class="mini ghost" type="button">COPY</button>
+    </div>
     <div class="rule"></div>
     <label class="lbl">ROSTER</label>
     <div id="members" class="members"></div>
@@ -185,7 +214,7 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
 
 <section id="record" class="overlay">
   <div class="ticket">
-    <div class="crest">✦ ❖ ✦</div>
+    <div class="deco-crest" aria-hidden="true"></div>
     <div class="sub">WAGER ENDED</div>
     <div id="rline" class="member"></div>
     <div class="rule"></div>
@@ -195,19 +224,19 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
   </div>
 </section>
 
-<!-- Quick-Rules & Audio Reference Modal -->
+<!-- Quick-Rules Reference Modal: The Angel's Codex (flipped VISION/INQUEST copy, zero legacy terms) -->
 <section id="rulesmodal" class="overlay">
   <div class="ticket">
-    <div class="crest">❖</div>
+    <div class="deco-crest" aria-hidden="true"></div>
     <div class="sub">THE ANGEL'S CODEX</div>
     <div class="rule"></div>
     <div class="rules-body">
       <div class="rules-sec">
         <h4>TURN FLOW &amp; GRACE</h4>
-        Start with <b>3 Grace</b> (max 5; 0 = Claimed). <b>SAINTS</b> (light bone) vs <b>SINNERS</b> (dark obsidian) cannot shoot Allies unless converted. Self-Blank grants a <b>Bonus Turn</b>.
+        Start with <b>3 Grace</b> (max 5; 0 = Claimed). <b>SAINTS</b> (white plate) vs <b>SINNERS</b> (black plate) cannot shoot Allies unless converted; at 2 living souls, sides dissolve. Self-Blank grants a <b>Bonus Turn</b>; a kill grants an <b>Extra Turn</b>.
       </div>
       <div class="rules-sec">
-        <h4>RELICS (4–6 PTS CURRENCY)</h4>
+        <h4>RELICS (4–6 PTS · TABLE LIMIT)</h4>
         <div class="rules-grid">
           <div class="rules-item"><b>CHALICE (6)</b> +1 Grace</div>
           <div class="rules-item"><b>TOLL (6)</b> Tax enemy turn</div>
@@ -218,8 +247,12 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
         </div>
       </div>
       <div class="rules-sec">
-        <h4>RITES OF THE ANGEL (0 PTS · ONE-SHOT)</h4>
-        <b>VISION</b> reveals all Relics · <b>INQUEST</b> searches one soul &amp; takes one item · <b>SEIZE</b> secretly re-aims another soul's shot.
+        <h4>RITES OF THE ANGEL (0 PTS · ONE-SHOT · ANONYMOUS)</h4>
+        <b>VISION</b> reveals every living soul's <b>Relics &amp; Rites</b> once · <b>INQUEST</b> searches one soul's <b>Relics only</b> and steals one (Rites stay hidden) · <b>SEIZE</b> secretly re-aims another soul's shot (no self-redirect in 1v1).
+      </div>
+      <div class="rules-sec">
+        <h4>SOUL MARK &amp; RECLAIM</h4>
+        Saved on this device. From Incognito or a lost tab, match your original Initials &amp; Face and join with the Table Code to reclaim a disconnected or Shade-held seat.
       </div>
     </div>
     <button id="rulesclose" class="ghost">✕ CLOSE</button>

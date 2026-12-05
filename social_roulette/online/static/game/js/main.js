@@ -1,11 +1,44 @@
-/* ONE LAST MERCY Controller — Zero-Friction Soul Mark Auth, Lobby/Exit Flows,
- * Choreography Drain & Thread Menus. All display copy centralized via THEME. */
+/* ONE LAST MERCY Controller — Zero-Friction Soul Mark Auth, Incognito Seat Reclaim,
+ * 1-Bit Art Deco Overlays, All-Seeing Eye Choreography Drain & Flipped VISION/INQUEST Sheets. */
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ("&#" + c.charCodeAt(0) + ";"));
   const C = (k, fb) => (THEME.COPY && THEME.COPY[k]) || fb;
-  const fmtErr = (m) => (THEME.formatError ? THEME.formatError(m) : String(m || ""));
+
+  // Canonical flipped Rite blurbs & missing engine/reclaim error translations (W3-07 BF-06)
+  const RITE_BLURB = {
+    DRAGNET: "SEE ALL SOULS' RELICS & RITES — ONCE",
+    WARRANT: "SEARCH ONE SOUL'S RELICS — TAKE ONE",
+    HANDLER: "RE-AIM SHOT (NO SELF IN 1V1) — SECRET",
+  };
+  const EXTRA_ERR = {
+    "no warrant left": "no inquest left",
+    "no dragnet left": "no vision left",
+    "no handler left": "no seize left",
+    "warrant already pending": "an inquest is already open",
+    "warrant needs another player": "inquest needs another soul",
+    "no matching pending warrant": "no inquest of yours is open",
+    "cannot search the dead": "cannot search the claimed",
+    "no room in your kit": "no room in your relics",
+    "unknown special": "unknown rite",
+    "rites cannot be stolen": "rites cannot be stolen",
+    "the line has ended": "the wager has ended",
+    "can only trade with a living teammate": "can only trade with a living ally",
+  };
+  const CODE_ERR = {
+    SEAT_ACTIVE: "THAT SEAT IS ALREADY ACTIVE",
+    SEAT_RECONNECTING: "SEAT DISCONNECTED — RETRY IN A FEW SECONDS",
+    RECLAIM_AMBIGUOUS: "MULTIPLE SEATS MATCH — RESTORE YOUR SOUL MARK",
+    SEAT_ELIMINATED: "THAT SEAT HAS ALREADY BEEN CLAIMED",
+  };
+  function fmtErr(m, code) {
+    if (code && CODE_ERR[code]) return CODE_ERR[code];
+    const raw = String(m || "").trim();
+    const low = raw.toLowerCase();
+    if (EXTRA_ERR[low]) return EXTRA_ERR[low];
+    return THEME.formatError ? THEME.formatError(raw) : raw;
+  }
 
   // One-time transparent migration from legacy meridian_* localStorage keys
   if (!localStorage.mercy_pid && localStorage.meridian_pid) {
@@ -25,6 +58,25 @@
   let accept = NET.genGate();
   let bannerT = null;
   let seizeInFlight = false;
+  let pendingEmptyInquest = null;
+
+  function syncMuteUI() {
+    const muted = !!(window.AUDIO && window.AUDIO.isMuted && window.AUDIO.isMuted());
+    const gm = $("global-mute");
+    if (gm) {
+      gm.textContent = muted ? "✕" : "♪";
+      gm.classList.toggle("muted", muted);
+      gm.setAttribute("aria-pressed", muted ? "true" : "false");
+    }
+    const tm = $("tut-mute");
+    if (tm) {
+      tm.textContent = muted ? "✕" : "♪";
+      tm.classList.toggle("muted", muted);
+      tm.setAttribute("aria-pressed", muted ? "true" : "false");
+    }
+    if (scene && scene._paintMuteBtn) scene._paintMuteBtn();
+  }
+  window.addEventListener("mercy:mutechange", syncMuteUI);
 
   function banner(text, holdMs) {
     const b = $("banner");
@@ -37,10 +89,13 @@
   function show(id) {
     document.querySelectorAll(".overlay").forEach((s) => s.classList.remove("on"));
     if (id && $(id)) $(id).classList.add("on");
+    const gm = $("global-mute");
+    if (gm) gm.style.display = id ? "" : "none";
   }
   let _lastTutStep = 0;
   function renderTutorial(tut) {
     if (window.TUTORIAL_COACH) {
+      if (window.TUTORIAL_COACH.setBusy) window.TUTORIAL_COACH.setBusy(busy);
       window.TUTORIAL_COACH.update(tut, scene);
     }
     _lastTutStep = (tut && tut.active) ? (tut.step || 0) : 0;
@@ -50,7 +105,7 @@
   const api = (path, opts) => fetch(path, opts).then(async (r) => {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) {
-      const err = new Error(fmtErr(j.msg || "connection lost"));
+      const err = new Error(fmtErr(j.msg || "connection lost", j.code));
       err.status = r.status;
       err.code = j.code || null;
       throw err;
@@ -122,11 +177,16 @@
     teardownSocket();
     delete localStorage.mercy_table;
     renderTutorial(null);
-    if (scene) { scene.setHold(null); scene.setLeaveHandler(null); closeTh(); }
+    if (scene) {
+      if (scene.clearEyeFx) scene.clearEyeFx();
+      scene.setHold(null);
+      scene.setLeaveHandler(null);
+      closeTh();
+    }
     if ($("chatsheet")) $("chatsheet").classList.remove("on");
     if (game) { try { game.destroy(true); } catch (_) {} game = null; scene = null; }
     queue = []; busy = false; window.__busy = false; firstView = true; curView = null; ended = false;
-    endWinner = null; recordArmed = false; wasHeld = false;
+    endWinner = null; recordArmed = false; wasHeld = false; pendingEmptyInquest = null; seenDragnetSeq = 0;
     myTutorialVote = false; accept = NET.genGate();
     gotoDashboard();
     if (notice) banner(notice);
@@ -151,11 +211,21 @@
   function handle(m) {
     if (m.type === "joined") {
       joining = false; retryingMark = false; host = m.host;
-      if (pendingCode) localStorage.mercy_table = pendingCode;
+      const joinedCode = m.code || pendingCode;
+      if (joinedCode) {
+        sceneCode = joinedCode;
+        localStorage.mercy_table = joinedCode;
+      }
       renderTutorial(null);
-      show("lobby");
-      $("startbtn").style.display = host ? "" : "none";
-      $("disbandbtn").style.display = host ? "" : "none";
+      if (m.reclaimed) {
+        banner(m.from_shade ? "SEAT RECLAIMED FROM SHADE" : "SEAT RECLAIMED", 2800);
+      }
+      // If reclaiming directly into a live match (seat assigned), wait for imminent view without flashing lobby
+      if (!(m.reclaimed && m.seat != null)) {
+        show("lobby");
+        $("startbtn").style.display = host ? "" : "none";
+        $("disbandbtn").style.display = host ? "" : "none";
+      }
     } else if (m.type === "lobby") {
       sceneCode = m.code;
       localStorage.mercy_table = m.code;
@@ -188,16 +258,16 @@
       const votes = members.filter((x) => x.tutorial_vote).length;
       if ($("tutbtn")) {
         $("tutbtn").textContent = myTutorialVote
-          ? C("tutOn", "MOCK ROUND · ON")
-          : C("tutOff", "MOCK ROUND · OFF");
+          ? C("tutOn", "GUIDED TUTORIAL · ON")
+          : C("tutOff", "GUIDED TUTORIAL · OFF");
         $("tutbtn").classList.toggle("on", myTutorialVote);
       }
       if ($("tutcount")) {
         $("tutcount").textContent = votes === 0
           ? C("tutSkipped", "SKIPPED — REAL WAGER STARTS IMMEDIATELY")
           : members.length === 1
-            ? C("tutSolo", "GUIDED MOCK ROUND BEFORE REAL WAGER")
-            : `${votes}/${members.length} OPTED IN — MOCK ROUND RUNS FIRST`;
+            ? C("tutSolo", "HANDS-ON GUIDED TUTORIAL BEFORE REAL WAGER")
+            : `${votes}/${members.length} OPTED IN — TUTORIAL RUNS FIRST`;
       }
       $("dial").style.display = m.host ? "flex" : "none";
       $("startbtn").style.display = m.host ? "" : "none";
@@ -242,13 +312,13 @@
         joining = false; retryingMark = false;
         delete localStorage.mercy_table;
         teardownSocket();
-        if (m.code !== "TABLE_NOT_FOUND" || pendingCode) banner(fmtErr(m.msg).toUpperCase());
+        if (m.code !== "TABLE_NOT_FOUND" || pendingCode) banner(fmtErr(m.msg, m.code).toUpperCase(), 3600);
         if (profile) gotoDashboard(); else gotoTerminus();
       } else if (seizeInFlight && scene) {
         seizeInFlight = false;
-        scene.toast(fmtErr(m.msg || "the hand is already seized").toUpperCase(), 1600);
+        scene.toast(fmtErr(m.msg || "the hand is already seized", m.code).toUpperCase(), 1600);
       } else {
-        banner(fmtErr(m.msg).toUpperCase());
+        banner(fmtErr(m.msg, m.code).toUpperCase());
       }
       if (curView) cancelSel();
     } else if (m.type === "end") {
@@ -263,7 +333,11 @@
 
   function showRecord() {
     renderTutorial(null);
-    if (scene) { scene.setHold(null); scene.setLeaveHandler(null); }
+    if (scene) {
+      if (scene.clearEyeFx) scene.clearEyeFx();
+      scene.setHold(null);
+      scene.setLeaveHandler(null);
+    }
     closeTh();
     $("rline").textContent = endWinner != null
       ? C("title", "ONE LAST MERCY") + " · " + THEME.seatName(endWinner, roster)
@@ -287,12 +361,13 @@
       s.setLeaveHandler(() => { if (!busy && curView && curView.winner == null) leaveMatchThread(); });
       s.onRules = () => { if ($("rulesmodal")) $("rulesmodal").classList.add("on"); };
       if (DPR !== 1) { s.cameras.main.setZoom(DPR); s.cameras.main.centerOn(SCENE.W / 2, SCENE.H / 2); }
+      syncMuteUI();
       drain();
     };
     game = new Phaser.Game({
       type: q.get("webgl") ? Phaser.AUTO : Phaser.CANVAS,
       parent: "stage", width: SCENE.W * DPR, height: SCENE.H * DPR,
-      backgroundColor: "#0a090b", pixelArt: true,
+      backgroundColor: "#000000", pixelArt: true, antialias: false, roundPixels: true,
       scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
       scene: SCENE.TableScene,
     });
@@ -307,6 +382,7 @@
   async function drain() {
     if (busy || !scene) return;
     busy = true; window.__busy = true;
+    if (window.TUTORIAL_COACH && window.TUTORIAL_COACH.setBusy) window.TUTORIAL_COACH.setBusy(true);
     if (queue.some((it) => it.events && it.events.length)) {
       closeTh();
       scene.setBand({ phase: null });
@@ -316,14 +392,26 @@
       const prev = curView;
       curView = it.view;
       leftFn = it.left || NET.countdown(curView);
-      renderTutorial(curView.tutorial);
       if (scene.setPortraits) scene.setPortraits(portraits);
-      const playEvents = (it.events || []).filter((e) => e.type !== "tutorial_done");
+
+      // Capture one-shot empty INQUEST private note (W3-07 BF-07)
+      const emptyEvt = (it.events || []).find((e) => e.type === "inquest_empty");
+      if (emptyEvt) {
+        pendingEmptyInquest = {
+          target: emptyEvt.target,
+          hand: {},
+          empty: true,
+          autoConsumed: true,
+          message: emptyEvt.message || "No Relics held",
+        };
+      }
+
+      const playEvents = (it.events || []).filter((e) => e.type !== "tutorial_done" && e.type !== "inquest_empty");
       if (it.tutDone) {
         renderTutorial(null);
         closeTh();
         scene.render(curView, roster);
-        await scene.toast(C("tutDoneToast", "MOCK COMPLETE — REAL WAGER BEGINS"), 2200);
+        await scene.toast(C("tutDoneToast", "TUTORIAL COMPLETE — REAL WAGER BEGINS"), 2200);
       }
       if (firstView) {
         firstView = false;
@@ -339,7 +427,6 @@
         scene.render(curView, roster);
         if (it.tutDone) await scene.dialTo(curView.current, false);
       }
-      renderTutorial(curView.tutorial);
       if (curView.hold) {
         const hv = curView.hold_vote;
         coldReady = !!(hv && hv.ready && hv.ready[curView.you]);
@@ -378,13 +465,8 @@
   function afterSettle() {
     noteOverride = null;
     const tut = curView && curView.tutorial;
-    const keepDrawer = !!(tut && tut.active && th && (
-      (tut.step === 4 && th.active && th.active.key === "MOVE") ||
-      (tut.step === 6 && th.active && th.active.key === "RELICS")
-    ));
     scene.clearTargets(); scene.seatGlow([], false);
-    if (!keepDrawer) closeTh();
-    renderTutorial(tut);
+    closeTh();
     const over = curView.winner != null;
     const canHubSeize = !over && !myTurn() && !!curView.handler_available;
     scene.onKit = over ? null : () => { if (!busy) (myTurn() ? kitUseThread() : kitInfoThread()); };
@@ -404,22 +486,26 @@
     $("chatin").disabled = !chatOk;
     $("chatsend").disabled = !chatOk;
     $("chatin").placeholder = chatOk ? "say something…" : "SILENCE.";
-    if ($("chattitle")) $("chattitle").textContent = chatOk ? "CHAT" : "SILENCE";
+    if ($("chattitle")) $("chattitle").textContent = chatOk ? "TABLE WHISPERS" : "TABLE WHISPERS · SILENCE";
     buildFace();
-    // Route SEIZE into the idle center actionHub (zero awkward floating orb); fallback only if on-turn
     scene.setSeize(!!curView.handler_available && !over && !canHubSeize, () => {
       if (!busy && curView.handler_available) seizeSheet();
     });
     const po = curView.pending_offer;
     if (po && po.to === curView.you) respondThread(po);
     if (curView.phase === "tax" && myTurn()) taxThread();
-    if (tut && tut.active && tut.step >= (tut.total_steps || 13)) {
+    if (tut && tut.active && tut.advance_mode === "handoff") {
       closeTh();
     } else if (curView.warrant_pick) {
       warrantSheet(curView.warrant_pick);
-    } else if (curView.dragnet_report && !seenDragnet) {
+    } else if (pendingEmptyInquest) {
+      const emptyPick = pendingEmptyInquest;
+      pendingEmptyInquest = null;
+      warrantSheet(emptyPick);
+    } else if (shouldOpenVision(curView, tut)) {
       dragnetSheet(curView.dragnet_report);
     }
+    renderTutorial(tut);
   }
 
   function buildFace() {
@@ -437,9 +523,18 @@
   const iname = (en) => THEME.itemName(en);
 
   function openTh(title, abortLabel, extraOpts) {
-    th = scene.openThread(Object.assign({ mode: "fade", anim: "decode", title,
+    const customAbort = extraOpts && extraOpts.onAbort;
+    const mergedOpts = Object.assign({
+      mode: "fade", anim: "decode", title,
       abortLabel: abortLabel || C("cancel", "✕ CANCEL"),
-      onAbort: () => { th = null; cancelSel(); } }, extraOpts || {}));
+    }, extraOpts || {}, {
+      onAbort: () => {
+        th = null;
+        cancelSel();
+        if (customAbort) customAbort();
+      },
+    });
+    th = scene.openThread(mergedOpts);
     th._hist = [];
     th.alive = () => scene._thread === th;
     th.show = (fn) => { th._hist.push(fn); fn(); };
@@ -461,7 +556,7 @@
     const t = th;
     t.show(() => {
       const rows = [
-        { info: true, label: C("leaveSub", "YOUR SEAT BECOMES A SHADE BOT — THE WAGER CONTINUES") },
+        { info: true, label: "YOUR SEAT BECOMES A SHADE — THE WAGER CONTINUES" },
         { dot: true },
         { leave: true, label: C("leaveConfirm", "✓ LEAVE TO SHADE"), bright: true },
         { stay: true, label: C("leaveStay", "✕ STAY") },
@@ -538,7 +633,7 @@
           const entries = curView.legal.filter((a) => a.kind === "shoot");
           const ids = entries.map((a) => a.target);
           if (ids.length === 1 && ids[0] === curView.you) {
-            noteOverride = C("forcedSelfNote", "NO LEGAL TARGETS — YOU FACE THE GUN (CONVERT SOMEONE TO CHANGE THAT)");
+            noteOverride = "NO LEGAL TARGETS — YOU FACE THE EYE (CONVERT SOMEONE TO CHANGE THAT)";
             tick();
           }
           const id = await th.pickSeat("shoot", ids, "SHOOT — TAP A SOUL");
@@ -618,7 +713,7 @@
       const rows = ["WARRANT", "DRAGNET", "HANDLER"].map((k) => {
         const n = sp[k] || 0;
         return { sp: k, label: THEME.SPECIALS[k].name, badge: "×" + n,
-          sub: THEME.SPECIALS[k].blurb,
+          sub: RITE_BLURB[k] || THEME.SPECIALS[k].blurb,
           bright: n > 0 && canSp && k !== "HANDLER", dim: n === 0 };
       });
       t.list("RITES", C("ritesHeader", "RITES OF THE ANGEL"), rows);
@@ -628,16 +723,20 @@
         if (k === "HANDLER" || n === 0 || !canSp) return;
         if (k === "DRAGNET") {
           await t.lock(i);
-          if (t.alive()) confirmStep("CALL A VISION", THEME.SPECIALS.DRAGNET.blurb,
-            () => { seenDragnet = false; net.send({ type: "special", kind: "DRAGNET" }); });
+          if (t.alive()) confirmStep("CALL A VISION", RITE_BLURB.DRAGNET, () => {
+            if (scene && scene.eyePulse) scene.eyePulse("neutral");
+            net.send({ type: "special", kind: "DRAGNET" });
+          });
           return;
         }
         const others = curView.players.filter((p) => p.alive && p.id !== curView.you).map((p) => p.id);
         const id = await t.pickSeat("item", others, "INQUEST — TAP A SOUL");
         if (id == null || !t.alive()) return;
         await t.lock(i);
-        if (t.alive()) confirmStep("INQUEST " + THEME.seatName(id, roster), THEME.SPECIALS.WARRANT.blurb,
-          () => net.send({ type: "special", kind: "WARRANT", target: id }));
+        if (t.alive()) confirmStep("INQUEST " + THEME.seatName(id, roster), RITE_BLURB.WARRANT, () => {
+          if (scene && scene.eyePulse) scene.eyePulse("neutral");
+          net.send({ type: "special", kind: "WARRANT", target: id });
+        });
       };
     });
   }
@@ -659,6 +758,7 @@
       if (ritesToShow.length) {
         rows.push({ dot: true });
         ritesToShow.forEach((k) => rows.push({ en: k, isRite: true, label: iname(k),
+          sub: "0 PTS · RITE",
           badge: cur[k] ? "×" + cur[k] : "",
           bright: phase === "GIVE" && (sp[k] || 0) > 0 }));
       }
@@ -735,9 +835,17 @@
     const rows = ORDER.map((en) => {
       const n = (v.your_hand || {})[en] || 0;
       const left = Math.max(0, (v.use_limit || 0) - ((v.use_counts || {})[en] || 0));
-      return { label: iname(en), badge: "×" + n, still: true,
+      return { en, label: iname(en), badge: "×" + n, still: true,
         sub: THEME.ITEMS[en].blurb + (left > 0 ? "" : " · SEALED"),
         bright: n > 0 && left > 0, dim: n === 0 || left === 0 };
+    });
+    const sp = v.your_specials || {};
+    rows.push({ dot: true });
+    ["WARRANT", "DRAGNET", "HANDLER"].forEach((k) => {
+      const n = sp[k] || 0;
+      rows.push({ sp: k, label: THEME.SPECIALS[k].name, badge: "×" + n, still: true,
+        sub: RITE_BLURB[k] || THEME.SPECIALS[k].blurb,
+        bright: n > 0, dim: n === 0 });
     });
     const t = th;
     t.show(() => { t.list("i", "", rows); t.onRow = null; });
@@ -783,50 +891,89 @@
     });
   }
 
-  /* ---- Rites sheets ---- */
-  let seenDragnet = false;
+  /* ---- Flipped Rites sheets: INQUEST (Relics ONLY + No Relics held) & VISION (Relics + Rites) ---- */
+  let seenDragnetSeq = 0;
+  function shouldOpenVision(v, tut) {
+    if (!v || !v.dragnet_report) return false;
+    if (tut && tut.active && tut.awaiting_report_close) return true;
+    const seq = v.dragnet_seq;
+    if (seq != null) {
+      if (seq <= seenDragnetSeq) return false;
+      // Suppress stale VISION replay on page reload / Incognito reclaim if later turns elapsed
+      if (v.dragnet_gen != null && v.gen != null && v.gen > v.dragnet_gen) {
+        seenDragnetSeq = seq;
+        return false;
+      }
+      return true;
+    }
+    return seenDragnetSeq === 0;
+  }
   function warrantSheet(pick) {
-    openTh("INQUEST", null, { mandatory: true });
+    const autoConsumed = !!pick.autoConsumed;
+    openTh("INQUEST", autoConsumed ? C("close", "✕ CLOSE") : null, { mandatory: !autoConsumed });
     const t = th;
     t.show(() => {
       const hand = (curView && curView.your_hand) || {};
       const totalHeld = Object.values(hand).reduce((a, b) => a + b, 0);
-      const rows = [{ info: true, label: "SEARCHING " + THEME.seatName(pick.target, roster) + " — TAKE ONE" }, { dot: true }];
-      Object.entries(pick.hand || {}).forEach(([en, c]) => {
-        if (c > 0) {
+      const targetName = THEME.seatName(pick.target, roster);
+      const rows = [{ info: true, label: "SEARCHING " + targetName + " — RELICS ONLY" }, { dot: true }];
+      const relicEntries = Object.entries(pick.hand || {}).filter(([, c]) => c > 0);
+      if (relicEntries.length === 0 || pick.empty || autoConsumed) {
+        rows.push(
+          { info: true, label: "NO RELICS HELD" },
+          { info: true, label: targetName + " HOLDS NO RELICS — RITES STAY HIDDEN" },
+          { dot: true },
+          { nm: "", ack: true, label: "✓ ACKNOWLEDGE", bright: true, sub: C("inquestWalkAway", "WALK AWAY") }
+        );
+      } else {
+        relicEntries.forEach(([en, c]) => {
           const atCap = totalHeld >= THEME.MAX_TOTAL || (hand[en] || 0) >= THEME.MAX_PER_TYPE;
-          rows.push({ nm: en, label: iname(en), badge: atCap ? "FULL" : ("×" + c),
+          rows.push({ en, nm: en, label: iname(en), badge: atCap ? "FULL" : ("×" + c),
             bright: !atCap, dim: atCap, blocked: atCap,
             sub: atCap ? ("RELIC CAP FULL (" + totalHeld + "/" + THEME.MAX_TOTAL + ")") : THEME.ITEMS[en].blurb });
-        }
-      });
-      Object.entries(pick.specials || {}).forEach(([k, c]) => {
-        if (c > 0) rows.push({ nm: k, label: THEME.SPECIALS[k].name, badge: "×" + c, bright: true,
-          sub: THEME.SPECIALS[k].blurb });
-      });
-      rows.push({ dot: true }, { nm: "", label: C("inquestTakeNothing", "TAKE NOTHING"), down: true,
-        sub: C("inquestWalkAway", "WALK AWAY") });
+        });
+        rows.push({ dot: true }, { nm: "", label: C("inquestTakeNothing", "TAKE NOTHING"), down: true,
+          sub: C("inquestWalkAway", "WALK AWAY") });
+      }
       t.list("TAKE", "", rows);
       t.onRow = async (i) => {
         if (!t.alive() || rows[i].nm == null || rows[i].blocked) return;
         await t.lock(i);
         if (!t.alive()) return;
         closeTh();
+        if (autoConsumed) return;
         net.send({ type: "warrant_take", name: rows[i].nm });
       };
     });
   }
   function dragnetSheet(report) {
-    seenDragnet = true;
-    openTh("VISION", C("close", "✕ CLOSE"));
+    seenDragnetSeq = (curView && curView.dragnet_seq != null) ? curView.dragnet_seq : (seenDragnetSeq + 1);
+    openTh("VISION", C("close", "✕ CLOSE"), {
+      onAbort: () => {
+        if (curView && curView.tutorial && curView.tutorial.active && curView.tutorial.awaiting_report_close && net) {
+          net.send({ type: "tutorial_ack", step_id: "cast_rite", step: curView.tutorial.step || 9 });
+        }
+      },
+    });
     const t = th;
     t.show(() => {
-      const rows = [{ info: true, label: C("visionSub", "EVERY SOUL'S RELICS — RITES STAY HIDDEN") }, { dot: true }];
-      Object.entries(report || {}).forEach(([pidKey, hand]) => {
-        const ent = Object.entries(hand || {}).filter(([, c]) => c > 0);
+      const rows = [{ info: true, label: "EVERY SOUL'S RELICS & RITES" }, { dot: true }];
+      Object.entries(report || {}).forEach(([pidKey, entry]) => {
+        // Support both W4-01 rich { hand, specials } and legacy flat { ITEM: c }
+        const isRich = entry && typeof entry === "object" && ("hand" in entry || "specials" in entry);
+        const handObj = isRich ? (entry.hand || {}) : (entry || {});
+        const specObj = isRich ? (entry.specials || {}) : {};
+        const ent = Object.entries(handObj).filter(([, c]) => c > 0);
         let inv = ent.map(([en, c]) => iname(en) + "×" + c).join(" · ") || C("noRelics", "NO RELICS");
-        if (inv.length > 22) inv = ent.map(([en, c]) => THEME.itemShort(en) + "×" + c).join(" · ");
-        rows.push({ split: [THEME.seatName(+pidKey, roster), inv] });
+        if (inv.length > 18) inv = ent.map(([en, c]) => THEME.itemShort(en) + (c > 1 ? "×" + c : "")).join("·");
+        const spEnt = Object.entries(specObj).filter(([, c]) => c > 0);
+        const riteCodes = spEnt.map(([k, c]) => THEME.itemShort(k) + (c > 1 ? "×" + c : "")).join("·");
+        let line = inv + (riteCodes ? " | " + riteCodes : " | NO RITES");
+        if (line.length > 30) {
+          const shortInv = ent.map(([en, c]) => THEME.itemShort(en) + (c > 1 ? "×" + c : "")).join("·") || "—";
+          line = shortInv + (riteCodes ? " | " + riteCodes : " | —");
+        }
+        rows.push({ split: [THEME.seatName(+pidKey, roster), line] });
       });
       t.list("i", "", rows);
       t.onRow = null;
@@ -838,7 +985,7 @@
     t.show(async () => {
       const id = await t.pickSeat("seize", curView.seize_ids || [], C("seizePrompt", "THEIR SHOT — TAP THE REAL TARGET"));
       if (id == null || !t.alive()) { closeTh(); return; }
-      confirmStep("RE-AIM AT " + THEME.seatName(id, roster), THEME.SPECIALS.HANDLER.blurb,
+      confirmStep("RE-AIM AT " + THEME.seatName(id, roster), RITE_BLURB.HANDLER,
         () => { seizeInFlight = true;
           setTimeout(() => { seizeInFlight = false; }, 4000);
           net.send({ type: "handler_seize", target: id, gen: curView.gen }); });
@@ -854,7 +1001,7 @@
         { info: true, label: C("holdPrompt", "FIVE MINUTES PASSED — YOUR CALL, HOST") },
         { dot: true },
         { k: "bot", label: C("summonShades", "SUMMON SHADES"), bright: true,
-          sub: C("summonShadesSub", "MISSING SEATS PLAY ON AS BOTS") },
+          sub: "MISSING SEATS PLAY ON AS SHADES" },
         { k: "end", label: C("endWager", "END WAGER"), down: true,
           sub: C("endWagerSub", "CLOSE THE RECORD — NO WINNER") }];
       t.list("HOLD", "", rows);
@@ -878,9 +1025,9 @@
         { info: true, label: C("tollTaxed", "YOU ARE TAXED") },
         { dot: true },
         { tier: 6, label: C("tollPay6", "PAY 6 — FULL TURN"), bright: tiers.has(6), dim: !tiers.has(6),
-          sub: C("tollPay6Sub", "TALK, TRADE, EVERYTHING") },
+          sub: "TALK, OFFERS, EVERYTHING" },
         { tier: 4, label: C("tollPay4", "PAY 4 — SHOOT ONLY"), bright: tiers.has(4), dim: !tiers.has(4),
-          sub: C("tollPay4Sub", "SHOOT ONLY — NO TALK, NO TRADES, NO RELICS") },
+          sub: "SHOOT ONLY — NO TALK, NO OFFERS, NO RELICS" },
         { tier: 0, label: C("tollSkip", "SKIP TURN"), down: true, sub: C("tollSkipSub", "PAY NOTHING — SIT IT OUT") }];
       t.list("TOLL", "", rows);
       t.onRow = async (i) => {
@@ -936,22 +1083,25 @@
 
   function cancelSel() {
     noteOverride = null;
-    scene.clearTargets(); scene.seatGlow([], false); closeTh();
+    if (scene) {
+      if (scene.clearEyeFx) scene.clearEyeFx();
+      scene.clearTargets(); scene.seatGlow([], false);
+    }
+    closeTh();
     buildFace(); tick();
   }
   function wait() {
-    scene.clearTargets(); scene.seatGlow([], false);
-    scene.setAction("· · ·", false, false);
+    if (scene) { scene.clearTargets(); scene.seatGlow([], false); scene.setAction("· · ·", false, false); }
   }
   function sendAction(i) { wait(); net.send({ type: "action", i }); }
 
-  /* ---- band timer ---- */
+  /* ---- band timer (ZERO persistent chamber/bullet counter) ---- */
   function computeNote(v) {
     if (!v || v.winner != null) return "";
     if (noteOverride) return noteOverride;
     const living = v.players.filter((p) => p.alive);
     if (v.teams_active && living.length >= 3 && new Set(living.map((p) => p.team)).size === 1)
-      return C("oneSideLockout", "ONE SIDE REMAINS — CONVERT SOMEONE, OR FACE THE GUN");
+      return "ONE SIDE REMAINS — CONVERT SOMEONE, OR FACE THE EYE";
     if (v.phase === "tax" && v.current === v.you)
       return C("tollBand", "TOLL — PAY FOR YOUR TURN, OR SKIP");
     if (v.phase === "aiming")
@@ -1010,6 +1160,26 @@
   buildGrid("pgrid", 64, () => pick, (f) => { pick = f; });
   buildGrid("egrid", 54, () => editPick, (f) => { editPick = f; });
 
+  // 1-tap Mute & Codex DOM bindings (Overlays + Tutorial Header)
+  if ($("global-mute")) {
+    $("global-mute").addEventListener("click", () => {
+      if (window.AUDIO && window.AUDIO.toggleMute) window.AUDIO.toggleMute();
+      syncMuteUI();
+    });
+  }
+  if ($("tut-mute")) {
+    $("tut-mute").addEventListener("click", () => {
+      if (window.AUDIO && window.AUDIO.toggleMute) window.AUDIO.toggleMute();
+      syncMuteUI();
+    });
+  }
+  if ($("tut-codex")) {
+    $("tut-codex").addEventListener("click", () => {
+      if ($("rulesmodal")) $("rulesmodal").classList.add("on");
+    });
+  }
+  syncMuteUI();
+
   // Zero-friction entry: 2 initials + portrait -> instant Soul Mark -> straight to #dashboard
   $("issuebtn").addEventListener("click", async () => {
     const fi = $("pfi").value.trim(), li = $("pli").value.trim();
@@ -1056,6 +1226,17 @@
     $("copybtn").textContent = "COPIED";
     setTimeout(() => { $("copybtn").textContent = "COPY"; }, 1400);
   });
+  if ($("lcopybtn")) {
+    $("lcopybtn").addEventListener("click", () => {
+      const code = sceneCode || ($("lcode") && $("lcode").textContent) || "";
+      if (!code) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).catch(() => {});
+      }
+      $("lcopybtn").textContent = "COPIED";
+      setTimeout(() => { $("lcopybtn").textContent = "COPY"; }, 1400);
+    });
+  }
   $("switchbtn").addEventListener("click", () => show("signin"));
 
   $("editbtn").addEventListener("click", () => {
@@ -1109,6 +1290,8 @@
       onSkip: () => { if (net) net.send({ type: "tutorial_skip" }); },
       onExit: () => { if (!busy && curView && curView.winner == null) leaveMatchThread(); },
       onComplete: () => { if (net) net.send({ type: "tutorial_next" }); },
+      onMute: () => { if (window.AUDIO && window.AUDIO.toggleMute) window.AUDIO.toggleMute(); syncMuteUI(); },
+      onCodex: () => { if ($("rulesmodal")) $("rulesmodal").classList.add("on"); },
     });
   }
   if ($("rulesclose")) {
@@ -1116,6 +1299,7 @@
   }
   document.addEventListener("click", (e) => {
     if (e.target && e.target.closest && e.target.closest("button, .pcell") && window.AUDIO) {
+      if (e.target.closest("#global-mute, #tut-mute")) return;
       window.AUDIO.click();
     }
   });

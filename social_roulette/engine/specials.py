@@ -1,13 +1,16 @@
-"""SPECIALS — the second rail (itemsession 2026-07-10).
+"""SPECIALS — the second rail (itemsession 2026-07-10; flipped VISION/INQUEST).
 
 Every player holds all three at game start; never drawn or recharged; one-shot;
 0 pts (un-finable, un-spendable — fine_cheapest and pay_cost read `inventory`,
 which specials never enter); tradable; usable on anyone including teammates.
 ALL specials are ANONYMOUS: no public event carries them.
 
-  WARRANT  inspect one player's FULL hand (regulars + specials), take ONE thing
-  DRAGNET  privately see every player's REGULAR items (specials stay dark)
-  HANDLER  reactive — steals a shot call; lives in the online room, not here
+  WARRANT (INQUEST)  inspect one player's Relics ONLY (Rites stay hidden and
+                     are never stealable), take ONE Relic; if 0 Relics held,
+                     consumed cleanly with no pending state ('No Relics held')
+  DRAGNET (VISION)   privately see every living player's FULL inventory
+                     (both Relics and Rites)
+  HANDLER (SEIZE)    reactive — steals a shot call; lives in the online room, not here
 """
 from .constants import Item
 from .state import player_by_id, living_players, can_receive
@@ -29,16 +32,31 @@ def _spend(p, kind):
 
 
 def dragnet(state, pid):
-    """Consume DRAGNET: every player's regular hand — specials NOT shown (ruling 1)."""
+    """Consume DRAGNET (VISION): reveal every other living player's FULL inventory
+    (both Relics and Rites)."""
+    if state.winner is not None:
+        raise ValueError("game is over")
     p = player_by_id(state, pid)
+    if not p.alive:
+        raise ValueError("dead player cannot act")
     _spend(p, DRAGNET)
-    return {"hands": {q.id: {it.name: c for it, c in q.inventory.items()}
-                      for q in living_players(state) if q.id != pid}}
+    return {
+        "hands": {
+            q.id: {
+                "hand": {it.name: c for it, c in q.inventory.items() if c > 0},
+                "specials": {k: c for k, c in (q.specials or {}).items() if c > 0},
+            }
+            for q in living_players(state)
+            if q.id != pid
+        }
+    }
 
 
 def warrant_inspect(state, pid, target_id):
-    """Consume WARRANT: the search happens now — full hand INCLUDING specials.
-    The take is a second step (interactive for humans)."""
+    """Consume WARRANT (INQUEST): inspect ONE living player's Relics ONLY
+    (Rites stay completely hidden and are never stealable).
+    If target holds 0 Relics (even if holding Rites), WARRANT is consumed
+    cleanly with no pending_warrant and reports 'No Relics held'."""
     if state.winner is not None:
         raise ValueError("game is over")
     if getattr(state, "pending_warrant", None) is not None:
@@ -54,15 +72,25 @@ def warrant_inspect(state, pid, target_id):
     if not t.alive:
         raise ValueError("cannot search the dead")
     _spend(p, WARRANT)
+    hand = {it.name: c for it, c in t.inventory.items() if c > 0}
+    if not hand:
+        state.pending_warrant = None
+        return {
+            "target": target_id,
+            "hand": {},
+            "empty": True,
+            "message": "No Relics held",
+        }
     state.pending_warrant = (pid, target_id)
-    return {"target": target_id,
-            "hand": {it.name: c for it, c in t.inventory.items()},
-            "specials": {k: c for k, c in t.specials.items() if c > 0}}
+    return {
+        "target": target_id,
+        "hand": hand,
+    }
 
 
 def warrant_take(state, pid, target_id, name):
-    """Second step: take ONE thing seen by the inspection. `name` is an Item name
-    or a special kind; None/"" = take nothing (walk away)."""
+    """Second step: take ONE Relic seen by the inspection. Rites (SPECIALS) are
+    never stealable; None/"" = take nothing (walk away)."""
     if state.winner is not None:
         raise ValueError("game is over")
     if getattr(state, "pending_warrant", None) != (pid, target_id):
@@ -79,12 +107,7 @@ def warrant_take(state, pid, target_id, name):
         state.pending_warrant = None
         return {"took": None}
     if name in SPECIALS:
-        if t.specials.get(name, 0) < 1:
-            raise ValueError("they no longer hold that")
-        t.specials[name] -= 1
-        p.specials[name] = p.specials.get(name, 0) + 1
-        state.pending_warrant = None
-        return {"took": name}
+        raise ValueError("rites cannot be stolen")
     it = Item.__members__.get(name) if isinstance(name, str) else None
     if it is None:
         raise ValueError(f"unknown item {name}")

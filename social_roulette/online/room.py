@@ -123,12 +123,14 @@ class Room:
         self._last_trade_items = None
         self.extra_turn = False          # set true when a kill grants the killer another turn (read by view)
         self._notes = []                 # per-delta PRIVATE payloads: (seat, dict) — anonymity law
-        self.pending_warrant = None      # {"user","target","hand","specials"} until the take
+        self.pending_warrant = None      # {"user","target","hand"} until the take (Relics ONLY)
         self.state.pending_warrant = None
         self.handler = None              # {"by","victim","target"} while a HANDLER holds the trigger
         self._seized_escrow = None       # (seizer_id, target_id) holding the escrowed HANDLER
         self.pending_bot_shot = None     # (bot_pid, target) parked during the aiming window
-        self._dragnet = {}               # seat -> last report (rides the view; private)
+        self._dragnet = {}               # seat -> last VISION report {pid: {"hand","specials"}} (private)
+        self._dragnet_seq = 0            # monotonic VISION cast counter (supports 2nd traded VISION)
+        self._dragnet_meta = {}          # seat -> {"seq": int, "gen": int} (prevents stale replay)
         self.held_since = None           # hold-on-drop (spec §4, supersedes D11 for drops):
         self.held_remaining = None       # frozen phase seconds while humans are off the car
         self.hold_missing = set()        # their seats; play resumes when all are back
@@ -339,6 +341,8 @@ class Room:
             raise IllegalAction("trades happen in the talk phase")
         if self.pending_offer is not None:
             raise IllegalAction("an offer is already pending")
+        if self.pending_warrant is not None:
+            raise IllegalAction("resolve your inquest first")
         me = self._player(seat)
         mate = self._player(to)
         if not mate.alive or to == seat or mate.team != me.team:
@@ -500,6 +504,8 @@ class Room:
             "pending_bot_shot": (list(self.pending_bot_shot)
                                  if self.pending_bot_shot is not None else None),
             "dragnet": {str(k): v for k, v in self._dragnet.items()},
+            "dragnet_seq": self._dragnet_seq,
+            "dragnet_meta": {str(k): v for k, v in self._dragnet_meta.items()},
             "extras": {str(s): {"scan_live": e.scan_live, "scan_of": e.scan_of,
                                 "total": e.total, "live": e.live,
                                 "lp": e._lp, "ln": e._ln}
@@ -591,7 +597,19 @@ class Room:
         r._last_trade_items = d["last_trade_items"]
         r.extra_turn = d["extra_turn"]
         r._notes = [(s, n) for s, n in d["notes"]]
-        r.pending_warrant = d["pending_warrant"]
+        pw_raw = d["pending_warrant"]
+        pw_hand = ({k: c for k, c in (pw_raw.get("hand") or {}).items() if c > 0}
+                   if isinstance(pw_raw, dict) else {})
+        if isinstance(pw_raw, dict) and pw_hand:
+            r.pending_warrant = {
+                "user": pw_raw["user"],
+                "target": pw_raw["target"],
+                "hand": pw_hand,
+            }
+            state.pending_warrant = (pw_raw["user"], pw_raw["target"])
+        else:
+            r.pending_warrant = None
+            state.pending_warrant = None
         r.handler = d["handler"]
         esc = d.get("seized_escrow")
         if esc is not None:
@@ -601,8 +619,10 @@ class Room:
         else:
             r._seized_escrow = None
         r.pending_bot_shot = tuple(d["pending_bot_shot"]) if d["pending_bot_shot"] else None
-        r._dragnet = {int(k): {int(pid): hand for pid, hand in v.items()}
+        r._dragnet = {int(k): {int(pid): entry for pid, entry in v.items()}
                       for k, v in d["dragnet"].items()}   # JSON stringified both key layers
+        r._dragnet_seq = d.get("dragnet_seq", len(r._dragnet))
+        r._dragnet_meta = {int(k): dict(v) for k, v in d.get("dragnet_meta", {}).items()}
         r.seating = list(d["seating"])
         r.extras = {}
         for s, ed in d["extras"].items():
@@ -655,6 +675,22 @@ class Room:
             self._derive_extra_turn()
             self._begin_phase_for_current()
 
+    def reclaim_house_seat(self, seat):
+        """Return a Shade-taken (house) seat cleanly back to human control.
+
+        Preserves exact player state (cover, team, inventory, specials, extras) and
+        does NOT disrupt an in-flight `aiming` window (`pending_bot_shot`): if the
+        Shade bot already parked a shot for this seat, `on_deadline()` executes that
+        parked shot at the deadline and the human controls the seat from the next
+        turn onward (preserving HANDLER secrecy and atomicity).
+        """
+        if self.winner is not None:
+            raise IllegalAction("the line has ended")
+        if seat not in self.house_seats:
+            raise IllegalAction("seat is not a Shade seat")
+        self.human.add(seat)
+        self.house_seats.discard(seat)
+
     def is_bot(self, seat):
         return seat not in self.human
 
@@ -680,22 +716,35 @@ class Room:
         if self.pending_offer and seat in (self.pending_offer["from"], self.pending_offer["to"]):
             v["pending_offer"] = dict(self.pending_offer)
         if self.pending_warrant and self.pending_warrant["user"] == seat:
-            v["warrant_pick"] = {k: self.pending_warrant[k] for k in ("target", "hand", "specials")}
+            v["warrant_pick"] = {
+                "target": self.pending_warrant["target"],
+                "hand": dict(self.pending_warrant["hand"]),
+            }
         if seat in self._dragnet:
             v["dragnet_report"] = self._dragnet[seat]
+            dmeta = self._dragnet_meta.get(seat)
+            if dmeta:
+                v["dragnet_seq"] = dmeta["seq"]
+                v["dragnet_gen"] = dmeta["gen"]
         # v2: the shooter is NEVER flagged, and a live seize must not hide the button
         # from other holders (a vanishing button would leak it) — they alarm on attempt.
-        v["handler_available"] = (
+        can_seize = (
             self.winner is None
             and self.phase in ("decision", "aiming")
             and seat != self.state.current_id
-            and player_by_id(self.state, seat).alive
-            and player_by_id(self.state, seat).specials.get("HANDLER", 0) > 0)
-        if v["handler_available"]:
+            and me.alive
+            and me.specials.get("HANDLER", 0) > 0)
+        if can_seize:
             tids = legal_targets(self.state, self.state.current_id)
             if len(living_ids(self.state)) == 2:
                 tids = [tid for tid in tids if tid != self.state.current_id]
-            v["seize_ids"] = tids
+            if tids:
+                v["handler_available"] = True
+                v["seize_ids"] = tids
+            else:
+                v["handler_available"] = False
+        else:
+            v["handler_available"] = False
         if self.held_since is not None:      # rides EVERY view — reconnect-safe (standing law)
             v["hold"] = {"missing": sorted(self.hold_missing), "since": self.held_since,
                          "deadline": self.held_since + self.HOLD_S,
@@ -835,7 +884,27 @@ class Room:
         try:
             if kind == "DRAGNET":
                 rep = SP.dragnet(self.state, seat)
-                self._dragnet[seat] = rep["hands"]
+                raw_hands = rep["hands"]
+                hands = {}
+                for qid, entry in raw_hands.items():
+                    qid_int = int(qid)
+                    if isinstance(entry, dict) and ("hand" in entry or "specials" in entry):
+                        h_map = {k: c for k, c in (entry.get("hand") or {}).items() if c > 0}
+                        sp_map = {k: c for k, c in (entry.get("specials") or {}).items() if c > 0}
+                    else:
+                        q = player_by_id(self.state, qid_int)
+                        h_map = {k: c for k, c in (entry or {}).items() if c > 0}
+                        sp_map = {k: c for k, c in (q.specials or {}).items() if c > 0}
+                    hands[qid_int] = {"hand": h_map, "specials": sp_map}
+                # FIX-05 secrecy: an escrowed HANDLER stays visually unspent until the shot lands
+                if self._seized_escrow is not None:
+                    seizer_id = self._seized_escrow[0]
+                    if seizer_id in hands:
+                        sp = hands[seizer_id]["specials"]
+                        sp["HANDLER"] = sp.get("HANDLER", 0) + 1
+                self._dragnet[seat] = hands
+                self._dragnet_seq += 1
+                self._dragnet_meta[seat] = {"seq": self._dragnet_seq, "gen": self.gen + 1}
                 self.rec.special(self._turn, seat, kind)
             elif kind == "WARRANT":
                 if self.pending_warrant is not None:
@@ -844,9 +913,22 @@ class Room:
                     raise IllegalAction("bad target")
                 tgt = int(target)
                 rep = SP.warrant_inspect(self.state, seat, tgt)
-                self.pending_warrant = {"user": seat, **rep}
-                self.state.pending_warrant = (seat, tgt)
                 self.rec.special(self._turn, seat, kind, tgt)
+                hand = {k: c for k, c in (rep.get("hand") or {}).items() if c > 0}
+                if rep.get("empty") or not hand:
+                    self._clear_warrant()
+                    self._notes = [
+                        (seat, {"type": "inquest_empty", "target": tgt,
+                                "message": rep.get("message") or "No Relics held"}),
+                        (tgt, {"type": "searched", "taken": None}),
+                    ]
+                else:
+                    self.pending_warrant = {
+                        "user": seat,
+                        "target": rep["target"],
+                        "hand": hand,
+                    }
+                    self.state.pending_warrant = (seat, tgt)
             else:
                 raise IllegalAction("unknown special")
         except (ValueError, KeyError, StopIteration, TypeError) as e:
@@ -864,6 +946,8 @@ class Room:
             raise IllegalAction("not your turn")
         if name is not None and not isinstance(name, str):
             raise IllegalAction("bad item name")
+        if name in SP.SPECIALS:
+            raise IllegalAction("rites cannot be stolen")
         self.state.pending_warrant = (seat, pw["target"])
         try:
             res = SP.warrant_take(self.state, seat, pw["target"], name or None)
