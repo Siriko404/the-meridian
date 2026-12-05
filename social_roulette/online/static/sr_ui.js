@@ -106,7 +106,7 @@
       }
       else if (e.type === "item") {
         dotTo(root, order, e.actor);
-        const msg = e.item === "MAGNET" ? `P${e.actor} · MAGNET — BULLET OUT`
+        const msg = e.item === "MAGNET" ? `P${e.actor} · PURGE — ROUND OUT`
           : `P${e.actor} · ${e.item}${e.target != null ? " → P" + e.target : ""}`;
         toast(root, msg, DUR.item);
         await wait(DUR.item);

@@ -1,9 +1,36 @@
-/* THEME — the ONE display table for ONE LAST MERCY (Canonical v2 Naming Bible).
+/* THEME — the ONE display table for ONE LAST MERCY (Canonical v2 Naming Bible + AAA Palette).
  * Engine enums remain untouched for clean protocol compatibility; every user-facing
- * name, 3-letter code, curated Darkmoonfire icon index, and UI copy string lives here.
+ * name, 3-letter code, curated Darkmoonfire icon index, palette token, and UI copy lives here.
  * UMD so Node tests and browser scripts share the exact same single source of truth. */
 (function (global) {
   "use strict";
+
+  // Dark Sacred-Macabre / Occult-Noir Palette (Blasphemous x Inscryption x Darkest Dungeon)
+  const PALETTE = {
+    VOID:        0x070607,
+    STAGE:       0x0a090b,
+    PLATE:       0x0e0c0f,
+    ELEVATED:    0x141114,
+    BONE:        0xede6d6,
+    BONE_HEX:    "#ede6d6",
+    BONE_HI:     0xf6f1e4,
+    PARCHMENT:   0xbfb49e,
+    PARCHMENT_H: "#bfb49e",
+    ASH:         0x857c6f,
+    ASH_HEX:     "#857c6f",
+    CHARCOAL:    0x544e47,
+    CHARCOAL_H:  "#544e47",
+    HAIRLINE:    0x262226,
+    PEWTER:      0x3d383c,
+    PEWTER_HI:   0x5e575a,
+    BRASS_DEEP:  0x5c4a2a,
+    BRASS:       0x9a7e48,
+    BRASS_HEX:   "#9a7e48",
+    BRASS_HI:    0xc8ab6c,
+    BRASS_HI_H:  "#c8ab6c",
+    CRIMSON:     0xc8102e, // STRICTLY in-game danger/lethal only
+    CRIMSON_HEX: "#c8102e",
+  };
 
   // Final curated Darkmoonfire Mystery_Icons.png indices (16x16, 8x6 grid, frames 0..47).
   // Verified non-blank (excludes #7, #39, #47) and 9/9 mutually distinct across Relics & Rites.
@@ -11,13 +38,13 @@
     PASSPORT:  { name: "CHALICE", short: "CHA", icon: 4,  pts: 6, blurb: "+1 GRACE (MAX 5)" },
     SHAKEDOWN: { name: "TOLL",    short: "TOL", icon: 22, pts: 6, blurb: "ENEMY ONLY · PAY 6/4 OR SKIP · NO STACK" },
     GEIGER:    { name: "OMEN",    short: "OME", icon: 30, pts: 5, blurb: "COUNT LIVE ROUNDS IN NEXT 2" },
-    POISON:    { name: "VENOM",   short: "VEN", icon: 11, pts: 5, blurb: "LIVE BLEEDS +1 · BLANK WASTES · NO STACK/EXTRA" },
+    POISON:    { name: "VENOM",   short: "VEN", icon: 11, pts: 5, blurb: "LIVE BLEEDS +1 · BLANK WASTES · NO STACK" },
     MAGNET:    { name: "PURGE",   short: "PUR", icon: 3,  pts: 4, blurb: "EJECT ROUND · RELOADS IF EMPTY" },
     TERMS:     { name: "OATH",    short: "OAT", icon: 43, pts: 4, blurb: "CAN'T SHOOT YOU · ENDS ON NEXT SHOT" },
   };
 
   // SIDE = POLARITY: plates carry the side; frames are 1px hairline —
-  // SAINTS full alpha, SINNERS half alpha.
+  // SAINTS full alpha, SINNERS half alpha (preserved for Node contract compatibility).
   const TEAMS = {
     RED:  { name: "SAINTS",  plate: 0xffffff, text: "#000000", tk: 1, fa: 1 },
     BLUE: { name: "SINNERS", plate: 0x000000, text: "#ffffff", tk: 1, fa: 0.5 },
@@ -52,7 +79,7 @@
     forTheFallen: "FOR THE FALLEN",
     refill: "REFILL",
     dissolved: "NO SIDES LEFT · FREE FOR ALL",
-    oddSoul: "THE ODD SOUL…",
+    oddSoul: "THE ODD SOUL",
     tablePaused: "TABLE PAUSED",
     pausedWaiting: "PAUSED — WAITING",
     hostDecides: "THE HOST DECIDES",
@@ -93,13 +120,13 @@
     leaveSub: "YOUR SEAT BECOMES A SHADE BOT — THE WAGER CONTINUES",
     leaveConfirm: "✓ LEAVE TO SHADE",
     leaveStay: "✕ STAY",
-    tutOn: "MOCK ROUND · ON",
-    tutOff: "MOCK ROUND · OFF",
+    tutOn: "GUIDED TUTORIAL · ON",
+    tutOff: "GUIDED TUTORIAL · OFF",
     tutSkipped: "SKIPPED — REAL WAGER STARTS IMMEDIATELY",
-    tutSolo: "GUIDED MOCK ROUND BEFORE REAL WAGER",
+    tutSolo: "HANDS-ON GUIDED TUTORIAL BEFORE REAL WAGER",
     tutNext: "NEXT",
-    tutBeginWager: "BEGIN WAGER",
-    tutDoneToast: "MOCK COMPLETE — REAL WAGER BEGINS",
+    tutBeginWager: "ENTER REAL WAGER",
+    tutDoneToast: "TUTORIAL COMPLETE — REAL WAGER BEGINS",
   };
 
   // Client-side translation map for backward-compatible server error strings.
@@ -149,7 +176,7 @@
   }
 
   const THEME = {
-    ITEMS, SPECIALS, TEAMS, CODENAMES, ICON, COPY, ERROR_MAP,
+    PALETTE, ITEMS, SPECIALS, TEAMS, CODENAMES, ICON, COPY, ERROR_MAP,
     MAX_COVER, MAX_PER_TYPE, MAX_TOTAL,
     itemName, itemShort, itemIcon, formatError, seatName,
     CREDITS: "ART: JJ99 · DARKMOONFIRE",

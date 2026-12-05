@@ -38,28 +38,12 @@
     document.querySelectorAll(".overlay").forEach((s) => s.classList.remove("on"));
     if (id && $(id)) $(id).classList.add("on");
   }
+  let _lastTutStep = 0;
   function renderTutorial(tut) {
-    const bar = $("tutbar");
-    if (!bar) return;
-    if (!tut || !tut.active) {
-      bar.classList.add("hidden");
-      return;
+    if (window.TUTORIAL_COACH) {
+      window.TUTORIAL_COACH.update(tut, scene);
     }
-    bar.classList.remove("hidden");
-    if ($("tuttitle")) $("tuttitle").textContent = tut.title || "";
-    if ($("tuthint")) $("tuthint").textContent = tut.hint || "";
-    const nextBtn = $("tutnext");
-    if (nextBtn) {
-      const isFinal = tut.total_beats != null && tut.beat >= tut.total_beats;
-      const showNext = !!(tut.beat_done || isFinal);
-      nextBtn.classList.toggle("hidden", !showNext);
-      nextBtn.style.display = showNext ? "" : "none";
-      if (showNext) {
-        nextBtn.textContent = isFinal
-          ? C("tutBeginWager", "PLAY")
-          : C("tutNext", "NEXT");
-      }
-    }
+    _lastTutStep = (tut && tut.active) ? (tut.step || 0) : 0;
   }
 
   /* ---- [SOUL MARK] Zero-friction auth + transparent Render-redeploy recovery ---- */
@@ -141,7 +125,7 @@
     if (scene) { scene.setHold(null); scene.setLeaveHandler(null); closeTh(); }
     if ($("chatsheet")) $("chatsheet").classList.remove("on");
     if (game) { try { game.destroy(true); } catch (_) {} game = null; scene = null; }
-    queue = []; busy = false; firstView = true; curView = null; ended = false;
+    queue = []; busy = false; window.__busy = false; firstView = true; curView = null; ended = false;
     endWinner = null; recordArmed = false; wasHeld = false;
     myTutorialVote = false; accept = NET.genGate();
     gotoDashboard();
@@ -301,13 +285,14 @@
     SCENE.ready = (s) => {
       scene = s; window.__scene = s; s.setCode(sceneCode);
       s.setLeaveHandler(() => { if (!busy && curView && curView.winner == null) leaveMatchThread(); });
+      s.onRules = () => { if ($("rulesmodal")) $("rulesmodal").classList.add("on"); };
       if (DPR !== 1) { s.cameras.main.setZoom(DPR); s.cameras.main.centerOn(SCENE.W / 2, SCENE.H / 2); }
       drain();
     };
     game = new Phaser.Game({
       type: q.get("webgl") ? Phaser.AUTO : Phaser.CANVAS,
       parent: "stage", width: SCENE.W * DPR, height: SCENE.H * DPR,
-      backgroundColor: "#000000", pixelArt: true,
+      backgroundColor: "#0a090b", pixelArt: true,
       scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
       scene: SCENE.TableScene,
     });
@@ -321,7 +306,7 @@
 
   async function drain() {
     if (busy || !scene) return;
-    busy = true;
+    busy = true; window.__busy = true;
     if (queue.some((it) => it.events && it.events.length)) {
       closeTh();
       scene.setBand({ phase: null });
@@ -367,7 +352,7 @@
         await scene.resumeBeat();
       }
     }
-    busy = false;
+    busy = false; window.__busy = false;
     noteOverride = null;
     afterSettle();
     tick();
@@ -392,8 +377,14 @@
 
   function afterSettle() {
     noteOverride = null;
-    scene.clearTargets(); scene.seatGlow([], false); closeTh();
-    renderTutorial(curView && curView.tutorial);
+    const tut = curView && curView.tutorial;
+    const keepDrawer = !!(tut && tut.active && th && (
+      (tut.step === 4 && th.active && th.active.key === "MOVE") ||
+      (tut.step === 6 && th.active && th.active.key === "RELICS")
+    ));
+    scene.clearTargets(); scene.seatGlow([], false);
+    if (!keepDrawer) closeTh();
+    renderTutorial(tut);
     const over = curView.winner != null;
     const canHubSeize = !over && !myTurn() && !!curView.handler_available;
     scene.onKit = over ? null : () => { if (!busy) (myTurn() ? kitUseThread() : kitInfoThread()); };
@@ -422,8 +413,13 @@
     const po = curView.pending_offer;
     if (po && po.to === curView.you) respondThread(po);
     if (curView.phase === "tax" && myTurn()) taxThread();
-    if (curView.warrant_pick) warrantSheet(curView.warrant_pick);
-    else if (curView.dragnet_report && !seenDragnet) dragnetSheet(curView.dragnet_report);
+    if (tut && tut.active && tut.step >= (tut.total_steps || 13)) {
+      closeTh();
+    } else if (curView.warrant_pick) {
+      warrantSheet(curView.warrant_pick);
+    } else if (curView.dragnet_report && !seenDragnet) {
+      dragnetSheet(curView.dragnet_report);
+    }
   }
 
   function buildFace() {
@@ -432,7 +428,8 @@
       scene.setAction("SEIZE", true, true);
       return;
     }
-    scene.setAction(myTurn() ? "YOUR\nMOVE" : "· · ·", myTurn(), false);
+    const tutLead = !!(curView && curView.tutorial && curView.tutorial.active && curView.tutorial.is_lead !== false && curView.current === curView.you);
+    scene.setAction((myTurn() || tutLead) ? "YOUR\nMOVE" : "· · ·", myTurn() || tutLead, false);
   }
 
   /* ---- the THREAD menus ---- */
@@ -1106,12 +1103,22 @@
   if ($("tutbtn")) {
     $("tutbtn").addEventListener("click", () => net && net.send({ type: "tutorial_vote", want: !myTutorialVote }));
   }
-  if ($("tutskip")) {
-    $("tutskip").addEventListener("click", () => net && net.send({ type: "tutorial_skip" }));
+  if (window.TUTORIAL_COACH) {
+    window.TUTORIAL_COACH.init({
+      onAck: (step_id, step) => { if (net) net.send({ type: "tutorial_ack", step_id, step }); },
+      onSkip: () => { if (net) net.send({ type: "tutorial_skip" }); },
+      onExit: () => { if (!busy && curView && curView.winner == null) leaveMatchThread(); },
+      onComplete: () => { if (net) net.send({ type: "tutorial_next" }); },
+    });
   }
-  if ($("tutnext")) {
-    $("tutnext").addEventListener("click", () => net && net.send({ type: "tutorial_next" }));
+  if ($("rulesclose")) {
+    $("rulesclose").addEventListener("click", () => $("rulesmodal").classList.remove("on"));
   }
+  document.addEventListener("click", (e) => {
+    if (e.target && e.target.closest && e.target.closest("button, .pcell") && window.AUDIO) {
+      window.AUDIO.click();
+    }
+  });
   $("seatminus").addEventListener("click", () => net && net.send({ type: "seats", n: lobbySeats - 1 }));
   $("seatplus").addEventListener("click", () => net && net.send({ type: "seats", n: lobbySeats + 1 }));
   $("startbtn").addEventListener("click", () => {
@@ -1129,8 +1136,9 @@
   // Chat sheet close & send
   $("chatclose").addEventListener("click", () => $("chatsheet").classList.remove("on"));
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && $("chatsheet").classList.contains("on")) {
-      $("chatsheet").classList.remove("on");
+    if (e.key === "Escape") {
+      if ($("chatsheet").classList.contains("on")) $("chatsheet").classList.remove("on");
+      if ($("rulesmodal") && $("rulesmodal").classList.contains("on")) $("rulesmodal").classList.remove("on");
     }
   });
   const sendChat = () => {

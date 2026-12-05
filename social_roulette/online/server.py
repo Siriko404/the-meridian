@@ -942,6 +942,32 @@ async def ws(ws: WebSocket):
                 elif can_skip:
                     await _finish_tutorial_to_real_match(lb)
 
+            elif t == "tutorial_ack":
+                if not lb or not me or not lb.in_tutorial or lb.room is None:
+                    await _send(ws, {"type": "error", "msg": "not in tutorial"})
+                else:
+                    payloads = None
+                    err_msg = None
+                    async with lb.lock:
+                        if not lb.in_tutorial or lb.room is None:
+                            err_msg = "not in tutorial"
+                        elif me.get("seat") is None:
+                            err_msg = "not seated"
+                        else:
+                            try:
+                                lb.room.ack_step(
+                                    me["seat"],
+                                    step_id=msg.get("step_id"),
+                                    step=msg.get("step"),
+                                )
+                                payloads = _capture_payloads(lb)
+                            except ValueError as e:
+                                err_msg = str(e)
+                    if err_msg is not None:
+                        await _send(ws, {"type": "error", "msg": err_msg})
+                    elif payloads is not None:
+                        await _broadcast_views(lb, payloads)
+
             elif t == "tutorial_next" and lb and me:
                 completed = False
                 payloads = None

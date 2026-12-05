@@ -6,21 +6,52 @@
 document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.now() + '">');</script>
 </head><body>
 <div id="stage"></div>
-<div id="tutbar" class="tutbar hidden" role="status" aria-live="polite">
-  <div class="tutbar-main">
-    <div id="tuttitle" class="tutbar-title">BEAT 1/5 · GRACE, SIDES &amp; CHAMBER</div>
-    <div id="tuthint" class="tutbar-hint">TAP YOUR MOVE → SHOOT SELF.</div>
+
+<!-- Interactive Click-Gated Step-by-Step Tutorial Coach (SVG spotlight mask + gated pointer) -->
+<div id="tut-coach-root" class="hidden" aria-live="polite">
+  <svg id="tut-scrim-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+    <defs>
+      <mask id="tut-hole-mask">
+        <rect x="0" y="0" width="100%" height="100%" fill="white"/>
+        <rect id="tut-hole" x="0" y="0" width="0" height="0" rx="10" ry="10" fill="black"/>
+      </mask>
+    </defs>
+    <rect id="tut-scrim-rect" x="0" y="0" width="100%" height="100%" fill="rgba(5,4,6,0.76)" mask="url(#tut-hole-mask)"/>
+  </svg>
+  <div id="tut-header">
+    <div class="tut-header-row">
+      <button id="tut-exit" class="tut-pill-btn" type="button">EXIT</button>
+      <div id="tut-step-badge">GUIDED TUTORIAL · STEP 1/13</div>
+      <button id="tut-skip" class="tut-pill-btn" type="button">SKIP</button>
+    </div>
+    <div id="tut-progress-rail"></div>
   </div>
-  <div class="tutbar-actions">
-    <button id="tutnext" class="btn sm tutbar-btn hidden" type="button">NEXT</button>
-    <button id="tutskip" class="btn sm tutbar-btn" type="button">SKIP</button>
+  <div id="tut-ring" class="hidden"></div>
+  <svg id="tut-chevron" class="hidden" viewBox="0 0 24 16">
+    <path d="M2 2 L12 13 L22 2" fill="none" stroke="#c8ab6c" stroke-width="3" stroke-linecap="square"/>
+    <path d="M6 2 L12 8.5 L18 2" fill="none" stroke="#ede6d6" stroke-width="1.5" stroke-linecap="square"/>
+  </svg>
+  <div id="tut-cue" class="hidden"></div>
+  <div id="tut-reward"></div>
+  <div id="tut-complete-card" class="hidden">
+    <div class="crest">✦ ❖ ✦</div>
+    <div class="brand" style="font-size:22px;letter-spacing:4px">RITES MASTERED</div>
+    <div class="sub">YOU ARE READY FOR THE WAGER</div>
+    <div class="rule"></div>
+    <div class="tut-pillars">
+      <div class="tut-pillar">GRACE &amp; SIDES</div>
+      <div class="tut-pillar">RELICS &amp; TOLL</div>
+      <div class="tut-pillar">RITES</div>
+    </div>
+    <p class="hint">Every soul resets cleanly for the real match. Trust no one.</p>
+    <button id="tut-enter-real" type="button">ENTER REAL WAGER</button>
   </div>
 </div>
 
 <!-- Single-screen zero-friction entry: 2 initials + tap portrait -> instant Soul Mark -->
 <section id="terminus" class="overlay on">
   <div class="ticket">
-    <div class="rule"></div>
+    <div class="crest">✦ ❖ ✦</div>
     <div class="brand">ONE LAST MERCY</div>
     <div class="sub">ALL SOULS DEAD · ONE RETURNS</div>
     <div class="rule"></div>
@@ -43,7 +74,7 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
 <!-- Tucked-away Soul Mark restore drawer -->
 <section id="signin" class="overlay">
   <div class="ticket">
-    <div class="rule"></div>
+    <div class="crest">❖</div>
     <div class="sub">RESTORE SOUL MARK</div>
     <div class="rule"></div>
     <label class="lbl">INITIALS</label>
@@ -62,7 +93,7 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
 
 <section id="confirm" class="overlay">
   <div class="ticket">
-    <div class="rule"></div>
+    <div class="crest">❖</div>
     <div class="sub">IS THIS YOU?</div>
     <div class="rule"></div>
     <div class="prow"><div id="cface" class="pface"></div>
@@ -77,7 +108,6 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
 <!-- Returning players land directly here -->
 <section id="dashboard" class="overlay">
   <div class="ticket">
-    <div class="rule"></div>
     <div class="prow spread">
       <div class="prow">
         <div id="dface" class="pface sm"></div>
@@ -129,7 +159,6 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
 
 <section id="lobby" class="overlay">
   <div class="ticket lobby-ticket">
-    <div class="rule"></div>
     <div id="lsub" class="sub">THE WAGER</div>
     <div id="lcode" class="code"></div>
     <div class="rule"></div>
@@ -141,7 +170,7 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
       <button id="seatplus" class="step">+</button>
     </div>
     <div class="tutopt" id="tutopt">
-      <button id="tutbtn" class="btn sm tutbtn" type="button">MOCK ROUND · OFF</button>
+      <button id="tutbtn" class="btn sm tutbtn" type="button">GUIDED TUTORIAL · OFF</button>
       <span id="tutcount" class="hint tutcount">SKIPPED — REAL WAGER STARTS IMMEDIATELY</span>
     </div>
     <button id="readybtn" class="ghost">I AM READY</button>
@@ -151,26 +180,55 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
       <button id="disbandbtn" class="ghost half" style="display:none">DISBAND</button>
     </div>
     <p class="hint">The host begins; empty seats become Shades.</p>
-    <div class="rule"></div>
   </div>
 </section>
 
 <section id="record" class="overlay">
   <div class="ticket">
-    <div class="rule"></div>
+    <div class="crest">✦ ❖ ✦</div>
     <div class="sub">WAGER ENDED</div>
     <div id="rline" class="member"></div>
     <div class="rule"></div>
     <a id="dlbtn" class="btnlike" download>DOWNLOAD RECORD</a>
     <button id="nextbtn">NEXT</button>
     <p class="hint">The record burns when the last soul leaves.</p>
+  </div>
+</section>
+
+<!-- Quick-Rules & Audio Reference Modal -->
+<section id="rulesmodal" class="overlay">
+  <div class="ticket">
+    <div class="crest">❖</div>
+    <div class="sub">THE ANGEL'S CODEX</div>
     <div class="rule"></div>
+    <div class="rules-body">
+      <div class="rules-sec">
+        <h4>TURN FLOW &amp; GRACE</h4>
+        Start with <b>3 Grace</b> (max 5; 0 = Claimed). <b>SAINTS</b> (light bone) vs <b>SINNERS</b> (dark obsidian) cannot shoot Allies unless converted. Self-Blank grants a <b>Bonus Turn</b>.
+      </div>
+      <div class="rules-sec">
+        <h4>RELICS (4–6 PTS CURRENCY)</h4>
+        <div class="rules-grid">
+          <div class="rules-item"><b>CHALICE (6)</b> +1 Grace</div>
+          <div class="rules-item"><b>TOLL (6)</b> Tax enemy turn</div>
+          <div class="rules-item"><b>OMEN (5)</b> Peek next 2</div>
+          <div class="rules-item"><b>VENOM (5)</b> Live bleeds +1</div>
+          <div class="rules-item"><b>PURGE (4)</b> Eject round</div>
+          <div class="rules-item"><b>OATH (4)</b> Can't shoot you</div>
+        </div>
+      </div>
+      <div class="rules-sec">
+        <h4>RITES OF THE ANGEL (0 PTS · ONE-SHOT)</h4>
+        <b>VISION</b> reveals all Relics · <b>INQUEST</b> searches one soul &amp; takes one item · <b>SEIZE</b> secretly re-aims another soul's shot.
+      </div>
+    </div>
+    <button id="rulesclose" class="ghost">✕ CLOSE</button>
   </div>
 </section>
 
 <div id="chatsheet">
   <div class="chathead">
-    <span id="chattitle" class="sub">CHAT</span>
+    <span id="chattitle" class="sub">TABLE WHISPERS</span>
     <button id="chatclose" class="mini ghost" aria-label="Close chat">✕</button>
   </div>
   <div id="chatlog"></div>
@@ -183,7 +241,7 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
 
 <script src="/static/vendor/phaser.min.js"></script>
 <script>
-  const FILES = ["theme", "dice", "net", "scene", "choreo", "main"];
+  const FILES = ["theme", "audio", "dice", "net", "scene", "choreo", "tutorial_coach", "main"];
   if (new URLSearchParams(location.search).get("bot")) FILES.push("devbot");
   if (new URLSearchParams(location.search).get("diag")) FILES.push("diag");
   for (const f of FILES)
