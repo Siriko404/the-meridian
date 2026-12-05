@@ -32,7 +32,8 @@
       this.seats = new Map();
       this.built = false;
       this._brackets = []; this._glows = [];
-      this.onKit = null; this.onLedger = null; this.onPhone = null; this.onAction = null;
+      this.onKit = null; this.onLedger = null; this.onPhone = null; this.onAction = null; this.onLeaveMatch = null;
+      this._buildCleanFaces();
 
       // ---- BURNING TIMER BAR (RATIFIED slash clock): ///// field drains L→R between two
       //      single ticket rules; digits FIXED center, black-outlined, riding the field;
@@ -47,8 +48,8 @@
         .setOrigin(0.5).setResolution(2).setDepth(7).setLetterSpacing(1).setVisible(false);
       this.bandLine2 = this.add.text(W / 2, BARY + 34, "", style(13, "#aaaaaa")).setOrigin(0.5).setResolution(2).setDepth(6).setLetterSpacing(2);
       this.bandCode = this.add.text(W - 6, 2, "", style(11, "#777777")).setOrigin(1, 0).setResolution(2).setDepth(7);
-      this.bandNote = this.add.text(W / 2, BARY + 54, "", style(12, "#cccccc", { align: "center",
-        wordWrap: { width: W - 24 } })).setOrigin(0.5, 0).setResolution(2).setDepth(6).setLetterSpacing(1);
+      this.bandNote = this.add.text(W / 2, BARY + 52, "", style(10.5, "#cccccc", { align: "center",
+        wordWrap: { width: W - 32 } })).setOrigin(0.5, 0).setResolution(2).setDepth(6).setLetterSpacing(1);
 
       // ---- DOCK: three circular hubs (the dial idiom) + a chat ticker row ----
       this.add.line(0, 0, 12, 700, W - 12, 700, WHITE, 0.5).setOrigin(0).setDepth(6);
@@ -91,39 +92,78 @@
     seatXY(id) { const s = this.seats.get(id); return { x: s.x, y: s.y }; }
     kitXY() { return this._kitXY; }
 
+    _buildCleanFaces() {
+      // Fix UV spritesheet edge-bleed (Face #7 bottom touches Face #11 top on 144x108 sheet)
+      // by copying each 36x36 portrait into a 1px-transparent-guttered 38x38 cell in memory.
+      this._faceKey = "faces";
+      try {
+        if (!this.textures.exists("faces")) return;
+        if (this.textures.exists("faces_clean")) { this._faceKey = "faces_clean"; return; }
+        const src = this.textures.get("faces").getSourceImage();
+        if (!src) return;
+        const ct = this.textures.createCanvas("faces_clean", 152, 114);
+        const ctx = ct.getContext();
+        ctx.clearRect(0, 0, 152, 114);
+        for (let idx = 0; idx < 12; idx++) {
+          const r = Math.floor(idx / 4), c = idx % 4;
+          const dx = c * 38 + 1, dy = r * 38 + 1;
+          ctx.drawImage(src, c * 36, r * 36, 36, 36, dx, dy, 36, 36);
+          ct.add(idx, 0, dx, dy, 36, 36);
+        }
+        ct.refresh();
+        this._faceKey = "faces_clean";
+      } catch (_) { this._faceKey = "faces"; }
+    }
+    setLeaveHandler(cb) {
+      this.onLeaveMatch = cb || null;
+      if (!this._leaveBtn && cb) {
+        this._leaveBtn = this.add.text(10, 2, "EXIT", style(10, "#888888", { strokeThickness: 4 }))
+          .setOrigin(0, 0).setResolution(2).setDepth(8).setLetterSpacing(2)
+          .setInteractive().on("pointerdown", () => this.onLeaveMatch && this.onLeaveMatch());
+      }
+      if (this._leaveBtn) this._leaveBtn.setVisible(!!cb);
+    }
+
     layout(order) {
       const n = order.length;
       // ONE derivation site (spec §5): at n>8 the ring pitch 2·R·sin(π/n) drops under
       // the 78px tile (75.6px at 12) — the seat size S shrinks and EVERY derived
       // constant (corners, plates, dot/chip columns, brackets, ants, hits) follows.
-      const S = n <= 8 ? 78 : 58;
+      // 3-tier parametric layout table (5-6p / 7-8p / 9-12p) — zero collisions by construction
+      const L = n <= 6
+        ? { S: 78, fsc: 2.0,  cy: 430, rx: 142, ry: 150, pGap: 22, pH2: 13, pFs: 12,
+            cGap: 16, cFs: 9.6, cBang: 15, cR: 7, dGap: 9,   dStep: 12, dR: 3.0, sFs: 16, aOff: 47 }
+        : n <= 8
+        ? { S: 62, fsc: 1.5,  cy: 426, rx: 144, ry: 178, pGap: 16, pH2: 11, pFs: 10.5,
+            cGap: 15, cFs: 8.5, cBang: 13, cR: 6, dGap: 8.5, dStep: 10, dR: 2.5, sFs: 13, aOff: 36 }
+        : { S: 48, fsc: 1.25, cy: 422, rx: 148, ry: 202, pGap: 13, pH2: 9,  pFs: 9,
+            cGap: 15, cFs: 7.5, cBang: 11, cR: 5, dGap: 8,   dStep: 9,  dR: 2.5, sFs: 10, aOff: 28 };
+      this._L = L;
+      const S = L.S;
       this.S = S;
-      this.FSC = S === 78 ? 2 : 1.5;                       // 36px faces → the S-box, crisp halves
+      this.FSC = L.fsc;
       const HS = S / 2;
-      const RXn = n <= 8 ? RX : 150, RYn = n <= 8 ? RY : 168;   // wider ring buys air at 12
       order.forEach((id, i) => {
         const a = this.seatAngle(i, n);
-        const x = CX + RXn * Math.cos(a), y = CY + RYn * Math.sin(a);
+        const x = CX + L.rx * Math.cos(a), y = L.cy + L.ry * Math.sin(a);
+        const leftHalf = Math.cos(a) < -0.2;
         const tile = this.add.rectangle(x, y, S, S, 0x000000).setStrokeStyle(2, WHITE, 0.55);
         const broken = this.add.graphics().setVisible(false);  // death frame (M14)
+        const arm = Math.round(S * 0.18);
         [[-HS, -HS, 1, 1], [HS, -HS, -1, 1], [-HS, HS, 1, -1], [HS, HS, -1, -1]].forEach(([dx, dy, sx, sy]) => {
           broken.lineStyle(3, WHITE, 0.8);
-          broken.lineBetween(x + dx + sx * 4, y + dy + sy * 4, x + dx + sx * 16, y + dy + sy * 4);
-          broken.lineBetween(x + dx + sx * 4, y + dy + sy * 4, x + dx + sx * 4, y + dy + sy * 16);
+          broken.lineBetween(x + dx + sx * 3, y + dy + sy * 3, x + dx + sx * arm, y + dy + sy * 3);
+          broken.lineBetween(x + dx + sx * 3, y + dy + sy * 3, x + dx + sx * 3, y + dy + sy * arm);
         });
-        const face = this.add.image(x, y, "faces", this._pmap(id)).setScale(this.FSC); // faces SACRED — no tint ever
-        // PLATE (ratified M2): A = black serif in a slim white box · B = white serif
-        // between two thin rules · dead = bare gray + strike. Art lives in plateG.
+        const face = this.add.image(x, y, this._faceKey || "faces", this._pmap(id)).setScale(this.FSC); // faces SACRED
         const plateG = this.add.graphics().setDepth(2);
-        const nameT = this.add.text(x, y + HS + 22, "", style(12, "#ffffff")).setOrigin(0.5)
-          .setResolution(2).setLetterSpacing(2).setDepth(3);
-        // COVER dots (#5, punch card): 5 dots right of the frame, painted per-frame
-        // by update(); a hit punches a dot into a lasting ring; full 5 pulses (win-watch).
+        const nameT = this.add.text(x, y + HS + L.pGap, "", style(L.pFs, "#ffffff")).setOrigin(0.5)
+          .setResolution(2).setLetterSpacing(n > 8 ? 1 : 2).setDepth(3);
         const dots = [...Array(5)].map(() => ({ on: false, t: 0, alpha: 1 }));
-        const chipG = this.add.graphics().setDepth(7);        // ⊘ / ! boxes, LEFT of the frame
-        const stamp = this.add.text(x, y, "", style(16, "#ffffff")).setOrigin(0.5).setResolution(2)
+        const chipG = this.add.graphics().setDepth(7);
+        const stamp = this.add.text(x, y, "", style(L.sFs, "#ffffff")).setOrigin(0.5).setResolution(2)
           .setAngle(-12).setDepth(8).setVisible(false).setBackgroundColor("#000000").setName("stamp");
-        this.seats.set(id, { id, x, y, i, tile, broken, face, plateG, nameT, chipG, chipObjs: [], stamp,
+        this.seats.set(id, { id, x, y, i, leftHalf, tile, broken, face, plateG, nameT, chipG, chipObjs: [], stamp,
           tk: 1, fa: 1, dots, shown: 0, cover: 0, dead: false, q: Promise.resolve() });
       });
       if (!this.dotG) this.dotG = this.add.graphics().setDepth(7);
@@ -134,7 +174,7 @@
     buildDial() {                                             // cylinder dial REMOVED (review); turn = active-seat frame.
       this.center = this.add.container(CX, CY).setDepth(4);   // empty anchor kept for POISON/MAGNET effects
       // POISON ARMED chip, table center while a poison round is chambered (M20 — red: danger)
-      this.poisonChip = this.add.text(CX, CY, "POISON ARMED", style(13, "#c8102e")).setOrigin(0.5)
+      this.poisonChip = this.add.text(CX, CY, (THEME.COPY && THEME.COPY.venomArmed) || "VENOM ARMED", style(13, "#c8102e")).setOrigin(0.5)
         .setResolution(2).setDepth(8).setBackgroundColor("#000000").setVisible(false);
     }
 
@@ -170,21 +210,23 @@
       s.face.setFrame(this._pmap(p.id));                      // papers may arrive after layout
       s.face.setScale(this.FSC || 2);                         // uniform — turn is shown by the ARROW only
       if (active && !live) this._arrowTo(p.id);
+      const deadWord = (THEME.COPY && THEME.COPY.deadStamp) || "CLAIMED";
       if (!p.alive) {                                         // M14 end-state (the beat itself is choreo)
         s.tile.setVisible(false); s.broken.setVisible(true);
         s.face.setAlpha(0.35);                                // whole-object fade — pixels untouched
-        s.stamp.setText("BURNED").setColor("#c8102e").setVisible(true);
+        this._fitStamp(s, deadWord, true);
       } else {
         s.tile.setVisible(true); s.broken.setVisible(false);
         s.face.setAlpha(1);
-        if (s.stamp.text === "BURNED") s.stamp.setVisible(false);
+        if (s.stamp.text === deadWord || s.stamp.text === "BURNED") s.stamp.setVisible(false);
       }
     }
 
     /* PLATE art (ratified M2: gap 22, pad 5): box (team A) · rules (team B) ·
      * bare (FFA — team semantics ended) · dead (gray + strike). */
     repaintPlate(s, nm, mode) {
-      const g = s.plateG, ny = s.y + (this.S || 78) / 2 + 22;
+      const L = this._L || { S: this.S || 78, pGap: 22, pH2: 13 };
+      const g = s.plateG, ny = s.y + L.S / 2 + L.pGap;
       g.clear();
       s.nameT.setText(nm).setY(ny);
       if (mode === "dead") {
@@ -193,7 +235,7 @@
         g.lineBetween(s.x - s.nameT.width / 2, ny, s.x + s.nameT.width / 2, ny);
         return;
       }
-      const w2 = (this.S || 78) / 2, h2 = 13;                 // plate spans the avatar frame width
+      const w2 = L.S / 2, h2 = L.pH2;                         // plate spans the avatar frame width
       if (mode === "box") {                                   // A: black serif in a slim white box
         s.nameT.setColor("#000000").setStroke("#ffffff", 0);
         g.fillStyle(0xffffff, 1).fillRect(s.x - w2, ny - h2, w2 * 2, h2 * 2);
@@ -217,23 +259,25 @@
       s.chipObjs = [];
       if (!p.alive) return;
       const dirt = (p.immune_from || []).map((c) => THEME.seatName(c, roster));
-      const bx = s.x - (this.S || 78) / 2 - 13;               // 5px gap — the leftmost ring seat
-                                                              // (x≈60) stays on-screen
-      let cy = s.y - 22;
-      if (p.shaken) {                                     // bare glyphs, no boxes (ratified)
-        g.lineStyle(2, WHITE, 1).strokeCircle(bx, cy, 7);
-        g.lineBetween(bx - 5, cy + 5, bx + 5, cy - 5);
-        cy += 25;                                             // air between the chips
+      const L = this._L || { S: this.S || 78, cGap: 16, cFs: 9.6, cBang: 15, cR: 7 };
+      const side = s.leftHalf ? 1 : -1;                       // left-half seats mirror chips INWARD
+      const bx = s.x + side * (L.S / 2 + L.cGap);
+      let cy = s.y - L.S / 2 + 8;
+      if (p.shaken) {
+        const r = L.cR, d = Math.round(r * 0.7);
+        g.lineStyle(2, WHITE, 1).strokeCircle(bx, cy, r);
+        g.lineBetween(bx - d, cy + d, bx + d, cy - d);
+        cy += r * 2 + 7;
       }
       if (dirt.length) {
-        s.chipObjs.push(this.add.text(bx, cy - 1, "!", style(15, "#ffffff"))
+        s.chipObjs.push(this.add.text(bx, cy - 1, "!", style(L.cBang, "#ffffff", { strokeThickness: 4 }))
           .setOrigin(0.5).setResolution(2).setDepth(8));
-        cy += 17;
+        cy += Math.round(L.cBang * 1.1);
         dirt.forEach((n) => {
-          const t = this.add.text(bx, cy, n, style(9.6, "#ffffff"))   // 80% of the plate name
+          const t = this.add.text(bx, cy, n, style(L.cFs, "#ffffff", { strokeThickness: 4 }))
             .setOrigin(0.5, 0).setResolution(2).setDepth(8);
           s.chipObjs.push(t);
-          cy += t.height + 3;
+          cy += t.height + 2;
         });
       }
     }
@@ -277,24 +321,26 @@
       this.syncCover(s, 0, false);
     }
     _paintDots(g, s, pulseT) {
-      const px = s.x + (this.S || 78) / 2 + 9;                // 6px gap + dot radius
-      const yBot = s.y + (this.S || 78) / 2 - 15;
+      const L = this._L || { S: this.S || 78, dGap: 9, dStep: 12, dR: 3 };
+      const dSide = s.leftHalf ? -1 : 1;                      // opposite side from chips, stays inside [2, 388]
+      const px = s.x + dSide * (L.S / 2 + L.dGap);
+      const yBot = s.y + L.S / 2 - 6;
       const col = s.shown <= 2 ? RED : WHITE;
       for (let k = 0; k < 5; k++) {
-        const q = s.dots[k], cy = yBot - k * 12;
+        const q = s.dots[k], cy = yBot - k * L.dStep;
         if (q.on) {
           const grow = Math.min(1, q.t * 1.6);
           const sc = q.t < 1 ? (1.5 - 0.5 * q.t) : 1;
           let a = q.alpha;
-          if (s.shown === 5) {                                // pulse A: the climbing dip
+          if (s.shown === 5) {
             const t = pulseT % 1;
             const d = Math.abs(t * 6 - 0.5 - k);
             a *= 1 - Math.max(0, 1 - d * 1.4) * 0.75;
           }
-          g.fillStyle(col, a).fillCircle(px, cy, 3 * sc * grow);
+          g.fillStyle(col, a).fillCircle(px, cy, L.dR * sc * grow);
         } else {
-          g.lineStyle(1, WHITE, 0.30);                        // the punched hole
-          g.strokeCircle(px, cy, 3);
+          g.lineStyle(1, WHITE, 0.35);
+          g.strokeCircle(px, cy, L.dR);
         }
       }
     }
@@ -516,19 +562,30 @@
         .setResolution(2).setDepth(15).setName("fx");
       this.tweens.add({ targets: t, y: pt.y - 50, alpha: 0, duration: 950 * READ, onComplete: () => t.destroy() });
     }
+    _fitStamp(s, str, red) {
+      const L = this._L || { S: this.S || 78 };
+      s.stamp.setScale(1).setAlpha(1).setText(str).setColor(red ? "#c8102e" : "#ffffff").setVisible(true);
+      const maxW = Math.max(L.S + 18, 62);
+      const fit = s.stamp.width > maxW ? (maxW / s.stamp.width) : 1;
+      s.stamp.setScale(fit).setPosition(s.x, s.y);
+      const hw = (s.stamp.width * fit) / 2 + 6;
+      s.stamp.x = Math.min(Math.max(s.x, hw), W - hw);
+      return fit;
+    }
     async stampSeat(id, str, red) {
       const s = this.seats.get(id); if (!s) return;
-      const chips = [s.chipG, ...s.chipObjs];                 // the stamp owns the seat for its beat —
-      chips.forEach((o) => o.setVisible(false));              // chips duck out (they return after)
-      s.stamp.setY(s.y);
-      s.stamp.setText(str).setColor(red ? "#c8102e" : "#ffffff").setVisible(true).setScale(1.6).setAlpha(0);
-      const hw = s.stamp.width * 0.9 + 6;                     // clamp at peak entrance scale (1.6 + overshoot)
-      s.stamp.x = Math.min(Math.max(s.x, hw), W - hw);
-      this.tweens.add({ targets: s.stamp, scale: 1, alpha: 1, duration: 190, ease: "Back.easeOut" });
+      const deadWord = (THEME.COPY && THEME.COPY.deadStamp) || "CLAIMED";
+      const chips = [s.chipG, ...s.chipObjs];
+      chips.forEach((o) => o.setVisible(false));
+      const fit = this._fitStamp(s, str, red);
+      s.stamp.setScale(fit * 1.4).setAlpha(0);
+      this.tweens.add({ targets: s.stamp, scale: fit, alpha: 1, duration: 190, ease: "Back.easeOut" });
       await this.w(900 * READ);
-      if (str !== "BURNED") { this.tweens.add({ targets: s.stamp, alpha: 0, duration: 400 }); await this.w(400);
-        s.stamp.setVisible(false).setAlpha(1); }
-      if (!s.dead) chips.forEach((o) => o.setVisible(true));  // dead seats keep no chips
+      if (str !== deadWord && str !== "BURNED") {
+        this.tweens.add({ targets: s.stamp, alpha: 0, duration: 400 }); await this.w(400);
+        s.stamp.setVisible(false).setAlpha(1);
+      }
+      if (!s.dead) chips.forEach((o) => o.setVisible(true));
     }
     _pt(p) { return typeof p === "object" ? p : this.seatXY(p); }
     _short(a, b0) {                                           // stop 70px before the seat — clear of the tile
@@ -596,7 +653,7 @@
       }
       this._arrow.setVisible(!this._thread);                  // never over an open menu
       this._arrowTween.stop();
-      this._arrow.setPosition(s.x, s.y - (this.S || 78) / 2 - 47);   // above the chips, never on them
+      const _aL = this._L || { S: this.S || 78, aOff: 47 }; this._arrow.setPosition(s.x, s.y - _aL.S / 2 - _aL.aOff);   // above the chips, never on them
       this._arrowTween = this.tweens.add({ targets: this._arrow, y: "+=6", yoyo: true,
         repeat: -1, duration: 420, ease: "Sine.easeInOut" });
     }
@@ -623,12 +680,12 @@
       }
     }
     setPoisonChip(on) { if (this.poisonChip) this.poisonChip.setVisible(!!on); }
-    setSeize(on, cb) {                                        // C2 - the HANDLER button
+    setSeize(on, cb) {                                        // C2 - the SEIZE button (crimson danger)
       if (!this.seizeBtn) {
-        const c = this.add.container(66, 668).setDepth(9).setVisible(false);    // above the dock rail, clear of every hub
-        c.add(this.add.circle(0, 0, 24, 0x000000).setStrokeStyle(2, WHITE, 0.95)
+        const c = this.add.container(CX, CY + 48).setDepth(9).setVisible(false);
+        c.add(this.add.circle(0, 0, 26, 0x000000).setStrokeStyle(2, RED, 0.95)
           .setInteractive().on("pointerdown", () => this._onSeize && this._onSeize()));
-        c.add(this.add.text(0, 0, "SEIZE", style(9)).setOrigin(0.5).setResolution(2));
+        c.add(this.add.text(0, 0, "SEIZE", style(9.5, "#c8102e")).setOrigin(0.5).setResolution(2));
         this.seizeBtn = c;
       }
       this._onSeize = cb;
@@ -651,7 +708,7 @@
         return;
       }
       if (!this._hold) {
-        const scrim = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.94)
+        const scrim = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.97)
           .setDepth(19).setInteractive();                    // absorbs board taps
         const l1 = this.add.text(W / 2, 330, "", style(16, "#ffffff",
           { align: "center", wordWrap: { width: W - 60 } })).setOrigin(0.5)
@@ -677,12 +734,14 @@
       if (key !== this._hold.key) {
         this._hold.key = key;
         if (h.cold) {
-          this.decode(this._hold.l1, "THE CAR WAS HELD AT SIGNAL OVERNIGHT", 420);
-          this._hold.l3.setText("ALL ABOARD — VOTE READY · " + tally);
+          this.decode(this._hold.l1, (THEME.COPY && THEME.COPY.coldPaused) || "THIS TABLE WAS PAUSED", 420);
+          this._hold.l3.setText("ALL PRESENT — VOTE READY · " + tally);
         } else {
-          const who = (names.length > 1 ? "AGENTS " : "AGENT ") + names.join(" · ");
-          this.decode(this._hold.l1, who + " LEFT THE CAR", 420);
-          this._hold.l3.setText(h.expired ? "THE CONDUCTOR DECIDES" : "HOLDING AT SIGNAL");
+          const who = names.join(" · ");
+          this.decode(this._hold.l1, who + " LEFT THE TABLE", 420);
+          this._hold.l3.setText(h.expired
+            ? ((THEME.COPY && THEME.COPY.hostDecides) || "THE HOST DECIDES")
+            : ((THEME.COPY && THEME.COPY.pausedWaiting) || "PAUSED — WAITING"));
         }
       }
     }
@@ -704,7 +763,7 @@
       opts = opts || {};
       const sp = opts.fast ? 0.5 : 1;
       this.dim(true);                                          // dark overlay — animation plays over the board
-      if (opts.honor) { await this.toast("IN THEIR HONOR", 900 * sp); await this.w(520); }  // let it fade fully
+      if (opts.honor) { await this.toast((THEME.COPY && THEME.COPY.forTheFallen) || "FOR THE FALLEN", 900 * sp); await this.w(520); }  // let it fade fully
       const rolls = DICE.synthDice(total, live);
       const layer = this.add.container(0, 0).setDepth(18);
       const cnt = { t: 0, l: 0 };
@@ -760,7 +819,7 @@
     }
     async announceHold(total, live) {                          // M3 — once, ~5s total, then never again (#3b=A)
       this.dim(true);
-      const msg = total + " BULLETS · " + live + " LIVE";
+      const msg = total + " ROUNDS · " + live + " LIVE";
       const t = this.add.text(W / 2, 200, "", style(24)).setOrigin(0.5)
         .setResolution(2).setDepth(19);
       await this.decode(t, msg, 700);
@@ -783,7 +842,7 @@
       const mode = opts.mode || "stack", anim = opts.anim || "stagger";
       const own = [];                                          // everything the thread ever draws
       const mk = (o) => { own.push(o); return o; };
-      const scrim = mk(this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.88).setDepth(21).setInteractive());
+      const scrim = mk(this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.96).setDepth(21).setInteractive());
       const title = mk(this.add.text(W / 2, mode === "fade" ? 58 : 86, "", style(15))
         .setOrigin(0.5).setResolution(2).setDepth(22).setLetterSpacing(3));
       this.decode(title, opts.title || "", 340);
@@ -792,7 +851,8 @@
       // sleeps behind this while the menu's own burn-circle carries the time (ducks reveal it again)
       const abort = mk(this.add.text(W / 2 + 80, 776, "", style(12, "#aaaaaa")).setOrigin(0.5)
         .setResolution(2).setDepth(22).setName("tabort"));
-      this.decode(abort, opts.abortLabel || "✕ ABORT", 240).then(() => { if (abort.scene)
+      if (opts.mandatory) { abort.setVisible(false); }
+      else this.decode(abort, opts.abortLabel || ((THEME.COPY && THEME.COPY.cancel) || "✕ CANCEL"), 240).then(() => { if (abort.scene)
         abort.setInteractive()
           .on("pointerdown", () => { this.closeThread(); if (opts.onAbort) opts.onAbort(); }); });
       const backB = mk(this.add.text(W / 2 - 80, 776, "", style(12, "#aaaaaa")).setOrigin(0.5)
@@ -819,8 +879,13 @@
         else { hx = colX(th.steps); hy = 128; rowH = 30; fs = 9; header = key; }
         backB.setAlpha(th.steps ? 1 : 0.3);
         const off = header ? 34 : 14;
-        const pitch = items.map((it) =>                        // per-row heights
-          it.dot ? 38 : ((mode === "fade" && it.sub) ? 58 : rowH));
+        const pitch = items.map((it) => {                      // per-row heights (wrap-safe)
+          if (it.dot) return 38;
+          if (it.split) return items.length >= 10 ? 34 : rowH;
+          if (it.info && (it.label || "").length > 26) return 54;
+          if (mode === "fade" && it.sub) return (it.sub.length > 30 ? 64 : 58);
+          return rowH;
+        });
         const Hs = off + pitch.reduce((a, b) => a + b, 0);
         if (mode === "fade") {                                 // ACTIVE list rides screen center;
           const floor = 138 + th.steps * 22;                   // …but never under the burn-circle
@@ -860,27 +925,33 @@
             st.rows.push({ t: d, it }); st.hits.push(hit0);
             return;
           }
-          if (it.split) {                                      // two stat columns around a center dot
-            const stat = (x) => mk(this.add.text(x, y, "", style(fs - 3, "#cccccc"))
-              .setOrigin(0.5).setResolution(2).setDepth(22));
-            const l = stat(hx - 85), d = stat(hx).setText("·").setAlpha(0), rr = stat(hx + 85);
-            this.tweens.add({ targets: d, alpha: 1, duration: 140 });
+          if (it.split) {                                      // adaptive key-value columns (zero 12p & ledger overlap)
+            const shortKey = String(it.split[0] || "").length <= 5;
+            const l = mk(this.add.text(24, y, "", style(fs - 4, "#ffffff"))
+              .setOrigin(0, 0.5).setResolution(2).setDepth(22));
+            const rr = shortKey
+              ? mk(this.add.text(92, y, "", style(fs - 4.5, "#cccccc", { wordWrap: { width: W - 112 } }))
+                  .setOrigin(0, 0.5).setResolution(2).setDepth(22))
+              : mk(this.add.text(W - 24, y, "", style(fs - 4, "#cccccc"))
+                  .setOrigin(1, 0.5).setResolution(2).setDepth(22));
             proms.push(this.decode(l, it.split[0], fast ? 130 : 220));
             proms.push(this.decode(rr, it.split[1], fast ? 130 : 220));
-            const hit0 = mk(this.add.rectangle(hx, y, W - 60, rh - 4, 0xffffff, 0.001)
+            const hit0 = mk(this.add.rectangle(hx, y, W - 40, rh - 4, 0xffffff, 0.001)
               .setDepth(22).setName("trow"));
-            st.rows.push({ t: l, it, extra: [d, rr] }); st.hits.push(hit0);
+            st.rows.push({ t: l, it, extra: [rr] }); st.hits.push(hit0);
             return;
           }
           const txt = it.badge ? it.label + "  " + it.badge : it.label;
           const col = it.info ? "#aaaaaa" : (it.dim ? "#ffffff" : (it.bright ? "#ffffff" : "#cccccc"));
-          const t = mk(this.add.text(hx, y, "", style(it.info ? fs - 4 : fs, col))
+          const wrapExtra = it.info ? { align: "center", wordWrap: { width: W - 44 } } : {};
+          const t = mk(this.add.text(hx, y, "", style(it.info ? fs - 4 : fs, col, wrapExtra))
             .setOrigin(0.5).setResolution(2).setDepth(22));
           if (it.dim) t.setAlpha(0.3);
           let subT = null;
-          if (it.sub) {                                        // whisper caption under the verb
-            subT = mk(this.add.text(hx, y + 20, "", style(8, "#aaaaaa", { strokeThickness: 4 }))
-              .setOrigin(0.5).setResolution(2).setDepth(22).setLetterSpacing(1));
+          if (it.sub) {                                        // whisper caption under the verb (wrap-safe)
+            subT = mk(this.add.text(hx, y + 20, "", style(8, "#aaaaaa",
+              { strokeThickness: 4, align: "center", wordWrap: { width: W - 44 } }))
+              .setOrigin(0.5).setResolution(2).setDepth(22).setLetterSpacing(0.5));
             if (it.dim) subT.setAlpha(0.3);
             proms.push(new Promise((r) => this.time.delayedCall(fast ? 0 : i * 60 + 90, () =>
               this.decode(subT, it.sub, fast ? 130 : 220).then(r))));
@@ -927,51 +998,43 @@
         });
       };
 
-      th.lock = async (i) => {                                 // pick row i → lock it, retire the list
+      th.lock = async (i) => {                                 // pick row i → clear siblings BEFORE rising (zero overlaps)
         const st = th.active; if (!st) return;
         const pick = st.rows[i];
         st.hits.forEach((h) => h.disableInteractive());
         const deco = (st.rules || []).concat(...st.rows.map((r) => r.extra || []));
-        st.rules = null; st.rows.forEach((r) => { r.extra = null; });   // dressings don't ghost
-        deco.forEach((o) => this.tweens.add({ targets: o, alpha: 0, duration: 150,
-          onComplete: () => o.destroy() }));
+        st.rules = null; st.rows.forEach((r) => { r.extra = null; });
+        const retireNow = (mode === "stack" || mode === "fade")
+          ? st.rows.filter((_, k) => k !== i).map((r) => { const o = r.t; r.t = null; return o; })
+              .concat(st.headT ? [st.headT] : [])
+          : [];
+        if (mode === "stack" || mode === "fade") st.headT = null;
+        const fadeOut = deco.concat(retireNow).filter(Boolean);
+        fadeOut.forEach((o) => this.tweens.add({ targets: o, alpha: 0, duration: 110,
+          onComplete: () => { if (o.scene) o.destroy(); } }));
         const flash = mk(this.add.rectangle(pick.t.x, pick.t.y, pick.t.width + 22, pick.t.height + 4, 0xffffff)
           .setDepth(22));
         this.children.bringToTop(pick.t);
-        pick.t.setColor("#000000").setStroke("#ffffff", 6);    // invert while the flash bar is under it
-        await this.w(150);
-        this.tweens.add({ targets: flash, alpha: 0, duration: 130, onComplete: () => flash.destroy() });
+        pick.t.setColor("#000000").setStroke("#ffffff", 6);
+        await this.w(140);
+        // Guarantee all retired rows/headers are gone before pick.t moves upward
+        fadeOut.forEach((o) => { if (o && o.scene) o.destroy(); });
+        this.tweens.add({ targets: flash, alpha: 0, duration: 110, onComplete: () => flash.destroy() });
         pick.t.setColor("#ffffff").setStroke("#000000", 6);
-        const others = st.rows.filter((_, k) => k !== i).map((r) => r.t)
-          .concat(st.headT ? [st.headT] : []);
-        if (mode === "stack") {                                // picked row rises into the breadcrumb line
+        if (mode === "stack") {
           const cy = 138 + th.steps * 30;
-          this.tweens.add({ targets: others, alpha: 0, duration: 150 });
           await new Promise((r) => this.tweens.add({ targets: pick.t, x: W / 2, y: cy, scale: 12 / 15,
-            duration: 240, ease: "Cubic.easeInOut", onComplete: r }));
+            duration: 220, ease: "Cubic.easeInOut", onComplete: r }));
           pick.t.destroy();
           st.crumb = mk(this.add.text(W / 2, cy, st.key + " ▸ " + pick.it.label, style(12))
             .setOrigin(0.5).setResolution(2).setDepth(22));
-          others.forEach((o) => o.destroy());
-        } else if (mode === "fade") {                          // retire to ONE crumb line — ghosting
-          const cy = 134 + th.steps * 22;                      // whole lists buried the next sheet
-          if (st.headT) {                                      // (playtest photos, 2026-07-11)
-            const h = st.headT; st.headT = null;
-            this.tweens.add({ targets: h, alpha: 0, duration: 150, onComplete: () => h.destroy() });
-          }
-          st.rows.forEach((r, k) => {
-            if (k === i) {
-              r.t.setText((r.t.text.indexOf("▸") < 0 ? "▸ " : "") + r.t.text);
-              r.t._pick = th.steps;                            // pinned on the crumb rail
-              this.tweens.add({ targets: r.t, x: W / 2, y: cy, scale: 0.72, alpha: 1,
-                duration: 220, ease: "Cubic.easeInOut" });
-            } else {
-              const o = r.t; r.t = null;
-              this.tweens.add({ targets: o, alpha: 0, duration: 150, onComplete: () => o.destroy() });
-            }
-          });
+        } else if (mode === "fade") {
+          const cy = 134 + th.steps * 22;
+          pick.t.setText((pick.t.text.indexOf("▸") < 0 ? "▸ " : "") + pick.t.text);
+          pick.t._pick = th.steps;
+          await new Promise((r) => this.tweens.add({ targets: pick.t, x: W / 2, y: cy, scale: 0.72, alpha: 1,
+            duration: 210, ease: "Cubic.easeInOut", onComplete: r }));
           th.cursorY = cy + 22;
-          await this.w(240);
         } else {                                               // cols: the column dims, pick stays lit
           if (st.headT) st.headT.setAlpha(0.4);
           st.rows.forEach((r, k) => {
@@ -1081,15 +1144,17 @@
       t.own.forEach((o) => { if (o && o.destroy) o.destroy(); });  // resolve the pick as cancelled
       if (t.arrowWas && this._arrow) this._arrow.setVisible(true);
     }
-    setAction(label, on) {                                    // the center hub's face
-      this.actionT.setText(label || "· · ·").setColor(on ? "#ffffff" : "#888888");
-      this.actionHub.setStrokeStyle(on ? 3 : 2, WHITE, on ? 1 : 0.9);
+    setAction(label, on, danger) {                            // the center hub's face (crimson when SEIZE)
+      const col = danger ? "#c8102e" : (on ? "#ffffff" : "#888888");
+      const stroke = danger ? RED : WHITE;
+      this.actionT.setText(label || "· · ·").setColor(col);
+      this.actionHub.setStrokeStyle(on || danger ? 3 : 2, stroke, on || danger ? 1 : 0.9);
     }
 
     /* ---- targeting + glow ---- */
     setTargets(ids, onTap) {                                   // M11 — RED corner brackets (danger)
       this.clearTargets();
-      const B = (this.S || 78) / 2 + 5;                        // brackets hug the tile at any S
+      const B = (this.S || 78) / 2 + 3;                        // brackets hug the tile at any S
       ids.forEach((id) => {
         const s = this.seats.get(id); if (!s) return;
         const g = this.add.graphics().setDepth(12);
@@ -1106,7 +1171,7 @@
     clearTargets() { this._brackets.forEach((o) => o.destroy()); this._brackets = []; }
     setItemTargets(ids, onTap) {                               // item targeting — WHITE pulsing brackets
       this.clearTargets();                                     // (red = danger only; ants = trade)
-      const B = (this.S || 78) / 2 + 5;
+      const B = (this.S || 78) / 2 + 3;
       ids.forEach((id) => {
         const s = this.seats.get(id); if (!s) return;
         const g = this.add.graphics().setDepth(12);
@@ -1129,7 +1194,7 @@
       ids.forEach((id) => {
         const s = this.seats.get(id); if (!s) return;
         const g = this.add.graphics().setDepth(11);
-        const HALF = (this.S || 78) / 2 + 8, DASH = 9, GAP = 7, PERIM = 8 * HALF;
+        const HALF = (this.S || 78) / 2 + 3, DASH = 8, GAP = 6, PERIM = 8 * HALF;
         let phase = 0;
         const pt = (d) => {                                    // walk the square perimeter
           d = ((d % PERIM) + PERIM) % PERIM;
@@ -1163,9 +1228,10 @@
     }
     async winnerScene(id, roster) {                            // M28
       this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 1).setDepth(24);
-      this.add.image(W / 2, 330, "faces", this._pmap(id)).setScale(6).setDepth(25);
-      this.add.text(W / 2, 470, "LAST AGENT STANDING", style(16)).setOrigin(0.5).setResolution(2)
-        .setDepth(25).setLetterSpacing(2);
+      this.add.rectangle(W / 2, 330, 224, 224, 0x000000).setStrokeStyle(1, WHITE, 0.85).setDepth(25);
+      this.add.image(W / 2, 330, this._faceKey || "faces", this._pmap(id)).setScale(6).setDepth(25);
+      this.add.text(W / 2, 470, (THEME.COPY && THEME.COPY.title) || "ONE LAST MERCY", style(16)).setOrigin(0.5).setResolution(2)
+        .setDepth(25).setLetterSpacing(3);
       const t2 = this.add.text(W / 2, 505, "", style(26)).setOrigin(0.5)
         .setResolution(2).setDepth(25);
       this.add.text(W / 2, 810, THEME.CREDITS, style(13, "#888888")).setOrigin(0.5).setResolution(2).setDepth(25);

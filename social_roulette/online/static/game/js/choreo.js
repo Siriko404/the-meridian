@@ -45,7 +45,7 @@
     const cap = scene.add.text(SCENE.W / 2, 160, "", { fontFamily: "'Times New Roman','Times',Georgia,serif",
       fontSize: "24px", color: "#ffffff", fontStyle: "bold", stroke: "#000000", strokeThickness: 6 })
       .setOrigin(0.5).setResolution(2).setDepth(18);
-    const capIn = scene.decode(cap, "THE ODD SEAT…", 420 * SCENE.READ);   // decode-in while the coin spins
+    const capIn = scene.decode(cap, (THEME.COPY && THEME.COPY.oddSoul) || "THE ODD SOUL…", 420 * SCENE.READ);   // decode-in while the coin spins
     const c = scene.add.circle(SCENE.W / 2, 210, 24, 0xffffff).setStrokeStyle(3, 0xffffff, 1).setDepth(18);
     for (let k = 0; k < 6; k++) {
       await new Promise((r) => scene.tweens.add({ targets: c, scaleX: 0.06, duration: 90, yoyo: true,
@@ -56,7 +56,7 @@
     const t = scene.add.text(SCENE.W / 2, 258, "", { fontFamily: "'Times New Roman','Times',Georgia,serif",
       fontSize: "26px", color: "#ffffff", fontStyle: "bold", stroke: "#000000", strokeThickness: 6 })
       .setOrigin(0.5).setResolution(2).setDepth(18);
-    await scene.decode(t, tm.name + " +1 SEAT", 460 * SCENE.READ);
+    await scene.decode(t, tm.name + " +1 SOUL", 460 * SCENE.READ);
     await scene.w(1100 * SCENE.READ);
     await Promise.all([scene.decodeOut(cap, 420), scene.decodeOut(t, 420),
       new Promise((r) => scene.tweens.add({ targets: c, alpha: 0, duration: 350, onComplete: r }))]);
@@ -129,7 +129,7 @@
           scene.floatText(e.actor, "CLICK", false);
           await scene.w(800);
           if (e.actor === e.target && view.bonus && view.current === e.actor && view.winner == null)
-            await scene.stampSeat(e.actor, "BONUS TURN", false);                 // M13
+            await scene.toast("BONUS TURN · " + nm(e.actor, roster), 1400);      // M13 (zero seat-stamp collision)
         }
         scene.setPoisonChip(false); lastBeer = null;
       } else if (e.type === "elimination") {
@@ -163,7 +163,7 @@
       } else if (e.type === "draw") {
         await drawBeat(scene, e, view, roster);               // M17
       } else if (e.type === "tick") {                       // M20b — the poison collects its debt
-        scene.floatText(e.target, "−1 POISON", true);
+        scene.floatText(e.target, (THEME.COPY && THEME.COPY.venomTick) || "−1 VENOM", true);
         scene.seatRecoil(e.target);
         if (work[e.target]) {
           work[e.target].cover = Math.max(0, work[e.target].cover - (e.damage || 1));
@@ -173,9 +173,9 @@
         await scene.w(900);
       } else if (e.type === "tax") {                       // B3 — the shakedown settles
         await scene.dialTo(e.actor);
-        await scene.toast(e.tier === 6 ? nm(e.actor, roster) + " PAID IN FULL"
+        await scene.toast(e.tier === 6 ? nm(e.actor, roster) + " PAID THE TOLL"
           : e.tier === 4 ? nm(e.actor, roster) + " PAID FOR SILENCE"
-          : nm(e.actor, roster) + " COULDN'T PAY", 1500);
+          : nm(e.actor, roster) + " SKIPPED THE TOLL", 1500);
       } else if (e.type === "skip") {
         if (work[e.target]) { work[e.target].shaken = false; paint(e.target); }
         await scene.skipBeat(e.target, roster);               // M23 beat
@@ -185,23 +185,23 @@
       } else if (e.type === "searched") {                  // WARRANT victim (private, anonymous)
         await scene.toast(e.taken                          // \u22642 toast lines \u2014 3 hit the turn arrow
           ? "SEARCHED \u2014 YOUR " + (THEME.ITEMS[e.taken] || THEME.SPECIALS[e.taken] || { name: e.taken }).name + " IS GONE"
-          : "YOUR KIT WAS SEARCHED", 2000);
+          : "YOUR RELICS WERE SEARCHED", 2000);
       } else if (e.type === "trade_private") {
         await scene.toast(e.kind === "cancelled"
-          ? "TRADE CANCELLED — A PARTY LACKED THE GOODS" : "OFFER DECLINED", 1800);
+          ? "TRADE VOID — MISSING RELICS" : "OFFER DECLINED", 1800);
       }
       await scene.w(300);
     }
     /* derived beats (prev→end view diffs) */
     if (prev && prev.teams_active && !view.teams_active && view.winner == null) {
-      await scene.toast("AGENCIES DISSOLVED · FREE FOR ALL", 2200);              // M27
+      await scene.toast((THEME.COPY && THEME.COPY.dissolved) || "NO SIDES LEFT · FREE FOR ALL", 2200);              // M27
       scene.equalizePlates();
     }
     for (const en of Object.keys(THEME.ITEMS)) {                                 // M24 cap crossings
       const was = prev ? (prev.use_counts || {})[en] || 0 : 0;
       const now = (view.use_counts || {})[en] || 0;
       if (now >= view.use_limit && was < view.use_limit)
-        await scene.toast(iname(en) + " EXHAUSTED — TABLE LIMIT", 1600);
+        await scene.toast(iname(en) + " SEALED — TABLE LIMIT", 1600);
     }
     if (view.extra_turn && view.winner == null)
       await scene.toast("EXTRA TURN · " + nm(view.current, roster), 1500);       // M15
@@ -216,7 +216,7 @@
     scene.clearSticks(id);                                                       // the card is void (#5)
     scene.repaintPlate(s, s.nameT.text, "dead");                                 // gray + strike
     scene.setChips(s, { alive: false }, roster);                                 // a corpse wears no chips
-    await scene.stampSeat(id, "BURNED", true);                                   // red — danger list
+    await scene.stampSeat(id, (THEME.COPY && THEME.COPY.deadStamp) || "CLAIMED", true);                                   // red — danger list
     await scene.w(400);
     // their placed DIRT (! chips on others) dissolves via the work-copy repaint
     // in play()'s elimination branch — immune_from is already filtered there.
@@ -227,26 +227,26 @@
     const icon = THEME.ITEMS[it] ? THEME.ITEMS[it].icon : 0;
     if (it === "PASSPORT") {                                                   // M18 PASSPORT
       if (e.actor === view.you) await scene.iconFly(icon, scene.kitXY(), e.actor);  // spend from YOUR kit
-      scene.floatText(e.actor, "+1 COVER", false);
+      scene.floatText(e.actor, (THEME.COPY && THEME.COPY.gracePlus) || "+1 GRACE", false);
       await scene.w(700);
     } else if (it === "GEIGER") {                                             // M19 GEIGER
-      await scene.iconFly(icon, e.actor, { x: SCENE.CX, y: SCENE.CY - 90 });
+      await scene.iconFly(icon, e.actor, { x: SCENE.CX, y: SCENE.CY });
       scene.flashWhite();                                                        // shutter blink
-      await scene.toast(who + " RAN A GEIGER SWEEP", 1400);
+      await scene.toast(who + " READ AN OMEN", 1400);
     } else if (it === "POISON") {                                                   // M20 POISON
       scene.setPoisonChip(true);
-      await scene.toast(who + " · POISON ARMED", 1500);
+      await scene.toast(who + " · " + ((THEME.COPY && THEME.COPY.venomArmed) || "VENOM ARMED"), 1500);
     } else if (it === "MAGNET") {                                                  // M22 MAGNET
       await scene.bulletEject();
       await scene.toast(e.you && e.you.ejected                                     // B4: only YOU see the value
-        ? "EJECTED · " + e.you.ejected + " — ONLY YOU SAW IT"
-        : "BULLET EJECTED", 1400);
+        ? "PURGED · " + e.you.ejected + " — ONLY YOU SAW IT"
+        : "ROUND PURGED", 1400);
     } else if (it === "SHAKEDOWN") {                                             // M23 place
       await scene.iconFly(icon, e.actor, e.target);
-      await scene.toast(nm(e.target, roster) + " MARKED FOR A SHAKEDOWN", 1400);
+      await scene.toast(nm(e.target, roster) + " MARKED FOR A TOLL", 1400);
     } else if (it === "TERMS") {                                             // M21 TERMS
-      await scene.iconFly(THEME.ICON.envelope, e.actor, e.target);
-      await scene.toast(who + (who === "YOU" ? " HAVE" : " HAS") + " DIRT ON " + nm(e.target, roster), 1500);
+      await scene.iconFly(icon, e.actor, e.target);
+      await scene.toast(who + " SWORN " + nm(e.target, roster), 1500);
     }
   }
 
@@ -262,7 +262,7 @@
     }
     await scene.toast(e.actor === e.target
       ? nm(e.actor, roster) + " SWITCHED SIDES"                                  // flip-back (self)
-      : nm(e.actor, roster) + " TURNED " + nm(e.target, roster), 1700);
+      : nm(e.actor, roster) + " CONVERTED " + nm(e.target, roster), 1700);
   }
 
   async function drawBeat(scene, e, view, roster) {                              // M17
@@ -270,7 +270,7 @@
       const recv = {};                                                           // count-aware diff
       (e.you.received || []).forEach((n) => { recv[n] = (recv[n] || 0) + 1; });
       for (const n of e.you.attempted || []) {
-        const icon = THEME.ITEMS[n] ? THEME.ITEMS[n].icon : 0;
+        const icon = THEME.ITEMS[n] ? (THEME.itemIcon ? THEME.itemIcon(n) : ((THEME.ITEMS[n] || THEME.SPECIALS[n] || { icon: THEME.ICON.envelope }).icon)) : 0;
         if ((recv[n] || 0) > 0) {
           recv[n]--;
           await scene.iconFly(icon, { x: SCENE.CX, y: SCENE.CY }, scene.kitXY(), iname(n));
@@ -284,7 +284,7 @@
     } else {                                                                     // public copy: no data
       view.players.filter((p) => p.alive && p.id !== view.you)
         .forEach((p) => scene.cardBack({ x: SCENE.CX, y: SCENE.CY }, p.id));
-      await scene.toast("RESUPPLY", 1100);
+      await scene.toast((THEME.COPY && THEME.COPY.refill) || "REFILL", 1100);
     }
   }
 
@@ -292,23 +292,23 @@
     const parties = view.you === e.actor || view.you === e.target;
     if (e.items && parties) {                                                    // real items — parties only
       for (const n of e.items.give || [])
-        await scene.iconFly(THEME.ITEMS[n].icon, e.actor, e.target, iname(n));
+        await scene.iconFly((THEME.itemIcon ? THEME.itemIcon(n) : ((THEME.ITEMS[n] || THEME.SPECIALS[n] || { icon: THEME.ICON.envelope }).icon)), e.actor, e.target, iname(n));
       for (const n of e.items.want || [])
-        await scene.iconFly(THEME.ITEMS[n].icon, e.target, e.actor, iname(n));
+        await scene.iconFly((THEME.itemIcon ? THEME.itemIcon(n) : ((THEME.ITEMS[n] || THEME.SPECIALS[n] || { icon: THEME.ICON.envelope }).icon)), e.target, e.actor, iname(n));
     } else if (e.type === "gift" && parties && view.you === e.target && prev) {
       await scene.cardBack(e.actor, e.target);                                   // enrich via hand diff
       for (const [n, c] of Object.entries(view.your_hand || {})) {
         const gained = c - ((prev.your_hand || {})[n] || 0);
         for (let k = 0; k < gained; k++)
-          await scene.iconFly(THEME.ITEMS[n].icon, e.actor, scene.kitXY(), iname(n));
+          await scene.iconFly((THEME.itemIcon ? THEME.itemIcon(n) : ((THEME.ITEMS[n] || THEME.SPECIALS[n] || { icon: THEME.ICON.envelope }).icon)), e.actor, scene.kitXY(), iname(n));
       }
     } else {                                                                     // public: ONE per direction
       await scene.cardBack(e.actor, e.target);
       if (e.type === "trade") await scene.cardBack(e.target, e.actor);
     }
     await scene.toast(e.type === "gift"
-      ? nm(e.actor, roster) + " PASSED SOMETHING TO " + nm(e.target, roster)
-      : nm(e.actor, roster) + " AND " + nm(e.target, roster) + " MADE AN EXCHANGE", 1500);
+      ? nm(e.actor, roster) + " GIFTED " + nm(e.target, roster)
+      : nm(e.actor, roster) + " AND " + nm(e.target, roster) + " TRADED", 1500);
   }
 
   const CHOREO = { setup, play, skip: () => { _skip = true; } };

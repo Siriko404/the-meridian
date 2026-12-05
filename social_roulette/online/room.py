@@ -466,6 +466,18 @@ class Room:
         r.hold_chooser = None
         return r
 
+    def release_human_to_bot(self, seat):
+        """Hand a seated human cleanly to a Shade bot without entering hold."""
+        self.human.discard(seat)
+        if self.pending_offer and seat in (self.pending_offer.get("from"), self.pending_offer.get("to")):
+            self._expire_offer()
+        if self.pending_warrant and seat in self.pending_warrant:
+            self.pending_warrant = None
+        if self.winner is None and self.held_since is None and self.is_bot(self.state.current_id):
+            self.last_events = []
+            self._run_bots()
+            self._begin_phase_for_current()
+
     def is_bot(self, seat):
         return seat not in self.human
 

@@ -1,76 +1,51 @@
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>THE MERIDIAN</title>
-<script>/* dev cache-buster — same law as the JS loader below (stale CSS burned a review round 2026-07-11) */
+<title>ONE LAST MERCY</title>
+<script>/* dev cache-buster — CSS always loads fresh */
 document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.now() + '">');</script>
 </head><body>
 <div id="stage"></div>
 
+<!-- Single-screen zero-friction entry: 2 initials + tap portrait -> instant Soul Mark -->
 <section id="terminus" class="overlay on">
   <div class="ticket">
     <div class="rule"></div>
-    <div class="brand">THE MERIDIAN</div>
-    <div class="sub">NIGHT SERVICE · PAPERS REQUIRED</div>
+    <div class="brand">ONE LAST MERCY</div>
+    <div class="sub">ALL SOULS DEAD · ONE RETURNS</div>
     <div class="rule"></div>
-    <button id="contbtn" style="display:none">CONTINUE</button>
-    <button id="signinbtn">SIGN IN</button>
-    <button id="papersbtn" class="ghost">NEW PAPERS</button>
-    <p class="hint">Your papers are your seat. One document, every journey.</p>
+    <label class="lbl">INITIALS</label>
+    <div class="initials">
+      <input id="pfi" autocomplete="off" maxlength="1" inputmode="latin" placeholder="S">
+      <span class="dot">.</span>
+      <input id="pli" autocomplete="off" maxlength="1" inputmode="latin" placeholder="K">
+      <span class="dot">.</span>
+    </div>
+    <label class="lbl">CHOOSE A FACE</label>
+    <div id="pgrid" class="pgrid"></div>
+    <button id="issuebtn">ENTER</button>
+    <button id="signinbtn" class="linkbtn">HAVE A SOUL MARK? RESTORE</button>
     <div class="rule"></div>
     <p class="credits">ART: JJ99 (PORTRAITS) · DARKMOONFIRE (ICONS)</p>
   </div>
 </section>
 
-<section id="papers" class="overlay">
-  <div class="ticket">
-    <div class="rule"></div>
-    <div class="sub">APPLICATION FOR PAPERS</div>
-    <div class="rule"></div>
-    <label class="lbl">AGENT MONOGRAM</label>
-    <div class="initials">
-      <input id="pfi" autocomplete="off" maxlength="1" inputmode="latin">
-      <span class="dot">.</span>
-      <input id="pli" autocomplete="off" maxlength="1" inputmode="latin">
-      <span class="dot">.</span>
-    </div>
-    <label class="lbl">CHOOSE A FACE</label>
-    <div id="pgrid" class="pgrid"></div>
-    <button id="issuebtn">ISSUE PAPERS</button>
-    <button id="papersback" class="ghost">◂ BACK</button>
-  </div>
-</section>
-
-<section id="issued" class="overlay">
-  <div class="ticket">
-    <div class="rule"></div>
-    <div class="sub">TRAVEL DOCUMENT</div>
-    <div class="rule"></div>
-    <div class="prow"><div id="iface" class="pface"></div>
-      <div class="pmeta"><div id="imono" class="member"></div></div></div>
-    <div class="lbl">DOCUMENT NO.</div>
-    <div id="ipid" class="code"></div>
-    <p class="hint">WRITE IT DOWN — IT IS YOUR ONLY KEY.</p>
-    <button id="issuedgo">CONTINUE</button>
-    <div class="rule"></div>
-  </div>
-</section>
-
+<!-- Tucked-away Soul Mark restore drawer -->
 <section id="signin" class="overlay">
   <div class="ticket">
     <div class="rule"></div>
-    <div class="sub">PRESENT YOUR PAPERS</div>
+    <div class="sub">RESTORE SOUL MARK</div>
     <div class="rule"></div>
-    <label class="lbl">AGENT MONOGRAM</label>
+    <label class="lbl">INITIALS</label>
     <div class="initials">
       <input id="sfi" autocomplete="off" maxlength="1" inputmode="latin">
       <span class="dot">.</span>
       <input id="sli" autocomplete="off" maxlength="1" inputmode="latin">
       <span class="dot">.</span>
     </div>
-    <label class="lbl">DOCUMENT NO.</label>
+    <label class="lbl">MARK NO.</label>
     <input id="spid" class="codein" autocomplete="off" maxlength="6" placeholder="X-····">
-    <button id="findbtn">FIND MY PAPERS</button>
+    <button id="findbtn">FIND MY MARK</button>
     <button id="signinback" class="ghost">◂ BACK</button>
   </div>
 </section>
@@ -89,41 +64,79 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
   </div>
 </section>
 
+<!-- Returning players land directly here -->
 <section id="dashboard" class="overlay">
   <div class="ticket">
     <div class="rule"></div>
-    <div class="prow"><div id="dface" class="pface"></div>
-      <div class="pmeta"><div id="dmono" class="member"></div>
-        <div id="dpid" class="lbl"></div></div></div>
+    <div class="prow spread">
+      <div class="prow">
+        <div id="dface" class="pface sm"></div>
+        <div class="pmeta">
+          <div id="dmono" class="member"></div>
+          <button id="marktoggle" class="linkbtn left">SOUL MARK · REVEAL ▾</button>
+        </div>
+      </div>
+      <button id="editbtn" class="mini ghost">EDIT</button>
+    </div>
+
+    <div id="markdrawer" class="drawer">
+      <div class="row center">
+        <span id="dpid" class="lbl"></span>
+        <button id="copybtn" class="mini">COPY</button>
+      </div>
+      <p class="hint">Saved on this device. Copy to restore elsewhere.</p>
+      <button id="switchbtn" class="linkbtn">RESTORE DIFFERENT MARK</button>
+    </div>
+
+    <div id="editdrawer" class="drawer">
+      <label class="lbl">EDIT INITIALS</label>
+      <div class="initials">
+        <input id="efi" autocomplete="off" maxlength="1" inputmode="latin">
+        <span class="dot">.</span>
+        <input id="eli" autocomplete="off" maxlength="1" inputmode="latin">
+        <span class="dot">.</span>
+      </div>
+      <div id="egrid" class="pgrid compact"></div>
+      <div class="row">
+        <button id="editsave">SAVE</button>
+        <button id="editcancel" class="ghost">CANCEL</button>
+      </div>
+    </div>
+
     <div class="rule"></div>
-    <label class="lbl">ACTIVE JOURNEYS</label>
-    <div id="journeys"><p class="hint">THE LINE IS QUIET.</p></div>
+    <label class="lbl">ACTIVE TABLES</label>
+    <div id="journeys" class="jlist"><p class="hint">NO ACTIVE TABLES.</p></div>
     <div class="rule"></div>
-    <button id="newcarbtn">OPEN A NEW CAR</button>
-    <label class="lbl">OR BOARD WITH A CODE</label>
-    <div class="row"><input id="code" class="codein" autocomplete="off" maxlength="8" placeholder="····">
-      <button id="enterbtn" class="inline">BOARD</button></div>
-    <button id="switchbtn" class="ghost">SWITCH PAPERS</button>
+    <button id="newcarbtn">OPEN A TABLE</button>
+    <label class="lbl">OR JOIN WITH A CODE</label>
+    <div class="row">
+      <input id="code" class="codein flex1" autocomplete="off" maxlength="8" placeholder="····">
+      <button id="enterbtn" class="inline">JOIN</button>
+    </div>
     <div class="rule"></div>
   </div>
 </section>
 
 <section id="lobby" class="overlay">
-  <div class="ticket">
+  <div class="ticket lobby-ticket">
     <div class="rule"></div>
-    <div id="lsub" class="sub">NIGHT SERVICE</div>
+    <div id="lsub" class="sub">THE WAGER</div>
     <div id="lcode" class="code"></div>
     <div class="rule"></div>
-    <label class="lbl">MANIFEST</label>
-    <div id="members"></div>
+    <label class="lbl">ROSTER</label>
+    <div id="members" class="members"></div>
     <div id="dial" class="dialrow" style="display:none">
       <button id="seatminus" class="step">−</button>
       <span id="seatsn" class="member"></span>
       <button id="seatplus" class="step">+</button>
     </div>
     <button id="readybtn" class="ghost">I AM READY</button>
-    <button id="startbtn" style="display:none">DEPART</button>
-    <p class="hint">The conductor departs; empty seats become agents of the house.</p>
+    <button id="startbtn" style="display:none">BEGIN</button>
+    <div class="row">
+      <button id="leavebtn" class="ghost half">LEAVE TABLE</button>
+      <button id="disbandbtn" class="ghost half" style="display:none">DISBAND</button>
+    </div>
+    <p class="hint">The host begins; empty seats become Shades.</p>
     <div class="rule"></div>
   </div>
 </section>
@@ -131,28 +144,34 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
 <section id="record" class="overlay">
   <div class="ticket">
     <div class="rule"></div>
-    <div class="sub">END OF THE LINE</div>
+    <div class="sub">WAGER ENDED</div>
     <div id="rline" class="member"></div>
     <div class="rule"></div>
     <a id="dlbtn" class="btnlike" download>DOWNLOAD RECORD</a>
     <button id="nextbtn">NEXT</button>
-    <p class="hint">The record burns when the last agent leaves.</p>
+    <p class="hint">The record burns when the last soul leaves.</p>
     <div class="rule"></div>
   </div>
 </section>
 
 <div id="chatsheet">
+  <div class="chathead">
+    <span id="chattitle" class="sub">CHAT</span>
+    <button id="chatclose" class="mini ghost" aria-label="Close chat">✕</button>
+  </div>
   <div id="chatlog"></div>
-  <div class="row"><input id="chatin" placeholder="say something…" autocomplete="off" maxlength="200"><button id="chatsend">SEND</button></div>
+  <div class="row">
+    <input id="chatin" placeholder="say something…" autocomplete="off" maxlength="200">
+    <button id="chatsend" class="inline">SEND</button>
+  </div>
 </div>
 <div id="banner"></div>
 
 <script src="/static/vendor/phaser.min.js"></script>
 <script>
-  // dev cache-buster: game scripts always load fresh (stale JS burned real review rounds)
   const FILES = ["theme", "dice", "net", "scene", "choreo", "main"];
-  if (new URLSearchParams(location.search).get("bot")) FILES.push("devbot");   // dev-only monkey
-  if (new URLSearchParams(location.search).get("diag")) FILES.push("diag");    // dev-only FPS HUD
+  if (new URLSearchParams(location.search).get("bot")) FILES.push("devbot");
+  if (new URLSearchParams(location.search).get("diag")) FILES.push("diag");
   for (const f of FILES)
     document.write('<script src="/static/game/js/' + f + '.js?v=' + Date.now() + '"><\/script>');
 </script>

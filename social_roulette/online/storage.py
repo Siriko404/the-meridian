@@ -49,10 +49,30 @@ def load_profiles():
     return out
 
 
-def create_profile(initials, portrait):
+PID_RE = re.compile(r"^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$")
+
+
+def create_profile(initials, portrait, preferred_pid=None):
     profs = load_profiles()
-    p = {"pid": issue_pid(existing=profs), "initials": initials,
+    cand = str(preferred_pid or "").strip().upper()
+    pid = cand if (cand and PID_RE.fullmatch(cand) and cand not in profs) else issue_pid(existing=profs)
+    p = {"pid": pid, "initials": initials,
          "portrait": int(portrait), "created": time.time()}
+    path = _profiles_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(p) + "\n")
+    return p
+
+
+def update_profile(pid, initials, portrait):
+    profs = load_profiles()
+    pid = str(pid or "").strip().upper()
+    existing = profs.get(pid)
+    if not existing:
+        return None
+    p = {"pid": pid, "initials": initials, "portrait": int(portrait),
+         "created": existing.get("created", time.time()), "updated": time.time()}
     path = _profiles_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a", encoding="utf-8") as f:

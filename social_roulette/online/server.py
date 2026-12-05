@@ -12,7 +12,7 @@ import time
 from collections import defaultdict, deque
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from social_roulette.online import storage
@@ -51,7 +51,7 @@ def _caller(request):
 
 # ---- identity endpoints (spec 2026-07-11 §2) — pure (status, body) helpers, thin routes ----
 
-def papers_create(fi, li, portrait):
+def papers_create(fi, li, portrait, preferred_pid=None):
     fi, li = str(fi or "").strip().upper(), str(li or "").strip().upper()
     if not (len(fi) == 1 and fi.isalpha() and len(li) == 1 and li.isalpha()):
         return 400, {"msg": "two letters make a monogram"}
@@ -61,8 +61,31 @@ def papers_create(fi, li, portrait):
         return 400, {"msg": "papers need a face"}
     if not 0 <= portrait <= 11:
         return 400, {"msg": "papers need a face"}
-    p = storage.create_profile(fi + "." + li + ".", portrait)
+    cand = str(preferred_pid or "").strip().upper()
+    if cand and cand in PROFILES:
+        cand = None
+    p = storage.create_profile(fi + "." + li + ".", portrait, preferred_pid=cand)
     PROFILES[p["pid"]] = p
+    return 200, p
+
+
+def papers_update(pid, fi, li, portrait):
+    pid = str(pid or "").strip().upper()
+    if pid not in PROFILES:
+        return 404, {"code": "MARK_NOT_FOUND", "msg": "no such mark"}
+    fi, li = str(fi or "").strip().upper(), str(li or "").strip().upper()
+    if not (len(fi) == 1 and fi.isalpha() and len(li) == 1 and li.isalpha()):
+        return 400, {"msg": "two letters make your initials"}
+    try:
+        portrait = int(portrait)
+    except (ValueError, TypeError):
+        return 400, {"msg": "choose a face"}
+    if not 0 <= portrait <= 11:
+        return 400, {"msg": "choose a face"}
+    p = storage.update_profile(pid, fi + "." + li + ".", portrait)
+    if not p:
+        return 404, {"code": "MARK_NOT_FOUND", "msg": "no such mark"}
+    PROFILES[pid] = p
     return 200, p
 
 
@@ -437,15 +460,32 @@ async def health():
     return {"ok": True}
 
 
+@app.get("/favicon.ico")
+async def favicon():
+    return Response(status_code=204)
+
+
 @app.post("/papers")
+@app.post("/mark")
 async def papers_post(body: dict, request: Request):
     if not (_allow(("make", _caller(request)), 10, 3600) and _allow(("make", "*"), 300, 3600)):
-        return JSONResponse({"msg": "too many papers issued, try later"}, status_code=429)
-    st, out = papers_create(body.get("fi"), body.get("li"), body.get("portrait"))
+        return JSONResponse({"msg": "too many marks issued, try later"}, status_code=429)
+    st, out = papers_create(body.get("fi"), body.get("li"), body.get("portrait"),
+                            preferred_pid=body.get("pid"))
+    return JSONResponse(out, status_code=st)
+
+
+@app.patch("/papers")
+@app.patch("/mark")
+async def papers_patch(body: dict, request: Request):
+    if not _allow(("look", _caller(request)), 30, 60):
+        return JSONResponse({"msg": "slow down"}, status_code=429)
+    st, out = papers_update(body.get("pid"), body.get("fi"), body.get("li"), body.get("portrait"))
     return JSONResponse(out, status_code=st)
 
 
 @app.get("/papers")
+@app.get("/mark")
 async def papers_get(request: Request, fi: str = "", li: str = "", pid: str = ""):
     if not _allow(("look", _caller(request)), 30, 60):
         return JSONResponse({"msg": "slow down"}, status_code=429)
@@ -468,7 +508,7 @@ async def record_get(code: str):
         return JSONResponse({"msg": "the line is still running" if st == 403
                              else "no such record"}, status_code=st)
     return FileResponse(path, media_type="application/jsonl",
-                        filename="meridian-" + code.upper() + ".jsonl")
+                        filename="mercy-" + code.upper() + ".jsonl")
 
 
 @app.websocket("/ws")
@@ -488,7 +528,11 @@ async def ws(ws: WebSocket):
                     continue
                 prof = PROFILES.get(str(msg.get("pid") or "").strip().upper())
                 if not prof:                             # papers ARE the identity (spec §2)
-                    await _send(ws, {"type": "error", "msg": "papers not in order"})
+                    await _send(ws, {"type": "error", "code": "MARK_NOT_FOUND", "msg": "papers not in order"})
+                    continue
+                allow_create = msg.get("create", True)
+                if not allow_create and code not in LOBBIES:
+                    await _send(ws, {"type": "error", "code": "TABLE_NOT_FOUND", "msg": "no such table"})
                     continue
                 lb = LOBBIES.setdefault(code, Lobby(code))
                 me = lb.by_pid(prof["pid"])
@@ -516,6 +560,77 @@ async def ws(ws: WebSocket):
                     _cold_touch(lb)              # first rejoin starts the 5:00 signal clock
                     await _broadcast_views(lb)
                     await _sync_hold(lb)         # a rejoin may release the held car
+
+            elif t == "leave" and lb and me and lb.room is None:
+                if me in lb.members:
+                    lb.members.remove(me)
+                    if me["host"] and lb.members:
+                        lb.members[0]["host"] = True
+                    if lb.members:
+                        await _lobby_state(lb)
+                    else:
+                        LOBBIES.pop(lb.code, None)
+                code_left = lb.code
+                lb = None
+                me = None
+                await _send(ws, {"type": "left", "code": code_left})
+
+            elif t == "leave_match" and lb and lb.room and me and me["seat"] is not None:
+                seat = me["seat"]
+                code_left = lb.code
+                payloads = None
+                ended_winner = None
+                async with lb.lock:
+                    r = lb.room
+                    if r is not None:
+                        lb.house_seats[seat] = {"name": me["name"], "portrait": me["portrait"]}
+                        if me in lb.members:
+                            lb.members.remove(me)
+                        r.release_human_to_bot(seat)
+                        _persist(lb)
+                        payloads = _capture_payloads(lb)
+                        ended_winner = r.winner
+                if any(mm["ws"] is not None for mm in lb.members):
+                    await _broadcast_views(lb, payloads)
+                    if ended_winner is not None:
+                        for mm in lb.members:
+                            if mm["ws"] is not None:
+                                await _send(mm["ws"], {"type": "end", "winner": ended_winner})
+                elif lb.room is not None and lb.room.winner is not None:
+                    storage.session_delete(lb.code)
+                    LOBBIES.pop(lb.code, None)
+                lb = None
+                me = None
+                await _send(ws, {"type": "left", "code": code_left})
+
+            elif t == "kick" and lb and me and me["host"] and lb.room is None:
+                try:
+                    idx = int(msg.get("idx", -1))
+                except (ValueError, TypeError):
+                    await _send(ws, {"type": "error", "msg": "bad payload"})
+                    continue
+                if idx <= 0 or idx >= len(lb.members):
+                    await _send(ws, {"type": "error", "msg": "cannot kick that seat"})
+                    continue
+                victim = lb.members.pop(idx)
+                vws = victim.get("ws")
+                victim["ws"] = None
+                if vws is not None:
+                    await _send(vws, {"type": "kicked", "code": lb.code})
+                await _lobby_state(lb)
+
+            elif t == "disband" and lb and me and me["host"] and lb.room is None:
+                code_closed = lb.code
+                members_copy = list(lb.members)
+                lb.members.clear()
+                LOBBIES.pop(code_closed, None)
+                for mm in members_copy:
+                    mws = mm.get("ws")
+                    mm["ws"] = None
+                    if mws is not None:
+                        await _send(mws, {"type": "disbanded", "code": code_closed})
+                lb = None
+                me = None
 
             elif t == "ready" and lb and me and (lb.room is None or lb.cold):
                 me["ready"] = bool(msg.get("on"))

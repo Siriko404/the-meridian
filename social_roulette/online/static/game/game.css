@@ -1,70 +1,113 @@
-/* v2 overlay chrome — 1-bit noir. RED IS FORBIDDEN here (red = danger only, in-game). */
+/* ONE LAST MERCY overlay chrome — 1-bit occult-noir.
+ * Pure #000000 ink + #ffffff bone-white + WCAG-AA gray hairlines.
+ * Crimson (#c8102e) is STRICTLY forbidden in overlay chrome (danger/blood in-game only). */
+*,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;padding:0;background:#000;height:100svh;overflow:hidden;position:fixed;inset:0;width:100%;
   font-family:Consolas,Menlo,monospace;color:#fff}
 #stage{width:min(100vw,440px);height:100svh;margin:0 auto}
 canvas{image-rendering:pixelated}
+
 .overlay{position:fixed;inset:0;background:#000;display:none;flex-direction:column;align-items:center;
-  justify-content:center;z-index:10;text-align:center;padding:18px}
+  justify-content:center;z-index:10;text-align:center;padding:14px;overflow-y:auto}
 .overlay.on{display:flex}
-.ticket{width:min(330px,88vw);border:3px double #fff;padding:26px 22px;display:flex;flex-direction:column;
-  align-items:center;gap:14px;background:#000}
-.rule{width:100%;border-top:1px solid #444;margin:2px 0}
-.brand{font-family:'Times New Roman',Times,Georgia,serif;font-size:32px;font-weight:bold;letter-spacing:6px}
-.sub{font-size:11px;color:#aaa;letter-spacing:5px}
-.lbl{font-size:10px;color:#777;letter-spacing:3px;margin-top:6px}
-.code{font-family:'Times New Roman',Times,Georgia,serif;font-size:30px;font-weight:bold;letter-spacing:8px;
-  padding:2px 14px}
+
+.ticket{width:min(360px,calc(100vw - 24px));max-height:calc(100svh - 28px);overflow-y:auto;
+  border:3px double #fff;padding:18px 18px;display:flex;flex-direction:column;
+  align-items:center;gap:11px;background:#000}
+.lobby-ticket{overflow:hidden}
+.rule{width:100%;border-top:1px solid #444;margin:2px 0;flex:none}
+.brand{font-family:'Times New Roman',Times,Georgia,serif;font-size:28px;font-weight:bold;letter-spacing:5px;line-height:1.15}
+.sub{font-size:11px;color:#bbb;letter-spacing:4px}
+.lbl{font-size:10px;color:#999;letter-spacing:3px;margin-top:2px}
+.code{font-family:'Times New Roman',Times,Georgia,serif;font-size:28px;font-weight:bold;letter-spacing:8px;padding:0 12px}
+
 input{background:#000;color:#fff;border:2px solid #fff;padding:10px 12px;font:inherit;font-size:16px;
   width:100%;text-transform:uppercase;letter-spacing:2px;text-align:center}
-input::placeholder{color:#555;text-transform:none;letter-spacing:4px}
+input::placeholder{color:#777;text-transform:none;letter-spacing:2px}
 .initials{display:flex;gap:8px;align-items:flex-end;justify-content:center}
-.initials input{width:58px;height:58px;padding:0;text-align:center;
-  font-family:'Times New Roman',Times,Georgia,serif;font-size:32px;font-weight:bold}
-.initials .dot{font-family:'Times New Roman',Times,Georgia,serif;font-size:32px;font-weight:bold;
+.initials input{width:54px;height:54px;padding:0;text-align:center;
+  font-family:'Times New Roman',Times,Georgia,serif;font-size:30px;font-weight:bold}
+.initials .dot{font-family:'Times New Roman',Times,Georgia,serif;font-size:30px;font-weight:bold;
   line-height:1;padding-bottom:6px}
 .codein{border-style:dashed;width:170px;letter-spacing:6px}
+.flex1{flex:1;min-width:0;width:auto}
+
 button{background:#fff;color:#000;border:0;padding:12px 0;width:100%;font:inherit;font-weight:bold;
-  font-size:15px;letter-spacing:6px;cursor:pointer;margin-top:4px}
-.hint{font-size:11px;color:#777;max-width:280px;line-height:1.6}
-.credits{font-size:10px;color:#555;letter-spacing:1px}
+  font-size:14px;letter-spacing:5px;cursor:pointer;margin-top:2px;min-height:44px}
+button:disabled{background:#222;color:#777;border-color:#444;cursor:default}
 button.ghost{background:#000;color:#fff;border:2px solid #fff;padding:10px 0}
-a.btnlike{display:block;background:#000;color:#fff;border:2px solid #fff;padding:10px 0;width:100%;
-  text-align:center;text-decoration:none;font-weight:bold;letter-spacing:6px;font-size:15px}
-button.inline{width:auto;padding:12px 18px;margin-top:0}
+button.inline{width:auto;padding:10px 18px;margin-top:0;letter-spacing:4px}
+button.half{flex:1;padding:10px 6px;font-size:12px;letter-spacing:3px}
+button.mini{width:auto;min-height:32px;padding:6px 12px;margin:0;font-size:11px;letter-spacing:2px}
+button.linkbtn{background:transparent;color:#999;border:0;padding:6px 4px;margin:0;min-height:32px;
+  font-size:11px;letter-spacing:2px;text-decoration:underline;text-underline-offset:4px}
+button.linkbtn.left{text-align:left;width:auto;padding-left:0;white-space:nowrap}
+button.linkbtn:hover{color:#fff}
+a.btnlike{display:block;background:#000;color:#fff;border:2px solid #fff;padding:11px 0;width:100%;
+  text-align:center;text-decoration:none;font-weight:bold;letter-spacing:5px;font-size:14px;min-height:44px}
+
+.hint{font-size:11px;color:#999;max-width:300px;line-height:1.5;margin:0}
+.credits{font-size:10px;color:#777;letter-spacing:1px;margin:0}
 .ticket .row{display:flex;gap:8px;width:100%;align-items:stretch}
-/* portraits: 12 frames on a 144x108 sheet (4x3 of 36px), shown 2x pixelated */
-.pgrid{display:grid;grid-template-columns:repeat(4,72px);gap:8px;justify-content:center}
-.pcell,.pface{width:72px;height:72px;image-rendering:pixelated;background:#000
+.ticket .row.center{align-items:center;justify-content:center}
+
+/* Drawer panels (collapsed by default) */
+.drawer{display:none;flex-direction:column;align-items:center;gap:8px;width:100%;
+  border:1px solid #444;padding:10px;background:#000}
+.drawer.on{display:flex}
+
+/* Portraits: 12 frames on 144x108 sheet (4x3 of 36px), crisp pixel rendering */
+.pgrid{display:grid;grid-template-columns:repeat(4,64px);gap:7px;justify-content:center}
+.pgrid.compact{grid-template-columns:repeat(4,54px);gap:6px}
+.pcell,.pface{width:64px;height:64px;image-rendering:pixelated;background:#000
   url("/static/game/assets/portraits/Noir-portraits/36x36-bw-portraits-no-background.png") no-repeat;
-  background-size:288px 216px;border:2px solid #444}
+  background-size:256px 192px;border:2px solid #555;flex:none}
+.pgrid.compact .pcell{width:54px;height:54px;background-size:216px 162px}
+.pface.sm{width:56px;height:56px;background-size:224px 168px}
 .pcell{cursor:pointer}
-.pcell.on{border-color:#fff}
-.prow{display:flex;gap:14px;align-items:center;justify-content:center}
-.pmeta{text-align:left}
+.pcell.on{border-color:#fff;outline:1px solid #fff}
+.prow{display:flex;gap:12px;align-items:center;justify-content:center}
+.prow.spread{width:100%;justify-content:space-between}
+.pmeta{text-align:left;display:flex;flex-direction:column;gap:2px}
+
+.jlist{width:100%;max-height:150px;overflow-y:auto}
 .jrow{display:flex;gap:8px;width:100%;align-items:center;justify-content:space-between;
   padding:6px 0;border-bottom:1px solid #333}
-.jrow .member{font-size:14px}
-.jrow button{width:auto;padding:8px 14px;margin:0;font-size:12px;letter-spacing:3px}
-/* platform manifest: mini portrait (1x, 36px cells) · monogram · ready mark */
-.mrow{display:flex;gap:10px;width:100%;align-items:center;padding:4px 0}
+.jrow .member{font-size:13px;padding:0}
+.jrow button{width:auto;min-height:36px;padding:6px 12px;margin:0;font-size:11px;letter-spacing:3px}
+
+/* Lobby roster: scrollable and 2-column dense mode for 7-12 souls -> zero clipping on 390x844 */
+.members{width:100%;overflow-y:auto;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:2px}
+.members.dense{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 8px;align-content:start}
+.mrow{display:flex;gap:8px;width:100%;align-items:center;padding:3px 0;min-width:0}
 .mface{width:36px;height:36px;flex:none;image-rendering:pixelated;background:#000
   url("/static/game/assets/portraits/Noir-portraits/36x36-bw-portraits-no-background.png") no-repeat;
-  background-size:144px 108px;border:1px solid #444}
-.mrow .member{flex:1;text-align:left;font-size:14px;padding:0}
-.mready{color:#555;font-size:16px;font-weight:bold}
+  background-size:144px 108px;border:1px solid #555}
+.members.dense .mface{width:28px;height:28px;background-size:112px 84px}
+.mrow .member{flex:1;text-align:left;font-size:13px;padding:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.members.dense .mrow .member{font-size:12px;letter-spacing:1px}
+.mready{color:#888;font-size:15px;font-weight:bold;flex:none}
 .mready.on{color:#fff}
-.dialrow{display:flex;gap:14px;width:100%;align-items:center;justify-content:center}
-button.step{width:44px;padding:8px 0;font-size:18px;margin:0}
-button.locked{background:#333;color:#777;cursor:default}
-.member{font-size:15px;font-weight:bold;letter-spacing:3px;padding:5px 0;
+.mkick{width:auto;min-height:26px;padding:2px 6px;margin:0;font-size:10px;letter-spacing:1px;
+  background:#000;color:#999;border:1px solid #555}
+.mkick:hover{color:#fff;border-color:#fff}
+
+.dialrow{display:flex;gap:14px;width:100%;align-items:center;justify-content:center;flex:none}
+button.step{width:44px;min-height:44px;padding:8px 0;font-size:18px;margin:0}
+button.locked{background:#333;color:#888;cursor:default}
+.member{font-size:15px;font-weight:bold;letter-spacing:3px;padding:4px 0;
   font-family:'Times New Roman',Times,Georgia,serif}
-#banner{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:30;font-size:13px;font-weight:bold;
-  color:#000;background:#fff;padding:4px 12px;letter-spacing:1px;display:none;max-width:90vw}
+
+#banner{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:30;font-size:12px;font-weight:bold;
+  color:#000;background:#fff;padding:6px 14px;letter-spacing:1.5px;display:none;
+  max-width:calc(100vw - 24px);width:max-content;text-align:center;white-space:normal;line-height:1.35}
+
 #chatsheet{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:min(100vw,440px);z-index:20;
-  background:#000;border-top:2px solid #fff;display:none;flex-direction:column;max-height:45svh}
+  background:#000;border-top:2px solid #fff;display:none;flex-direction:column;max-height:48svh}
 #chatsheet.on{display:flex}
-#chatlog{overflow-y:auto;padding:8px 10px;font-size:14px;line-height:1.6;flex:1}
+.chathead{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;border-bottom:1px solid #333}
+#chatlog{overflow-y:auto;padding:8px 10px;font-size:14px;line-height:1.55;flex:1;text-align:left}
 #chatlog b{letter-spacing:1px}
 #chatsheet .row{display:flex;gap:6px;padding:8px}
-#chatsheet input{flex:1;width:auto;font-size:16px}
-#chatsheet input:disabled{border-color:#555;color:#555}
+#chatsheet input{flex:1;width:auto;font-size:16px;text-align:left;text-transform:none;letter-spacing:0.5px}
+#chatsheet input:disabled{border-color:#555;color:#777}

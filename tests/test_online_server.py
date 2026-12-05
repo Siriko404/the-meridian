@@ -181,7 +181,7 @@ def test_root_serves_v2_client():
     client = TestClient(app)
     r = client.get("/")
     assert r.status_code == 200
-    assert "MERIDIAN" in r.text            # v2 page brand
+    assert "ONE LAST MERCY" in r.text            # v2 page brand
 
 
 def test_v1_client_still_reachable():
