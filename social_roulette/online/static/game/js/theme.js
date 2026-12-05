@@ -8,12 +8,12 @@
   // Final curated Darkmoonfire Mystery_Icons.png indices (16x16, 8x6 grid, frames 0..47).
   // Verified non-blank (excludes #7, #39, #47) and 9/9 mutually distinct across Relics & Rites.
   const ITEMS = {
-    PASSPORT:  { name: "CHALICE", short: "CHA", icon: 4,  pts: 6, blurb: "+1 GRACE" },
-    SHAKEDOWN: { name: "TOLL",    short: "TOL", icon: 22, pts: 6, blurb: "TAX THEIR TURN: PAY 6/4 OR SKIP" },
+    PASSPORT:  { name: "CHALICE", short: "CHA", icon: 4,  pts: 6, blurb: "+1 GRACE (MAX 5)" },
+    SHAKEDOWN: { name: "TOLL",    short: "TOL", icon: 22, pts: 6, blurb: "ENEMY ONLY · PAY 6/4 OR SKIP · NO STACK" },
     GEIGER:    { name: "OMEN",    short: "OME", icon: 30, pts: 5, blurb: "COUNT LIVE ROUNDS IN NEXT 2" },
-    POISON:    { name: "VENOM",   short: "VEN", icon: 11, pts: 5, blurb: "LIVE HIT BLEEDS +1 LATER" },
-    MAGNET:    { name: "PURGE",   short: "PUR", icon: 3,  pts: 4, blurb: "EJECT CURRENT ROUND" },
-    TERMS:     { name: "OATH",    short: "OAT", icon: 43, pts: 4, blurb: "TARGET CAN'T SHOOT YOU" },
+    POISON:    { name: "VENOM",   short: "VEN", icon: 11, pts: 5, blurb: "LIVE BLEEDS +1 · BLANK WASTES · NO STACK/EXTRA" },
+    MAGNET:    { name: "PURGE",   short: "PUR", icon: 3,  pts: 4, blurb: "EJECT ROUND · RELOADS IF EMPTY" },
+    TERMS:     { name: "OATH",    short: "OAT", icon: 43, pts: 4, blurb: "CAN'T SHOOT YOU · ENDS ON NEXT SHOT" },
   };
 
   // SIDE = POLARITY: plates carry the side; frames are 1px hairline —
@@ -27,7 +27,7 @@
   const SPECIALS = {
     WARRANT: { name: "INQUEST", short: "INQ", icon: 32, blurb: "SEARCH ONE SOUL — TAKE ONE THING" },
     DRAGNET: { name: "VISION",  short: "VIS", icon: 23, blurb: "SEE EVERY SOUL'S RELICS — ONCE" },
-    HANDLER: { name: "SEIZE",   short: "SEI", icon: 33, blurb: "RE-AIM SOMEONE'S SHOT — THEY NEVER KNOW" },
+    HANDLER: { name: "SEIZE",   short: "SEI", icon: 33, blurb: "RE-AIM SHOT (NO SELF IN 1V1) — SECRET" },
   };
 
   // Shades (AI bots) wear 12 distinct monograms — no repeats up to 12 souls.
@@ -82,7 +82,7 @@
     tollPay6: "PAY 6 — FULL TURN",
     tollPay6Sub: "TALK, TRADE, EVERYTHING",
     tollPay4: "PAY 4 — SHOOT ONLY",
-    tollPay4Sub: "SHOOT ONLY — NO TALK, NO TRADES",
+    tollPay4Sub: "SHOOT ONLY — NO TALK, NO TRADES, NO RELICS",
     tollSkip: "SKIP TURN",
     tollSkipSub: "PAY NOTHING — SIT IT OUT",
     visionSub: "EVERY SOUL'S RELICS — RITES STAY HIDDEN",
@@ -93,6 +93,13 @@
     leaveSub: "YOUR SEAT BECOMES A SHADE BOT — THE WAGER CONTINUES",
     leaveConfirm: "✓ LEAVE TO SHADE",
     leaveStay: "✕ STAY",
+    tutOn: "MOCK ROUND · ON",
+    tutOff: "MOCK ROUND · OFF",
+    tutSkipped: "SKIPPED — REAL WAGER STARTS IMMEDIATELY",
+    tutSolo: "GUIDED MOCK ROUND BEFORE REAL WAGER",
+    tutNext: "NEXT",
+    tutBeginWager: "BEGIN WAGER",
+    tutDoneToast: "MOCK COMPLETE — REAL WAGER BEGINS",
   };
 
   // Client-side translation map for backward-compatible server error strings.

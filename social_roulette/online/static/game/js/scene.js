@@ -269,6 +269,17 @@
         g.lineBetween(bx - d, cy + d, bx + d, cy - d);
         cy += r * 2 + 7;
       }
+      if (p.poison_by != null) {
+        const pName = THEME.seatName(p.poison_by, roster);
+        const bTag = this.add.text(bx, cy, "BLEED", style(Math.max(6.5, L.cFs * 0.78), "#c8102e", { strokeThickness: 4 }))
+          .setOrigin(0.5, 0).setResolution(2).setDepth(8);
+        s.chipObjs.push(bTag);
+        cy += bTag.height + 1;
+        const pTag = this.add.text(bx, cy, pName, style(L.cFs, "#c8102e", { strokeThickness: 4 }))
+          .setOrigin(0.5, 0).setResolution(2).setDepth(8);
+        s.chipObjs.push(pTag);
+        cy += pTag.height + 2;
+      }
       if (dirt.length) {
         s.chipObjs.push(this.add.text(bx, cy - 1, "!", style(L.cBang, "#ffffff", { strokeThickness: 4 }))
           .setOrigin(0.5).setResolution(2).setDepth(8));

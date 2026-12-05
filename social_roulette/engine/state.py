@@ -69,10 +69,15 @@ class GameState:
     last_skipped: list = field(default_factory=list)  # pids who skipped (tax unpaid / timeout)
     last_ticks: list = field(default_factory=list)    # (victim, poisoner, killed) fired at turn advance / a death
     last_draws: list = field(default_factory=list)    # draw batches from TICK deaths (RELOAD=REDRAW) — drained like ticks
+    last_actor_id: int | None = None                  # FIX-03: tiebreak winner on 0-survivor cascades
+    pending_warrant: tuple[int, int] | None = None    # FIX-06: engine-owned (actor_id, target_id) warrant pick
 
 
 def player_by_id(state, pid):
-    return next(p for p in state.players if p.id == pid)
+    for p in state.players:
+        if p.id == pid:
+            return p
+    raise ValueError(f"unknown player {pid}")
 
 
 def living_players(state):

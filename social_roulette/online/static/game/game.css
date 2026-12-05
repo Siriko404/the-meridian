@@ -111,3 +111,33 @@ button.locked{background:#333;color:#888;cursor:default}
 #chatsheet .row{display:flex;gap:6px;padding:8px}
 #chatsheet input{flex:1;width:auto;font-size:16px;text-align:left;text-transform:none;letter-spacing:0.5px}
 #chatsheet input:disabled{border-color:#555;color:#777}
+
+.hidden{display:none!important}
+
+/* Lobby mock-round tutorial opt-in row (strictly monochrome, fits 12p dense lobby) */
+.tutopt{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;
+  min-height:38px;padding:4px 8px;border:1px solid #444;background:#000;flex:none}
+button.tutbtn{width:auto;min-height:28px;padding:4px 8px;margin:0;flex:none;white-space:nowrap;
+  background:#000;color:#fff;border:1px solid #555;font-size:10px;font-weight:bold;
+  letter-spacing:1.5px;line-height:1.2}
+button.tutbtn:hover{border-color:#fff}
+button.tutbtn.on{background:#fff;color:#000;border-color:#fff}
+.tutcount{flex:1;min-width:0;max-width:none;text-align:right;font-size:9.5px;line-height:1.25;
+  letter-spacing:0.5px;color:#999}
+
+/* In-game guided tutorial strip: top 76px + max-height 52px = 128px (< 130px seat ring) */
+.tutbar{position:fixed;left:50%;transform:translateX(-50%);top:76px;
+  width:min(378px,calc(100vw - 12px));max-height:52px;z-index:25;overflow:hidden;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;
+  background:rgba(0,0,0,0.94);border:1px solid #fff;color:#fff;
+  font-family:Consolas,Menlo,monospace;pointer-events:auto}
+.tutbar-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left}
+.tutbar-title{font-size:10px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;
+  color:#999;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tutbar-hint{font-size:11px;color:#fff;line-height:1.18;letter-spacing:0.4px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tutbar-actions{display:flex;align-items:center;gap:6px;flex:none;pointer-events:auto}
+button.tutbar-btn{width:auto;min-height:28px;padding:4px 8px;margin:0;flex:none;white-space:nowrap;
+  background:#000;color:#fff;border:1px solid #fff;font-size:10px;font-weight:bold;
+  letter-spacing:1.5px;line-height:1.2;pointer-events:auto}
+button.tutbar-btn:hover{background:#fff;color:#000}

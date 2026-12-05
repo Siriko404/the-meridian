@@ -24,6 +24,8 @@ class Flip:
 class Trade:
     to_id: int
     items: list = field(default_factory=list)
+    give_specials: tuple[str, ...] = ()
+    want_specials: tuple[str, ...] = ()
 
 
 @dataclass
@@ -51,17 +53,25 @@ class Speak:
 
 def cheapest_payment(player, cost):
     items = []
-    for it, c in player.inventory.items():
+    for it, c in sorted(player.inventory.items(), key=lambda kv: kv[0].name):
         items += [it] * c
-    items.sort(key=lambda it: POINT_VALUE[it], reverse=True)
-    chosen = []
-    total = 0
-    for it in items:
-        if total >= cost:
-            break
-        chosen.append(it)
-        total += POINT_VALUE[it]
-    return chosen if total >= cost else None
+    if sum(POINT_VALUE[it] for it in items) < cost:
+        return None
+    if cost <= 0:
+        return []
+    n = len(items)
+    best_key = None
+    best_subset = None
+    for mask in range(1, 1 << n):
+        subset = [items[i] for i in range(n) if mask & (1 << i)]
+        total = sum(POINT_VALUE[it] for it in subset)
+        if total < cost:
+            continue
+        key = (total - cost, len(subset), tuple(it.name for it in subset))
+        if best_key is None or key < best_key:
+            best_key = key
+            best_subset = subset
+    return best_subset
 
 
 def legal_actions(state, player_id):
@@ -75,6 +85,8 @@ def legal_actions(state, player_id):
                 acts.append(PayTax(tier, pay))
         return acts
     acts = [Shoot(t) for t in legal_targets(state, player_id)]
+    if state.tax_silent:
+        return acts
     others = [q.id for q in living_players(state) if q.id != player_id]
     for it in list(p.inventory):
         if cap_reached(state, it):

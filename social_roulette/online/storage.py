@@ -44,8 +44,12 @@ def load_profiles():
     with open(path, encoding="utf-8") as f:
         for line in f:
             if line.strip():
-                p = json.loads(line)
-                out[p["pid"]] = p
+                try:
+                    p = json.loads(line)
+                    if isinstance(p, dict) and "pid" in p:
+                        out[p["pid"]] = p
+                except json.JSONDecodeError:
+                    continue
     return out
 
 
@@ -110,21 +114,34 @@ def session_read_meta(code):
     path = session_path(code)
     if not path.exists():
         return None
-    with open(path, encoding="utf-8") as f:
-        first = f.readline()
-    return json.loads(first) if first.strip() else None
+    try:
+        with open(path, encoding="utf-8") as f:
+            first = f.readline()
+        if not first.strip():
+            return None
+        parsed = json.loads(first)
+        return parsed if isinstance(parsed, dict) else None
+    except (OSError, json.JSONDecodeError):
+        return None
 
 
 def session_read_last(code):
     path = session_path(code)
     if not path.exists():
         return None
-    last = None
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            if line.strip():
-                last = line
-    return json.loads(last) if last else None
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = [line.strip() for line in f if line.strip()]
+    except OSError:
+        return None
+    for line in reversed(lines):
+        try:
+            parsed = json.loads(line)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            continue
+    return None
 
 
 def session_delete(code):
@@ -146,6 +163,8 @@ def sessions_unfinished():
     out = []
     for p in sorted(d.glob("*.jsonl")):
         code = p.stem
+        if not CODE_RE.fullmatch(code):
+            continue
         if not session_is_ended(code):
             meta = session_read_meta(code)
             if meta:

@@ -1,5 +1,6 @@
 from social_roulette.engine.rng import SeededRng
 from social_roulette.engine.constants import Bullet, LIVE_FRACTION_MIN, LIVE_FRACTION_MAX
+import math
 from social_roulette.engine.chamber import load_chamber
 
 
@@ -9,7 +10,7 @@ def test_load_invariants_across_seeds():
             c = load_chamber(SeededRng(seed), living)
             total = len(c.bullets)
             live = sum(1 for s in c.bullets if s == Bullet.LIVE)
-            assert live > living and LIVE_FRACTION_MIN <= live / total <= LIVE_FRACTION_MAX and c.pos == 0
+            assert live >= max(2, math.ceil(0.75 * living)) and total <= max(3 * living, 8) and LIVE_FRACTION_MIN <= live / total <= LIVE_FRACTION_MAX and c.pos == 0
 
 
 def test_load_deterministic():

@@ -18,11 +18,11 @@
   let pid = localStorage.mercy_pid || null, profile = null;
   try { profile = JSON.parse(localStorage.mercy_profile || "null"); } catch (e) { /* stale */ }
   let pendingCode = null, pendingCreate = true, joining = false, retryingMark = false;
-  let myReady = false, lobbySeats = 5, lobbyAllReady = false;
+  let myReady = false, myTutorialVote = false, lobbySeats = 5, lobbyAllReady = false;
   let game = null, scene = null, sceneCode = "", pingTimer = null;
   let queue = [], busy = false, ended = false, endWinner = null;
   let curView = null, roster = null, portraits = null;
-  const accept = NET.genGate();
+  let accept = NET.genGate();
   let bannerT = null;
   let seizeInFlight = false;
 
@@ -37,6 +37,29 @@
   function show(id) {
     document.querySelectorAll(".overlay").forEach((s) => s.classList.remove("on"));
     if (id && $(id)) $(id).classList.add("on");
+  }
+  function renderTutorial(tut) {
+    const bar = $("tutbar");
+    if (!bar) return;
+    if (!tut || !tut.active) {
+      bar.classList.add("hidden");
+      return;
+    }
+    bar.classList.remove("hidden");
+    if ($("tuttitle")) $("tuttitle").textContent = tut.title || "";
+    if ($("tuthint")) $("tuthint").textContent = tut.hint || "";
+    const nextBtn = $("tutnext");
+    if (nextBtn) {
+      const isFinal = tut.total_beats != null && tut.beat >= tut.total_beats;
+      const showNext = !!(tut.beat_done || isFinal);
+      nextBtn.classList.toggle("hidden", !showNext);
+      nextBtn.style.display = showNext ? "" : "none";
+      if (showNext) {
+        nextBtn.textContent = isFinal
+          ? C("tutBeginWager", "PLAY")
+          : C("tutNext", "NEXT");
+      }
+    }
   }
 
   /* ---- [SOUL MARK] Zero-friction auth + transparent Render-redeploy recovery ---- */
@@ -77,6 +100,7 @@
   }
 
   function gotoTerminus() {
+    renderTutorial(null);
     show("terminus");
   }
   function closeDrawers() {
@@ -86,6 +110,7 @@
   }
   function gotoDashboard() {
     if (!profile) { gotoTerminus(); return; }
+    renderTutorial(null);
     closeDrawers();
     faceCSS($("dface"), profile.portrait, 56);
     $("dmono").textContent = profile.initials;
@@ -112,11 +137,13 @@
   function returnToDashboard(notice) {
     teardownSocket();
     delete localStorage.mercy_table;
+    renderTutorial(null);
     if (scene) { scene.setHold(null); scene.setLeaveHandler(null); closeTh(); }
     if ($("chatsheet")) $("chatsheet").classList.remove("on");
     if (game) { try { game.destroy(true); } catch (_) {} game = null; scene = null; }
     queue = []; busy = false; firstView = true; curView = null; ended = false;
     endWinner = null; recordArmed = false; wasHeld = false;
+    myTutorialVote = false; accept = NET.genGate();
     gotoDashboard();
     if (notice) banner(notice);
   }
@@ -141,6 +168,7 @@
     if (m.type === "joined") {
       joining = false; retryingMark = false; host = m.host;
       if (pendingCode) localStorage.mercy_table = pendingCode;
+      renderTutorial(null);
       show("lobby");
       $("startbtn").style.display = host ? "" : "none";
       $("disbandbtn").style.display = host ? "" : "none";
@@ -164,10 +192,29 @@
         box.querySelectorAll(".mkick").forEach((btn) =>
           btn.addEventListener("click", () => net && net.send({ type: "kick", idx: +btn.dataset.idx })));
       }
-      const me = m.members[m.you] || {};
+      renderTutorial(null);
+      const members = m.members || [];
+      const me = (m.you != null && members[m.you])
+        || members.find((x) => (pid && x.pid === pid) || (profile && (x.initials === profile.initials || x.name === profile.initials)))
+        || {};
       myReady = !!me.ready;
       $("readybtn").textContent = myReady ? "READY ✓" : "I AM READY";
       $("readybtn").classList.toggle("ghost", !myReady);
+      myTutorialVote = !!me.tutorial_vote;
+      const votes = members.filter((x) => x.tutorial_vote).length;
+      if ($("tutbtn")) {
+        $("tutbtn").textContent = myTutorialVote
+          ? C("tutOn", "MOCK ROUND · ON")
+          : C("tutOff", "MOCK ROUND · OFF");
+        $("tutbtn").classList.toggle("on", myTutorialVote);
+      }
+      if ($("tutcount")) {
+        $("tutcount").textContent = votes === 0
+          ? C("tutSkipped", "SKIPPED — REAL WAGER STARTS IMMEDIATELY")
+          : members.length === 1
+            ? C("tutSolo", "GUIDED MOCK ROUND BEFORE REAL WAGER")
+            : `${votes}/${members.length} OPTED IN — MOCK ROUND RUNS FIRST`;
+      }
       $("dial").style.display = m.host ? "flex" : "none";
       $("startbtn").style.display = m.host ? "" : "none";
       $("disbandbtn").style.display = m.host ? "" : "none";
@@ -182,7 +229,9 @@
       roster = m.roster || roster;
       portraits = m.portraits || portraits;
       seizeInFlight = false;
-      queue.push({ events: accept(m) ? (m.events || []) : [], view: m, left: NET.countdown(m),
+      const tutDone = (m.events || []).some((e) => e.type === "tutorial_done");
+      if (tutDone) accept = NET.genGate();
+      queue.push({ events: accept(m) ? (m.events || []) : [], view: m, tutDone, left: NET.countdown(m),
         holdLeft: m.hold ? NET.countdown({ phase_ends_at: m.hold.deadline,
                                            server_now: m.server_now }) : null });
       bootGame(); drain();
@@ -220,6 +269,7 @@
       if (curView) cancelSel();
     } else if (m.type === "end") {
       ended = true; endWinner = m.winner;
+      renderTutorial(null);
       delete localStorage.mercy_table;
       if (m.winner == null) showRecord();
       else recordArmed = true;
@@ -228,6 +278,7 @@
   }
 
   function showRecord() {
+    renderTutorial(null);
     if (scene) { scene.setHold(null); scene.setLeaveHandler(null); }
     closeTh();
     $("rline").textContent = endWinner != null
@@ -280,20 +331,30 @@
       const prev = curView;
       curView = it.view;
       leftFn = it.left || NET.countdown(curView);
+      renderTutorial(curView.tutorial);
       if (scene.setPortraits) scene.setPortraits(portraits);
+      const playEvents = (it.events || []).filter((e) => e.type !== "tutorial_done");
+      if (it.tutDone) {
+        renderTutorial(null);
+        closeTh();
+        scene.render(curView, roster);
+        await scene.toast(C("tutDoneToast", "MOCK COMPLETE — REAL WAGER BEGINS"), 2200);
+      }
       if (firstView) {
         firstView = false;
-        const ann = (it.events || []).find((e) => e.type === "announce");
+        const ann = playEvents.find((e) => e.type === "announce");
         if (ann) await CHOREO.setup(scene, curView, roster, ann);
         else {
           scene.render(curView, roster);
           await scene.dialTo(curView.current, false);
         }
-      } else if (it.events && it.events.length) {
-        await CHOREO.play(scene, it.events, prev, curView, roster);
+      } else if (playEvents.length) {
+        await CHOREO.play(scene, playEvents, it.tutDone ? null : prev, curView, roster);
       } else {
         scene.render(curView, roster);
+        if (it.tutDone) await scene.dialTo(curView.current, false);
       }
+      renderTutorial(curView.tutorial);
       if (curView.hold) {
         const hv = curView.hold_vote;
         coldReady = !!(hv && hv.ready && hv.ready[curView.you]);
@@ -332,6 +393,7 @@
   function afterSettle() {
     noteOverride = null;
     scene.clearTargets(); scene.seatGlow([], false); closeTh();
+    renderTutorial(curView && curView.tutorial);
     const over = curView.winner != null;
     const canHubSeize = !over && !myTurn() && !!curView.handler_available;
     scene.onKit = over ? null : () => { if (!busy) (myTurn() ? kitUseThread() : kitInfoThread()); };
@@ -454,11 +516,14 @@
               : { label: "OFFER", trade: canTrade, dim: !canTrade, sub: "PRIVATE OFFER TO AN ALLY" },
           { label: "PROCEED", bright: true, go: true, sub: "GO SILENT — DECIDE" }];
       } else {
+        const selfFlip = (curView.legal || []).find((a) => a.kind === "flip" && a.target === curView.you);
+        const hasReturnDisc = !!(curView.flipback_discount || (selfFlip && selfFlip.cost === 4));
         rows = [
           { label: "SHOOT", shoot: kinds.has("shoot"), bright: kinds.has("shoot"),
             dim: !kinds.has("shoot"),
             sub: "PICK A TARGET — OR YOURSELF" },
-          { label: "CONVERT", flip: kinds.has("flip"), dim: !kinds.has("flip"), sub: "SWITCH A SOUL'S SIDE" },
+          { label: "CONVERT", flip: kinds.has("flip"), dim: !kinds.has("flip"),
+            sub: hasReturnDisc ? "SWITCH A SOUL'S SIDE · SELF 4 PTS" : "SWITCH A SOUL'S SIDE" },
           { label: "RELIC", kit: kinds.has("item"), dim: !kinds.has("item"), sub: "OPEN YOUR RELICS" }];
       }
       th.list("MOVE", "", rows);
@@ -488,10 +553,14 @@
             (id === curView.you ? "SELF" : THEME.seatName(id, roster)), null, () => sendAction(a.i));
         } else if (r.flip) {
           const entries = curView.legal.filter((a) => a.kind === "flip");
-          const id = await th.pickSeat("flip", entries.map((a) => a.target), "CONVERT — TAP A SOUL");
+          const selfEntry = entries.find((a) => a.target === curView.you);
+          const hasDisc = !!(curView.flipback_discount || (selfEntry && selfEntry.cost === 4));
+          const id = await th.pickSeat("flip", entries.map((a) => a.target),
+            hasDisc ? "CONVERT — TAP A SOUL (SELF 4 PTS)" : "CONVERT — TAP A SOUL");
           if (id == null || !me.alive()) return;
           const a = entries.find((x) => x.target === id);
-          await th.lock(i); if (me.alive()) payStep(id, a.cost);
+          const cost = (id === curView.you && curView.flipback_discount) ? 4 : a.cost;
+          await th.lock(i); if (me.alive()) payStep(id, cost);
         }
       };
     });
@@ -580,12 +649,22 @@
   /* ---- offer builder ---- */
   function offerStep(to) {
     const t = th, bag = { GIVE: {}, WANT: {} };
+    const RITES = ["WARRANT", "DRAGNET", "HANDLER"];
     const phaseStep = (phase) => t.show(() => renderPhase(phase));
     function renderPhase(phase) {
       const cur = bag[phase], last = phase === "WANT";
+      const hand = curView.your_hand || {};
+      const sp = curView.your_specials || {};
       const rows = ORDER.map((en) => ({ en, label: iname(en),
         badge: cur[en] ? "×" + cur[en] : "",
-        bright: phase === "GIVE" && ((curView.your_hand || {})[en] || 0) > 0 }));
+        bright: phase === "GIVE" && (hand[en] || 0) > 0 }));
+      const ritesToShow = phase === "GIVE" ? RITES.filter((k) => (sp[k] || 0) > 0) : RITES;
+      if (ritesToShow.length) {
+        rows.push({ dot: true });
+        ritesToShow.forEach((k) => rows.push({ en: k, isRite: true, label: iname(k),
+          badge: cur[k] ? "×" + cur[k] : "",
+          bright: phase === "GIVE" && (sp[k] || 0) > 0 }));
+      }
       rows.push({ dot: true },
         { go: true, label: last ? "SEND OFFER ▸" : "CONTINUE ▸", bright: true,
           sub: last ? C("bluffNote", "OFFERS MAY BLUFF — THE ANGEL VERIFIES") : "NEXT — WHAT YOU WANT BACK" });
@@ -601,10 +680,14 @@
           buildFace();
           return;
         }
-        const en = rows[i].en, own = (curView.your_hand || {})[en] || 0;
+        const row = rows[i];
+        const en = row.en, own = row.isRite ? (sp[en] || 0) : (hand[en] || 0);
         t._pop = () => renderPhase(phase);
-        const cnt = [0, 1, 2, 3].map((k) => ({ label: String(k),
-          bright: phase === "GIVE" && k === own }));
+        const maxK = row.isRite ? Math.max(1, own) : 3;
+        const cnt = [];
+        for (let k = 0; k <= maxK; k++) {
+          cnt.push({ label: String(k), bright: phase === "GIVE" && k === own });
+        }
         if (phase === "GIVE") cnt.push({ info: true, label: "YOU HOLD ×" + own });
         t.swap("N", iname(en) + " — HOW MANY?", cnt);
         t.onRow = (k) => { bag[phase][en] = k; t._pop = null; renderPhase(phase); };
@@ -627,7 +710,8 @@
         { pay: true, label: "✓ PAY " + total + "/" + cost + " PTS",
           bright: total >= cost, dim: total < cost, sub: C("overpay", "OVERPAY IS BURNED — NO CHANGE") },
         { label: C("cancel", "✕ CANCEL"), down: true });
-      t.swap("PAY", "CONVERT " + THEME.seatName(target, roster) + " — TAP RELICS TO PAY", rows);
+      const isDisc = target === curView.you && (curView.flipback_discount || cost === 4);
+      t.swap("PAY", "CONVERT " + THEME.seatName(target, roster) + " · " + cost + " PTS" + (isDisc ? " (RETURN)" : ""), rows);
       t.onRow = async (i) => {
         if (!t.alive()) return;
         if (rows[i].down) { t.homeTo(); return; }
@@ -708,10 +792,16 @@
     openTh("INQUEST", null, { mandatory: true });
     const t = th;
     t.show(() => {
+      const hand = (curView && curView.your_hand) || {};
+      const totalHeld = Object.values(hand).reduce((a, b) => a + b, 0);
       const rows = [{ info: true, label: "SEARCHING " + THEME.seatName(pick.target, roster) + " — TAKE ONE" }, { dot: true }];
       Object.entries(pick.hand || {}).forEach(([en, c]) => {
-        if (c > 0) rows.push({ nm: en, label: iname(en), badge: "×" + c, bright: true,
-          sub: THEME.ITEMS[en].blurb });
+        if (c > 0) {
+          const atCap = totalHeld >= THEME.MAX_TOTAL || (hand[en] || 0) >= THEME.MAX_PER_TYPE;
+          rows.push({ nm: en, label: iname(en), badge: atCap ? "FULL" : ("×" + c),
+            bright: !atCap, dim: atCap, blocked: atCap,
+            sub: atCap ? ("RELIC CAP FULL (" + totalHeld + "/" + THEME.MAX_TOTAL + ")") : THEME.ITEMS[en].blurb });
+        }
       });
       Object.entries(pick.specials || {}).forEach(([k, c]) => {
         if (c > 0) rows.push({ nm: k, label: THEME.SPECIALS[k].name, badge: "×" + c, bright: true,
@@ -721,7 +811,7 @@
         sub: C("inquestWalkAway", "WALK AWAY") });
       t.list("TAKE", "", rows);
       t.onRow = async (i) => {
-        if (!t.alive() || rows[i].nm == null) return;
+        if (!t.alive() || rows[i].nm == null || rows[i].blocked) return;
         await t.lock(i);
         if (!t.alive()) return;
         closeTh();
@@ -793,7 +883,7 @@
         { tier: 6, label: C("tollPay6", "PAY 6 — FULL TURN"), bright: tiers.has(6), dim: !tiers.has(6),
           sub: C("tollPay6Sub", "TALK, TRADE, EVERYTHING") },
         { tier: 4, label: C("tollPay4", "PAY 4 — SHOOT ONLY"), bright: tiers.has(4), dim: !tiers.has(4),
-          sub: C("tollPay4Sub", "SHOOT ONLY — NO TALK, NO TRADES") },
+          sub: C("tollPay4Sub", "SHOOT ONLY — NO TALK, NO TRADES, NO RELICS") },
         { tier: 0, label: C("tollSkip", "SKIP TURN"), down: true, sub: C("tollSkipSub", "PAY NOTHING — SIT IT OUT") }];
       t.list("TOLL", "", rows);
       t.onRow = async (i) => {
@@ -869,6 +959,9 @@
       return C("tollBand", "TOLL — PAY FOR YOUR TURN, OR SKIP");
     if (v.phase === "aiming")
       return THEME.seatName(v.current, roster) + " IS TAKING AIM\u2026";
+    const me = v.players.find((p) => p.id === v.you);
+    if (me && me.alive && me.poison_by != null)
+      return "BLEEDING · VENOM FROM " + THEME.seatName(me.poison_by, roster);
     return "";
   }
   function tick() {
@@ -1010,6 +1103,15 @@
   $("enterbtn").addEventListener("click", () => connect($("code").value, false));
   $("code").addEventListener("keydown", (e) => { if (e.key === "Enter") connect($("code").value, false); });
   $("readybtn").addEventListener("click", () => net && net.send({ type: "ready", on: !myReady }));
+  if ($("tutbtn")) {
+    $("tutbtn").addEventListener("click", () => net && net.send({ type: "tutorial_vote", want: !myTutorialVote }));
+  }
+  if ($("tutskip")) {
+    $("tutskip").addEventListener("click", () => net && net.send({ type: "tutorial_skip" }));
+  }
+  if ($("tutnext")) {
+    $("tutnext").addEventListener("click", () => net && net.send({ type: "tutorial_next" }));
+  }
   $("seatminus").addEventListener("click", () => net && net.send({ type: "seats", n: lobbySeats - 1 }));
   $("seatplus").addEventListener("click", () => net && net.send({ type: "seats", n: lobbySeats + 1 }));
   $("startbtn").addEventListener("click", () => {

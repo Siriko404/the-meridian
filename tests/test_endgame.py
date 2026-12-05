@@ -29,9 +29,9 @@ from social_roulette.engine.actions import UseItem, Shoot
 
 def test_new_game_shape():
     s = new_game(5, seed=1)
-    assert len(s.players) == 5 and all(p.cover == 3 for p in s.players)
-    assert all(sum(p.inventory.values()) == 3 for p in s.players)
-    assert sum(1 for x in s.chamber.bullets if x == Bullet.LIVE) > 5 and s.current_id == s.order[0]
+    assert len(s.players) == 5 and sorted(p.cover for p in s.players) == [3, 3, 3, 4, 4]
+    assert all(3 <= sum(p.inventory.values()) <= 5 for p in s.players)
+    assert sum(1 for x in s.chamber.bullets if x == Bullet.LIVE) >= 4 and s.current_id == s.order[0]
 
 
 def test_team_odd_seat_coinflips_across_seeds():

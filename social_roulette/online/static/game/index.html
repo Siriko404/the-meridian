@@ -6,6 +6,16 @@
 document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.now() + '">');</script>
 </head><body>
 <div id="stage"></div>
+<div id="tutbar" class="tutbar hidden" role="status" aria-live="polite">
+  <div class="tutbar-main">
+    <div id="tuttitle" class="tutbar-title">BEAT 1/5 · GRACE, SIDES &amp; CHAMBER</div>
+    <div id="tuthint" class="tutbar-hint">TAP YOUR MOVE → SHOOT SELF.</div>
+  </div>
+  <div class="tutbar-actions">
+    <button id="tutnext" class="btn sm tutbar-btn hidden" type="button">NEXT</button>
+    <button id="tutskip" class="btn sm tutbar-btn" type="button">SKIP</button>
+  </div>
+</div>
 
 <!-- Single-screen zero-friction entry: 2 initials + tap portrait -> instant Soul Mark -->
 <section id="terminus" class="overlay on">
@@ -129,6 +139,10 @@ document.write('<link rel="stylesheet" href="/static/game/game.css?v=' + Date.no
       <button id="seatminus" class="step">−</button>
       <span id="seatsn" class="member"></span>
       <button id="seatplus" class="step">+</button>
+    </div>
+    <div class="tutopt" id="tutopt">
+      <button id="tutbtn" class="btn sm tutbtn" type="button">MOCK ROUND · OFF</button>
+      <span id="tutcount" class="hint tutcount">SKIPPED — REAL WAGER STARTS IMMEDIATELY</span>
     </div>
     <button id="readybtn" class="ghost">I AM READY</button>
     <button id="startbtn" style="display:none">BEGIN</button>

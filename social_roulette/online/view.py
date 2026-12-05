@@ -42,21 +42,29 @@ def action_shape(action):
     return {"kind": "other", "item": None, "target": None}
 
 
-def seat_view(state, seat, ex, feed=None, seating=None):
+def seat_view(state, seat, ex, feed=None, seating=None,
+              public_special_counts=None, handler_escrow=False):
     me = player_by_id(state, seat)
     # immune_from = the caster ids this player is BARRED from shooting (public, like flips).
     # P1.immune_from=[3] renders "P3" above P1 → P3 put immunity on P1; clears when P1 shoots.
     players = [{"id": p.id, "team": p.team.name, "cover": p.cover, "alive": p.alive,
                 "shaken": p.shaken, "poisoned": p.poison_tick is not None,
+                "poison_by": p.poison_tick,
                 "immune_from": sorted(p.immunity_against)}
                for p in state.players]
     counts = {it: 0 for it in ITEMS}
-    sp_counts = {"WARRANT": 0, "DRAGNET": 0, "HANDLER": 0}
     for p in state.players:
         for it, c in p.inventory.items():
             counts[it.name] += c
-        for k, c in (p.specials or {}).items():
-            sp_counts[k] = sp_counts.get(k, 0) + c
+    if public_special_counts is not None:
+        sp_counts = dict(public_special_counts)
+    else:
+        sp_counts = {"WARRANT": 0, "DRAGNET": 0, "HANDLER": 0}
+        for p in state.players:
+            for k, c in (p.specials or {}).items():
+                sp_counts[k] = sp_counts.get(k, 0) + c
+        if handler_escrow:
+            sp_counts["HANDLER"] = sp_counts.get("HANDLER", 0) + 1
     legal = []
     if state.winner is None and state.current_id == seat:
         for i, a in enumerate(legal_actions(state, seat)):
@@ -73,8 +81,8 @@ def seat_view(state, seat, ex, feed=None, seating=None):
         "your_hand": {it.name: c for it, c in me.inventory.items()},
         "your_specials": {k: c for k, c in (me.specials or {}).items()},
         "item_counts": counts,
-        # PUBLIC aggregate (user 2026-07-10): the table sees how many of each special
-        # remain in play — a use drops it (anonymous), a WARRANT theft doesn't move it.
+        # PUBLIC aggregate (user 2026-07-10): reload-batched via public_special_counts
+        # (FIX-11) or escrow-adjusted (FIX-05) so active-turn casts stay anonymous.
         "special_counts": sp_counts,
         # NO persistent chamber counts — game_guide:159 announces total/live ONCE at load, then
         # players track depletion from memory. Counts ride the announce/reload EVENTS only.

@@ -24,6 +24,7 @@ def test_dragnet_shows_regulars_never_specials_and_consumes():
 
 def test_warrant_inspect_shows_everything_take_moves_one():
     s = new_game(5, seed=0)
+    s.current_id = 0
     t = player_by_id(s, 1)
     t.inventory = {Item.POISON: 2}
     rep = SP.warrant_inspect(s, 0, 1)
@@ -36,6 +37,7 @@ def test_warrant_inspect_shows_everything_take_moves_one():
 
 def test_warrant_take_respects_receiver_caps():
     s = new_game(5, seed=0)
+    s.current_id = 0
     me = player_by_id(s, 0)
     me.inventory = {Item.MAGNET: 3}                      # per-type cap full
     player_by_id(s, 1).inventory = {Item.MAGNET: 1}
@@ -79,8 +81,8 @@ def test_room_dragnet_and_warrant_flow_stays_anonymous():
     bystander = next(p for p in range(5) if p not in (seat, other))
     assert not [e for e in r.events_for(bystander) if e.get("type") == "searched"]
     v = r.view(bystander)
-    assert v["special_counts"]["DRAGNET"] == 4              # public aggregate dropped by the use
-    assert v["special_counts"]["WARRANT"] == 4
+    assert v["special_counts"]["DRAGNET"] == 5              # FIX-11 reload-batched until chamber reload
+    assert v["special_counts"]["WARRANT"] == 5
     assert v["special_counts"]["HANDLER"] == 5              # theft does not move the count
 
 

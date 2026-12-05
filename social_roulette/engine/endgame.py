@@ -2,12 +2,18 @@ from .state import living_players, player_by_id
 
 
 def teams_active(state):
-    return len(living_players(state)) >= 3
+    liv = living_players(state)
+    return len(liv) >= 3 and len({p.team for p in liv}) > 1
 
 
 def winner(state):
     liv = living_players(state)
-    return liv[0].id if len(liv) == 1 else None
+    if len(liv) == 1:
+        return liv[0].id
+    if len(liv) == 0:
+        last_actor = getattr(state, "last_actor_id", None)
+        return last_actor if last_actor is not None else state.current_id
+    return None
 
 
 def legal_targets(state, shooter_id):

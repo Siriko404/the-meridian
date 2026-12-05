@@ -4,6 +4,10 @@ from .chamber import load_chamber
 from .items import reset_caps
 
 
+def _reload_draw_count(living_count):
+    return 1 if living_count >= 8 else 2
+
+
 def draw_items_for_all(state, n=2):
     draws = {}
     for p in living_players(state):
@@ -19,12 +23,14 @@ def draw_items_for_all(state, n=2):
 
 
 def reload_on_empty(state):
-    state.chamber = load_chamber(state.rng, len(living_players(state)))
-    return draw_items_for_all(state, 2)
+    living_count = len(living_players(state))
+    state.chamber = load_chamber(state.rng, living_count)
+    return draw_items_for_all(state, _reload_draw_count(living_count))
 
 
 def reload_on_death(state):
     # RELOAD = REDRAW (user 2026-07-12): a death reloads AND deals, same as empty
-    state.chamber = load_chamber(state.rng, len(living_players(state)))
+    living_count = len(living_players(state))
+    state.chamber = load_chamber(state.rng, living_count)
     reset_caps(state)
-    return draw_items_for_all(state, 2)
+    return draw_items_for_all(state, _reload_draw_count(living_count))

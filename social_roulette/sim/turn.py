@@ -141,6 +141,12 @@ def take_policy_turn(state, pid, policy, extras_map, rec=None, turn_idx=0, stop_
             if rec:
                 rec.item_used(turn_idx, pid, a.item.name, a.target_id, _san(res))
             _rec_draws(rec, turn_idx, res)
+            # FIX-13: emit MAGNET-triggered reload immediately before any stop_before_shot return
+            if state.chamber is not ch_before:
+                if rec and state.winner is None:
+                    live = sum(1 for s in state.chamber.bullets if s == Bullet.LIVE)
+                    rec.reload(turn_idx, "empty", len(state.chamber.bullets), live)
+                ch_before = state.chamber
         for e in extras_map.values():
             e.sync(state)
     if not shot_done:

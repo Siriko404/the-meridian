@@ -10,12 +10,13 @@ action + any bot turns it triggered) into `last_events`: the client replays
 them, then settles to the new per-seat view. Events carry only PUBLIC fields
 (fired bullet, damage, death, flip) — never the hidden bullet order or a peek.
 """
+import inspect
 import json
 import random
 import time
 
 from social_roulette.engine.engine import new_game, step as engine_step
-from social_roulette.engine.constants import Item, Bullet
+from social_roulette.engine.constants import Item, Bullet, MAX_TOTAL
 from social_roulette.engine.actions import legal_actions, Shoot, Flip, PayTax
 from social_roulette.engine.state import player_by_id, living_ids
 from social_roulette.engine.economy import fine_cheapest, swap
@@ -28,6 +29,25 @@ from social_roulette.online.view import seat_view
 # public animation fields kept from a recorder row (drop `extra` — it can carry a
 # Geiger peek — and the bookkeeping columns the client never animates).
 _ANIM_KEYS = ("type", "actor", "target", "bullet", "damage", "killed", "item")
+
+MAX_FEED = 100
+
+
+class _BoundedFeed(list):
+    """Ring-buffer list capping chat feed length to MAX_FEED even on direct .append()."""
+    def __init__(self, iterable=(), maxlen=MAX_FEED):
+        self._maxlen = maxlen
+        super().__init__(list(iterable)[-maxlen:])
+
+    def append(self, item):
+        super().append(item)
+        if len(self) > self._maxlen:
+            del self[:-self._maxlen]
+
+    def extend(self, iterable):
+        super().extend(iterable)
+        if len(self) > self._maxlen:
+            del self[:-self._maxlen]
 
 
 def _anim(row):
@@ -69,10 +89,22 @@ def _rng_load(d):
     return r
 
 
+def _parse_items(item_names):
+    if not isinstance(item_names, list):
+        raise IllegalAction("items must be a list")
+    out = []
+    for n in item_names:
+        if not isinstance(n, str) or n not in Item.__members__:
+            raise IllegalAction("bad payment item")
+        out.append(Item[n])
+    return out
+
+
 class Room:
     TALK_S = 60.0
     DECISION_S = 30.0
     AIMING_S = 5.0                  # bot pre-shot window a HANDLER can seize (option b)
+    MAX_FEED = MAX_FEED
     _PHASE_KINDS = {"talk": {"item"}, "decision": {"item", "flip", "shoot"}, "tax": {"tax"}}
 
     def __init__(self, human_seats, seed, num_players=5, now_fn=time.time):
@@ -81,6 +113,7 @@ class Room:
         self.phase = None
         self.phase_ends_at = None
         self.human = set(human_seats)
+        self.house_seats = set()
         self.state = new_game(num_players, seed)
         self.state.comms_enabled = False
         self.state.social_enabled = False    # RULE: every transfer is offer->accept, turn-holder only.
@@ -91,7 +124,9 @@ class Room:
         self.extra_turn = False          # set true when a kill grants the killer another turn (read by view)
         self._notes = []                 # per-delta PRIVATE payloads: (seat, dict) — anonymity law
         self.pending_warrant = None      # {"user","target","hand","specials"} until the take
-        self.handler = None              # {"by","victim"} while a HANDLER holds the trigger
+        self.state.pending_warrant = None
+        self.handler = None              # {"by","victim","target"} while a HANDLER holds the trigger
+        self._seized_escrow = None       # (seizer_id, target_id) holding the escrowed HANDLER
         self.pending_bot_shot = None     # (bot_pid, target) parked during the aiming window
         self._dragnet = {}               # seat -> last report (rides the view; private)
         self.held_since = None           # hold-on-drop (spec §4, supersedes D11 for drops):
@@ -112,7 +147,8 @@ class Room:
         self.extras = {i: Extras() for i in range(num_players)}   # so turns advance to ADJACENT seats.
         for e in self.extras.values():
             e.sync(self.state)
-        self.feed = []
+        self.public_special_counts = self._snapshot_special_counts()
+        self.feed = _BoundedFeed(maxlen=self.MAX_FEED)
         self.rec = Recorder(seed)
         self._turn = 0
         self.last_events = []
@@ -121,11 +157,57 @@ class Room:
         self.last_events = [self._announce()]
         self._begin_phase_for_current()
 
+    def _require_unheld(self):
+        if self.held_since is not None:
+            raise IllegalAction("game is held")
+
+    def _player(self, seat):
+        if isinstance(seat, bool) or not isinstance(seat, int):
+            raise IllegalAction("bad seat")
+        try:
+            return player_by_id(self.state, seat)
+        except (StopIteration, ValueError):
+            raise IllegalAction("unknown seat")
+
+    def _snapshot_special_counts(self):
+        counts = {"WARRANT": 0, "DRAGNET": 0, "HANDLER": 0}
+        for p in self.state.players:
+            for k, c in (p.specials or {}).items():
+                counts[k] = counts.get(k, 0) + c
+        if self._seized_escrow is not None:
+            counts["HANDLER"] = counts.get("HANDLER", 0) + 1
+        return counts
+
+    def _clear_warrant(self):
+        self.pending_warrant = None
+        self.state.pending_warrant = None
+
+    def _sync_warrant(self):
+        pw = self.pending_warrant
+        if pw is None:
+            self.state.pending_warrant = None
+            return
+        if self.winner is not None or pw["user"] != self.state.current_id:
+            self._clear_warrant()
+            return
+        try:
+            u = player_by_id(self.state, pw["user"])
+            t = player_by_id(self.state, pw["target"])
+        except (StopIteration, ValueError):
+            self._clear_warrant()
+            return
+        if not u.alive or not t.alive:
+            self._clear_warrant()
+            return
+        if getattr(self.state, "pending_warrant", None) is None:
+            self.pending_warrant = None
+
     def _grace(self):
         return min(sum(5.0 if e.get("type") in ("announce", "reload") else 1.6
                        for e in self.last_events), 20.0)
 
     def _begin_phase_for_current(self):
+        self._sync_warrant()
         self.gen += 1
         if self.winner is not None:
             self.phase = None
@@ -133,6 +215,7 @@ class Room:
             return
         if self.pending_bot_shot is not None:          # a bot is aiming — the window owns the phase
             self.phase = "aiming"
+            self.phase_ends_at = self.now() + self._grace() + self.AIMING_S
             return
         if self.state.tax_pending:                     # B3: resolve the shakedown first
             self.phase = "tax"
@@ -144,9 +227,17 @@ class Room:
         self.phase_ends_at = self.now() + self._grace() + dur
 
     def can_chat(self, seat):
-        return self.phase == "talk" and player_by_id(self.state, seat).alive
+        if self.held_since is not None or self.phase != "talk":
+            return False
+        if isinstance(seat, bool) or not isinstance(seat, int):
+            return False
+        try:
+            return player_by_id(self.state, seat).alive
+        except (StopIteration, ValueError):
+            return False
 
     def proceed(self, seat):
+        self._require_unheld()
         if self.winner is not None or seat != self.state.current_id:
             raise IllegalAction("not your turn")
         if self.phase != "talk":
@@ -181,8 +272,10 @@ class Room:
             pid, tgt = self.pending_bot_shot
             tgt = self._seized_target(pid, tgt)    # v2: fires AT the deadline either way —
             self.pending_bot_shot = None           # an early shot would leak the seize
+            self.phase = None
             n0 = len(self.rec.rows)
             self._emit_human_action(pid, Shoot(tgt))
+            self._clear_warrant()
             for e in self.extras.values():
                 e.sync(self.state)
             self._run_bots()
@@ -195,6 +288,7 @@ class Room:
         if self.phase == "tax":
             n0 = len(self.rec.rows)
             self._emit_human_action(seat, PayTax(0))       # timeout = unpaid = skip
+            self._clear_warrant()
             for e in self.extras.values():
                 e.sync(self.state)
             self._run_bots()
@@ -212,6 +306,7 @@ class Room:
             return True
         n0 = len(self.rec.rows)
         self._emit_human_action(seat, Shoot(self._seized_target(seat, seat)))
+        self._clear_warrant()
         # v2-1: even the timeout auto-shot obeys a seized trigger
         for e in self.extras.values():
             e.sync(self.state)
@@ -229,24 +324,32 @@ class Room:
         from social_roulette.engine.actions import Trade as _Trade
         if isinstance(action, _Trade):
             return False                                  # humans trade via offers only (a20)
+        if self.state.tax_silent and self.phase == "decision":
+            return isinstance(action, Shoot)
         kind = ("shoot" if isinstance(action, Shoot) else
                 "flip" if isinstance(action, Flip) else
                 "tax" if isinstance(action, PayTax) else "item")
         return kind in self._PHASE_KINDS.get(self.phase, set())
 
     def trade_offer(self, seat, to, give, want):
+        self._require_unheld()
         if self.winner is not None or seat != self.state.current_id:
             raise IllegalAction("not your turn")
         if self.phase != "talk":
             raise IllegalAction("trades happen in the talk phase")
         if self.pending_offer is not None:
             raise IllegalAction("an offer is already pending")
-        me = player_by_id(self.state, seat)
-        mate = player_by_id(self.state, to)
+        me = self._player(seat)
+        mate = self._player(to)
         if not mate.alive or to == seat or mate.team != me.team:
             raise IllegalAction("can only trade with a living teammate")
-        for n in list(give) + list(want):
-            if n not in Item.__members__:
+        if not isinstance(give, list) or not isinstance(want, list):
+            raise IllegalAction("give and want must be lists")
+        if len(give) > MAX_TOTAL + 3 or len(want) > MAX_TOTAL + 3:
+            raise IllegalAction("trade offer too large")
+        valid_names = set(Item.__members__) | set(SP.SPECIALS)
+        for n in give + want:
+            if not isinstance(n, str) or n not in valid_names:
                 raise IllegalAction("bad item name")
         self._trade_result = None
         self._last_trade_items = None
@@ -256,6 +359,7 @@ class Room:
         self.pending_offer = {"from": seat, "to": to, "give": list(give), "want": list(want)}
 
     def trade_withdraw(self, seat):
+        self._require_unheld()
         if self.pending_offer is None or self.pending_offer["from"] != seat:
             raise IllegalAction("no offer of yours is pending")
         self._notes = []
@@ -263,7 +367,35 @@ class Room:
         self.last_events = []          # a gen bump REBROADCASTS — stale beats must not replay
         self.pending_offer = None
 
+    def _swap_with_specials(self, a_id, b_id, give_items, want_items, give_specials, want_specials):
+        sig = inspect.signature(swap)
+        if len(sig.parameters) >= 6:
+            swap(self.state, a_id, b_id, give_items, want_items, give_specials, want_specials)
+            return
+        if a_id == b_id:
+            raise ValueError("self-swap")
+        a = player_by_id(self.state, a_id)
+        b = player_by_id(self.state, b_id)
+        if not a.alive or not b.alive:
+            raise ValueError("dead player cannot trade")
+        new_sp_a = dict(a.specials)
+        new_sp_b = dict(b.specials)
+        for sp in give_specials:
+            if new_sp_a.get(sp, 0) < 1:
+                raise ValueError("cannot give unowned special")
+            new_sp_a[sp] -= 1
+            new_sp_b[sp] = new_sp_b.get(sp, 0) + 1
+        for sp in want_specials:
+            if new_sp_b.get(sp, 0) < 1:
+                raise ValueError("cannot give unowned special")
+            new_sp_b[sp] -= 1
+            new_sp_a[sp] = new_sp_a.get(sp, 0) + 1
+        swap(self.state, a_id, b_id, give_items, want_items)
+        a.specials = new_sp_a
+        b.specials = new_sp_b
+
     def trade_respond(self, seat, accept):
+        self._require_unheld()
         if self.pending_offer is None or self.pending_offer["to"] != seat:
             raise IllegalAction("no offer for you is pending")
         off = self.pending_offer
@@ -274,11 +406,15 @@ class Room:
         if not accept:
             self._trade_result = {"kind": "declined", "parties": (off["from"], off["to"])}
             return
-        give = [Item[n] for n in off["give"]]
-        want = [Item[n] for n in off["want"]]
+        give_items = [Item[n] for n in off["give"] if n in Item.__members__]
+        want_items = [Item[n] for n in off["want"] if n in Item.__members__]
+        give_specials = [n for n in off["give"] if n in SP.SPECIALS]
+        want_specials = [n for n in off["want"] if n in SP.SPECIALS]
         try:
-            swap(self.state, off["from"], off["to"], give, want)
-        except ValueError:
+            self._swap_with_specials(
+                off["from"], off["to"], give_items, want_items, give_specials, want_specials
+            )
+        except (ValueError, KeyError, StopIteration):
             self._trade_result = {"kind": "cancelled", "parties": (off["from"], off["to"])}
             return
         self.rec.trade(self._turn, off["from"], off["to"], off["give"], off["want"])
@@ -338,6 +474,7 @@ class Room:
         comms are engine-off online (comms_enabled=False, __init__). The Recorder
         archive is not carried either: a restored room records a fresh archive."""
         st = self.state
+        st_pw = getattr(st, "pending_warrant", None)
         return {
             "v": 1,
             "gen": self.gen,
@@ -346,9 +483,10 @@ class Room:
                           else self.phase_ends_at - self.now()),
             "held_remaining": self.held_remaining,   # a crash DURING a hold keeps the frozen clock
             "human": sorted(self.human),
+            "house_seats": sorted(self.house_seats),
             "seating": list(self.seating),
             "extra_turn": self.extra_turn,
-            "feed": list(self.feed),
+            "feed": list(self.feed[-self.MAX_FEED:]),
             "turn": self._turn,
             "notes": [[s, n] for s, n in self._notes],
             "pending_offer": self.pending_offer,
@@ -356,6 +494,9 @@ class Room:
             "last_trade_items": self._last_trade_items,
             "pending_warrant": self.pending_warrant,
             "handler": self.handler,
+            "seized_escrow": (list(self._seized_escrow)
+                              if self._seized_escrow is not None else None),
+            "public_special_counts": dict(self.public_special_counts),
             "pending_bot_shot": (list(self.pending_bot_shot)
                                  if self.pending_bot_shot is not None else None),
             "dragnet": {str(k): v for k, v in self._dragnet.items()},
@@ -390,6 +531,8 @@ class Room:
                 "help": [[k[0], k[1], v] for k, v in st.help.items()],
                 "last_skipped": list(st.last_skipped),
                 "last_ticks": [list(t) for t in st.last_ticks],
+                "pending_warrant": list(st_pw) if st_pw is not None else None,
+                "last_actor_id": getattr(st, "last_actor_id", None),
             },
         }
 
@@ -426,12 +569,22 @@ class Room:
         state.help = {(a, b): v for a, b, v in sd["help"]}
         state.last_skipped = list(sd["last_skipped"])
         state.last_ticks = [tuple(t) for t in sd["last_ticks"]]
+        pw_st = sd.get("pending_warrant")
+        if pw_st is not None:
+            state.pending_warrant = tuple(pw_st)
+        elif d.get("pending_warrant"):
+            state.pending_warrant = (d["pending_warrant"]["user"], d["pending_warrant"]["target"])
+        else:
+            state.pending_warrant = None
+        if "last_actor_id" in sd:
+            state.last_actor_id = sd["last_actor_id"]
         r = object.__new__(cls)
         r.now = now_fn
         r.gen = d["gen"]
         r.phase = d["phase"]
         r.phase_ends_at = None if d["remaining"] is None else now_fn() + d["remaining"]
         r.human = set(d["human"])
+        r.house_seats = set(d.get("house_seats", []))
         r.state = state
         r.pending_offer = d["pending_offer"]
         r._trade_result = d["trade_result"]
@@ -440,6 +593,13 @@ class Room:
         r._notes = [(s, n) for s, n in d["notes"]]
         r.pending_warrant = d["pending_warrant"]
         r.handler = d["handler"]
+        esc = d.get("seized_escrow")
+        if esc is not None:
+            r._seized_escrow = tuple(esc)
+        elif r.handler is not None:
+            r._seized_escrow = (r.handler["by"], r.handler["target"])
+        else:
+            r._seized_escrow = None
         r.pending_bot_shot = tuple(d["pending_bot_shot"]) if d["pending_bot_shot"] else None
         r._dragnet = {int(k): {int(pid): hand for pid, hand in v.items()}
                       for k, v in d["dragnet"].items()}   # JSON stringified both key layers
@@ -455,7 +615,10 @@ class Room:
             e._lp = ed["lp"]
             e._ln = ed["ln"]
             r.extras[int(s)] = e
-        r.feed = list(d["feed"])
+        r.public_special_counts = (dict(d["public_special_counts"])
+                                   if "public_special_counts" in d
+                                   else r._snapshot_special_counts())
+        r.feed = _BoundedFeed(d["feed"], maxlen=cls.MAX_FEED)
         r.rec = Recorder(0)                # fresh archive on restore (docstring above)
         r._turn = d["turn"]
         r.last_events = []                 # a restore settles silently — no beats replay
@@ -466,16 +629,30 @@ class Room:
         r.hold_chooser = None
         return r
 
+    def evict_seats(self, seats):
+        """Convert human seats to bots, clearing any dangling pending_offer or
+        pending_warrant owned by the evicted seats (FIX-10 / QA-H05)."""
+        evicted = set(seats)
+        self.human -= evicted
+        self.house_seats |= evicted
+        if self.pending_offer and (
+            self.pending_offer.get("from") in evicted
+            or self.pending_offer.get("to") in evicted
+        ):
+            self._expire_offer()
+        if self.pending_warrant and self.pending_warrant.get("user") in evicted:
+            self._clear_warrant()
+
     def release_human_to_bot(self, seat):
         """Hand a seated human cleanly to a Shade bot without entering hold."""
-        self.human.discard(seat)
-        if self.pending_offer and seat in (self.pending_offer.get("from"), self.pending_offer.get("to")):
-            self._expire_offer()
-        if self.pending_warrant and seat in self.pending_warrant:
-            self.pending_warrant = None
-        if self.winner is None and self.held_since is None and self.is_bot(self.state.current_id):
-            self.last_events = []
+        self.evict_seats({seat})
+        if (self.winner is None and self.held_since is None
+                and self.is_bot(self.state.current_id) and self.phase != "aiming"):
+            n0 = len(self.rec.rows)
             self._run_bots()
+            self._drain_skips()
+            self.last_events = [a for a in (_anim(r) for r in self.rec.rows[n0:]) if a]
+            self._derive_extra_turn()
             self._begin_phase_for_current()
 
     def is_bot(self, seat):
@@ -484,8 +661,10 @@ class Room:
     def view(self, seat):
         from social_roulette.engine.items import consumption_limit
         from social_roulette.engine.endgame import teams_active
-        v = seat_view(self.state, seat, self.extras[seat].d(), self.feed, self.seating)
-        allowed = self._PHASE_KINDS.get(self.phase, set())
+        v = seat_view(self.state, seat, self.extras[seat].d(), self.feed, self.seating,
+                      public_special_counts=self.public_special_counts)
+        allowed = ({"shoot"} if (self.state.tax_silent and self.phase == "decision")
+                   else self._PHASE_KINDS.get(self.phase, set()))
         v["legal"] = [a for a in v["legal"] if a["kind"] in allowed]   # drops engine Trade (kind "other") too
         me = player_by_id(self.state, seat)
         v.update({
@@ -513,7 +692,10 @@ class Room:
             and player_by_id(self.state, seat).alive
             and player_by_id(self.state, seat).specials.get("HANDLER", 0) > 0)
         if v["handler_available"]:
-            v["seize_ids"] = legal_targets(self.state, self.state.current_id)
+            tids = legal_targets(self.state, self.state.current_id)
+            if len(living_ids(self.state)) == 2:
+                tids = [tid for tid in tids if tid != self.state.current_id]
+            v["seize_ids"] = tids
         if self.held_since is not None:      # rides EVERY view — reconnect-safe (standing law)
             v["hold"] = {"missing": sorted(self.hold_missing), "since": self.held_since,
                          "deadline": self.held_since + self.HOLD_S,
@@ -556,8 +738,11 @@ class Room:
         return out
 
     def apply(self, seat, i):
+        self._require_unheld()
         if self.winner is not None or seat != self.state.current_id:
             raise IllegalAction("not your turn")
+        if isinstance(i, bool) or not isinstance(i, int):
+            raise IllegalAction("no such action")
         acts = legal_actions(self.state, seat)
         if not (0 <= i < len(acts)):
             raise IllegalAction("no such action")
@@ -570,7 +755,14 @@ class Room:
         if isinstance(act, Shoot):                       # v2: a seized trigger obeys the
             act = Shoot(self._seized_target(seat, act.target_id))   # puppeteer, silently
         n0 = len(self.rec.rows)
-        self._emit_human_action(seat, act)
+        try:
+            self._emit_human_action(seat, act)
+        except (ValueError, KeyError, StopIteration) as e:
+            raise IllegalAction(str(e))
+        if isinstance(act, (Shoot, PayTax)):
+            self._clear_warrant()
+        else:
+            self._sync_warrant()
         for e in self.extras.values():
             e.sync(self.state)
         self._run_bots()
@@ -589,26 +781,27 @@ class Room:
     def flip(self, seat, target_id, item_names):
         """A flip with a player-CHOSEN payment. The engine's pay_cost re-validates that
         the sacrifice is owned and its point value covers the cost (4 flip-back, else 5)."""
+        self._require_unheld()
         if self.winner is not None or seat != self.state.current_id:
             raise IllegalAction("not your turn")
         if self.phase != "decision":
             raise IllegalAction("flips happen in the decision phase")
-        if target_id not in living_ids(self.state):
+        if self.state.tax_silent:
+            raise IllegalAction("silent turn is shoot-only")
+        if isinstance(target_id, bool) or not isinstance(target_id, int) or target_id not in living_ids(self.state):
             raise IllegalAction("bad flip target")
-        try:
-            sacrifice = [Item[n] for n in item_names]
-        except KeyError:
-            raise IllegalAction("bad payment item")
+        sacrifice = _parse_items(item_names)
         self._trade_result = None
         self._last_trade_items = None
         self._notes = []
         n0 = len(self.rec.rows)
         try:
             engine_step(self.state, seat, Flip(target_id, sacrifice))
-        except ValueError as e:
+        except (ValueError, KeyError, StopIteration) as e:
             raise IllegalAction(str(e))
         self.rec.flip(self._turn, seat, target_id, [it.name for it in sacrifice],
                       player_by_id(self.state, target_id).team.name)
+        self._sync_warrant()
         for e in self.extras.values():
             e.sync(self.state)
         self._run_bots()
@@ -629,10 +822,13 @@ class Room:
     def use_special(self, seat, kind, target=None):
         """WARRANT / DRAGNET — own turn, talk or decision phase. ANONYMOUS: no
         public event; results ride private notes / the view."""
+        self._require_unheld()
         if self.winner is not None or seat != self.state.current_id:
             raise IllegalAction("not your turn")
         if self.phase not in ("talk", "decision"):
             raise IllegalAction("not now")
+        if self.state.tax_silent:
+            raise IllegalAction("silent turn is shoot-only")
         self._trade_result = None
         self._last_trade_items = None
         self._notes = []
@@ -644,83 +840,139 @@ class Room:
             elif kind == "WARRANT":
                 if self.pending_warrant is not None:
                     raise IllegalAction("a warrant is already open")
-                rep = SP.warrant_inspect(self.state, seat, int(target))
+                if target is None or isinstance(target, bool):
+                    raise IllegalAction("bad target")
+                tgt = int(target)
+                rep = SP.warrant_inspect(self.state, seat, tgt)
                 self.pending_warrant = {"user": seat, **rep}
-                self.rec.special(self._turn, seat, kind, int(target))
+                self.state.pending_warrant = (seat, tgt)
+                self.rec.special(self._turn, seat, kind, tgt)
             else:
                 raise IllegalAction("unknown special")
-        except ValueError as e:
+        except (ValueError, KeyError, StopIteration, TypeError) as e:
             raise IllegalAction(str(e))
         self.gen += 1
         self.last_events = []              # NOTHING public — anonymity law
 
     def warrant_take(self, seat, name):
+        self._require_unheld()
         pw = self.pending_warrant
         if pw is None or pw["user"] != seat:
             raise IllegalAction("no warrant of yours is open")
+        if self.winner is not None or seat != self.state.current_id:
+            self._clear_warrant()
+            raise IllegalAction("not your turn")
+        if name is not None and not isinstance(name, str):
+            raise IllegalAction("bad item name")
+        self.state.pending_warrant = (seat, pw["target"])
         try:
             res = SP.warrant_take(self.state, seat, pw["target"], name or None)
-        except ValueError as e:
+        except (ValueError, KeyError, StopIteration, TypeError) as e:
             raise IllegalAction(str(e))
-        self.pending_warrant = None
+        self._clear_warrant()
         self._notes = [(pw["target"], {"type": "searched", "taken": res["took"]})]
         self.gen += 1
         self.last_events = []
 
     def handler_seize(self, seat, target, gen=None):
         """v2 (2026-07-11): ONE atomic move during ANOTHER player's decision/aiming —
-        consume your HANDLER and silently re-aim their coming shot at `target`
-        (a shot THEY could legally take). The shooter is told NOTHING: no note,
-        no lock, no gen bump — the table sees nothing until the bullet lands.
+        move 1 HANDLER from seizer into escrow and silently re-aim their coming shot
+        at `target` (a shot THEY could legally take). The shooter is told NOTHING:
+        no note, no lock, no gen bump — the table sees nothing until the bullet lands.
         First seize locks the trigger; later attempts alarm PRIVATELY (the error).
         `gen` stamps WHICH turn the seizer was aiming at — a confirm that crosses
         the turn boundary in flight must die, never re-aim the NEXT shooter
         (atomicity law: not executed legally -> not spent, no effect)."""
-        p = player_by_id(self.state, seat)
+        self._require_unheld()
+        p = self._player(seat)
         victim = self.state.current_id
-        if gen is not None and int(gen) != self.gen:
-            raise IllegalAction("the moment has passed")
+        if gen is not None:
+            if isinstance(gen, bool):
+                raise IllegalAction("the moment has passed")
+            try:
+                gen_int = int(gen)
+            except (TypeError, ValueError):
+                raise IllegalAction("the moment has passed")
+            if gen_int != self.gen:
+                raise IllegalAction("the moment has passed")
         if (self.winner is not None or not p.alive or seat == victim
                 or self.phase not in ("decision", "aiming")):
             raise IllegalAction("nothing to seize")
-        if self.handler is not None:
+        if self.handler is not None or self._seized_escrow is not None:
             raise IllegalAction("the trigger is already held")
         if p.specials.get("HANDLER", 0) < 1:
             raise IllegalAction("no handler left")
-        if target not in legal_targets(self.state, victim):
+        if isinstance(target, bool):
             raise IllegalAction("not a shot they could take")
+        try:
+            target_id = int(target)
+        except (TypeError, ValueError):
+            raise IllegalAction("not a shot they could take")
+        if target_id not in legal_targets(self.state, victim):
+            raise IllegalAction("not a shot they could take")
+        if len(living_ids(self.state)) == 2 and target_id == victim:
+            raise IllegalAction("cannot redirect self-shot in 1v1")
         p.specials["HANDLER"] -= 1
-        self.handler = {"by": seat, "victim": victim, "target": int(target)}
-        self.rec.special(self._turn, seat, "HANDLER", victim, aim=int(target))
+        self._seized_escrow = (seat, target_id)
+        self.handler = {"by": seat, "victim": victim, "target": target_id}
+        self.rec.special(self._turn, seat, "HANDLER", victim, aim=target_id)
         # NO gen bump, NO event, NO note — even the ledger's aggregate count must not
-        # move until the next natural delta (the shot). Timer untouched — SECRECY LAW.
+        # move until the next natural reload. Timer untouched — SECRECY LAW.
 
     def _seized_target(self, shooter, fallback):
         """The puppeteer's pick if this shooter's trigger is held, else the shooter's
-        own choice. Consumes the seize — every turn ends in exactly one shot."""
-        if self.handler is not None and self.handler["victim"] == shooter:
-            fallback = self.handler["target"]
+        own choice. Consumes the seize — every turn ends in exactly one shot.
+        If an intervening Flip/TERMS/death invalidated the seized target, refund
+        the escrowed HANDLER back to the living seizer and execute `fallback`."""
+        escrow = self._seized_escrow
+        h = self.handler
+        self._seized_escrow = None
         self.handler = None
+        if h is not None and h["victim"] == shooter:
+            tgt = h["target"]
+            if tgt in legal_targets(self.state, shooter):
+                return tgt
+            seizer_id = escrow[0] if escrow is not None else h.get("by")
+            if seizer_id is not None:
+                try:
+                    seizer = player_by_id(self.state, seizer_id)
+                except (StopIteration, ValueError):
+                    seizer = None
+                if seizer is not None and seizer.alive:
+                    seizer.specials["HANDLER"] = seizer.specials.get("HANDLER", 0) + 1
+        elif escrow is not None:
+            seizer_id = escrow[0]
+            try:
+                seizer = player_by_id(self.state, seizer_id)
+            except (StopIteration, ValueError):
+                seizer = None
+            if seizer is not None and seizer.alive:
+                seizer.specials["HANDLER"] = seizer.specials.get("HANDLER", 0) + 1
         return fallback
 
     def pay_tax(self, seat, tier, item_names):
         """Resolve your shakedown with a CHOSEN payment (tier 6/4) or skip (0)."""
+        self._require_unheld()
         if self.winner is not None or seat != self.state.current_id:
             raise IllegalAction("not your turn")
         if self.phase != "tax":
             raise IllegalAction("no shakedown to settle")
+        if isinstance(tier, bool):
+            raise IllegalAction("bad tax tier")
         try:
-            sacrifice = [Item[n] for n in item_names or []]
-        except KeyError:
-            raise IllegalAction("bad payment item")
+            tier_int = int(tier)
+        except (TypeError, ValueError):
+            raise IllegalAction("bad tax tier")
+        sacrifice = _parse_items(item_names)
         self._trade_result = None
         self._last_trade_items = None
         self._notes = []
         n0 = len(self.rec.rows)
         try:
-            self._emit_human_action(seat, PayTax(int(tier), sacrifice))
-        except ValueError as e:
+            self._emit_human_action(seat, PayTax(tier_int, sacrifice))
+        except (ValueError, KeyError, StopIteration) as e:
             raise IllegalAction(str(e))
+        self._clear_warrant()
         for e in self.extras.values():
             e.sync(self.state)
         self._run_bots()
@@ -744,15 +996,24 @@ class Room:
                 if d not in tick_dead:
                     self.rec.elimination(self._turn, d, seat)
             self._drain_ticks()
-            if self.state.chamber is not ch_before and self.state.winner is None:
-                live = sum(1 for s in self.state.chamber.bullets if s == Bullet.LIVE)
-                self.rec.reload(self._turn, "death" if len(living_ids(self.state)) < len(alive_before) else "empty",
-                                len(self.state.chamber.bullets), live)
+            if self.state.chamber is not ch_before:
+                if self.state.winner is None:
+                    live = sum(1 for s in self.state.chamber.bullets if s == Bullet.LIVE)
+                    self.rec.reload(self._turn, "death" if len(living_ids(self.state)) < len(alive_before) else "empty",
+                                    len(self.state.chamber.bullets), live)
+                self.public_special_counts = self._snapshot_special_counts()
             self._record_draws(ev)
             self._drain_skips()
         elif isinstance(action, PayTax):
             engine_step(self.state, seat, action)
             self.rec.tax(self._turn, seat, action.tier)
+            self._drain_ticks()
+            if self.state.chamber is not ch_before:
+                if self.state.winner is None:
+                    live = sum(1 for s in self.state.chamber.bullets if s == Bullet.LIVE)
+                    self.rec.reload(self._turn, "death" if len(living_ids(self.state)) < len(alive_before) else "empty",
+                                    len(self.state.chamber.bullets), live)
+                self.public_special_counts = self._snapshot_special_counts()
             self._drain_skips()                             # tier 0 logs the skip
         elif isinstance(action, Flip):
             tgt = action.target_id
@@ -769,9 +1030,11 @@ class Room:
             if it == Item.MAGNET and ev.get("discarded") is not None:
                 eff = {"discarded": ev["discarded"].name}             # private reveal (B4, user 2026-07-10)
             self.rec.item_used(self._turn, seat, action.item.name, action.target_id, eff)
-            if self.state.chamber is not ch_before and self.state.winner is None:   # Magnet emptied it → reload
-                live = sum(1 for s in self.state.chamber.bullets if s == Bullet.LIVE)
-                self.rec.reload(self._turn, "empty", len(self.state.chamber.bullets), live)
+            if self.state.chamber is not ch_before:   # Magnet emptied it → reload
+                if self.state.winner is None:
+                    live = sum(1 for s in self.state.chamber.bullets if s == Bullet.LIVE)
+                    self.rec.reload(self._turn, "empty", len(self.state.chamber.bullets), live)
+                self.public_special_counts = self._snapshot_special_counts()
             self._record_draws(ev)
             self._drain_skips()
 
@@ -815,16 +1078,21 @@ class Room:
                    for h in self.human)
 
     def _run_bots(self):
+        if self.phase == "aiming" or self.pending_bot_shot is not None:
+            return
         while self.state.winner is None and self.is_bot(self.state.current_id):
             pid = self.state.current_id
             self._turn += 1
+            ch_before = self.state.chamber
             hold = self._humans_hold_handler()
             res = take_policy_turn(self.state, pid, random_policy, self.extras,
                                    rec=self.rec, turn_idx=self._turn, stop_before_shot=hold)
-            if res.get("pending_shot") is not None and self.state.current_id == pid                     and self.state.winner is None:
+            if self.state.chamber is not ch_before:
+                self.public_special_counts = self._snapshot_special_counts()
+            if res.get("pending_shot") is not None and self.state.current_id == pid and self.state.winner is None:
                 # park the shot; open the aiming window (HANDLER can seize it)
                 self.pending_bot_shot = (pid, res["pending_shot"])
                 self.gen += 1
                 self.phase = "aiming"
-                self.phase_ends_at = self.now() + self.AIMING_S
+                self.phase_ends_at = self.now() + self._grace() + self.AIMING_S
                 return
