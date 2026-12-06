@@ -1,0 +1,2527 @@
+/* ============================================================================
+ * ONE LAST MERCY — Phase 2C Production Responsive Shell Stylesheet (shell.css)
+ * Built directly on locked Phase 1 tokens.css (--ol-* palette & type tokens)
+ * Pure 1-Bit Minimal Art Deco x Dark Macabre · Zero-CDN · Zero-Build
+ * Wave 8 Polished Release
+ *
+ * CONSTITUTIONAL HARD LOCKS:
+ *  - Palette ONLY: #000000, #FFFFFF, neutral grays #444444..#888888, #C8102E (lethal ONLY)
+ *  - ZERO gradients, ZERO box-shadow/text-shadow/filter/backdrop-filter
+ *  - ZERO border-radius > 0, ZERO border-style: dashed, ZERO external URLs/@import
+ *  - ZERO transform: scale() on layout containers, ZERO fractional opacity on sprites
+ *  - ZERO audio chrome, ZERO chamber hints, ZERO sub-10px typography
+ *  - Locked/unowned/spent/sealed controls: 1px dotted #666666 + #666666 ink (0% #FFFFFF)
+ * ============================================================================ */
+
+/* ============================================================================
+ * 1. SHELL RUNTIME TOKENS (:root defaults — synced by layout_engine.js)
+ * ============================================================================ */
+:root {
+  --olm-z-beam:          1;
+  --olm-z-stage:         10;
+  --olm-z-chrome:        20;
+  --olm-z-seize:         30;
+  --olm-z-drawer:        40;
+  --olm-z-modal:         50;
+
+  --olm-dur-snap:        100ms;
+  --olm-dur-panel:       140ms;
+
+  --olm-vw:              390px;
+  --olm-vh:              844px;
+  --olm-pad-x:           6px;
+  --olm-pad-top:         6px;
+  --olm-pad-bot:         6px;
+  --olm-topbar-h:        42px;
+  --olm-topbar-side-w:   64px;
+  --olm-timer-h:         2px;
+  --olm-whispers-h:      32px;
+  --olm-dock-h:          72px;
+  --olm-dock-max-w:      100%;
+  --olm-dock-wing-w:     98px;
+  --olm-dock-podium-w:   166px;
+
+  --olm-moat-y:          5px;
+  --olm-moat-x:          8px;
+
+  --olm-inset:           12px;
+  --olm-face-cell:       46px;
+  --olm-face-gap:        8px;
+  --olm-hall-max-w:      460px;
+  --olm-lobby-head-h:    84px;
+  --olm-lobby-foot-h:    100px;
+  --olm-lobby-cols:      3;
+  --olm-lobby-gap:       8px;
+  --olm-grid-gap:        8px;
+
+  --olm-timer-pct:       100%;
+}
+
+/* --- Authoritative Tier Overrides (set on <html> or scoped root by layout_engine.js) --- */
+[data-olm-tier="compact-mobile"],
+[data-olm-tier="compact"] {
+  --olm-pad-x:           6px;
+  --olm-pad-top:         4px;
+  --olm-pad-bot:         4px;
+  --olm-topbar-h:        40px;
+  --olm-topbar-side-w:   60px;
+  --olm-whispers-h:      28px;
+  --olm-dock-h:          64px;
+  --olm-dock-max-w:      100%;
+  --olm-moat-y:          3px;
+  --olm-moat-x:          6px;
+  --olm-inset:           8px;
+  --olm-face-cell:       44px;
+  --olm-face-gap:        6px;
+  --olm-hall-max-w:      100%;
+  --olm-lobby-head-h:    74px;
+  --olm-lobby-foot-h:    88px;
+  --olm-lobby-cols:      3;
+  --olm-lobby-gap:       6px;
+  --olm-grid-gap:        6px;
+}
+
+[data-olm-tier="standard-mobile"],
+[data-olm-tier="large-mobile"],
+[data-olm-tier="mobile"] {
+  --olm-pad-x:           6px;
+  --olm-pad-top:         6px;
+  --olm-pad-bot:         6px;
+  --olm-topbar-h:        42px;
+  --olm-topbar-side-w:   64px;
+  --olm-whispers-h:      32px;
+  --olm-dock-h:          72px;
+  --olm-dock-max-w:      100%;
+  --olm-moat-y:          5px;
+  --olm-moat-x:          8px;
+  --olm-inset:           12px;
+  --olm-face-cell:       46px;
+  --olm-face-gap:        8px;
+  --olm-hall-max-w:      460px;
+  --olm-lobby-head-h:    84px;
+  --olm-lobby-foot-h:    100px;
+  --olm-lobby-cols:      3;
+  --olm-lobby-gap:       8px;
+  --olm-grid-gap:        8px;
+}
+
+[data-olm-tier="tablet"] {
+  --olm-pad-x:           12px;
+  --olm-pad-top:         10px;
+  --olm-pad-bot:         10px;
+  --olm-topbar-h:        44px;
+  --olm-topbar-side-w:   88px;
+  --olm-whispers-h:      36px;
+  --olm-dock-h:          76px;
+  --olm-dock-max-w:      600px;
+  --olm-moat-y:          6px;
+  --olm-moat-x:          10px;
+  --olm-inset:           20px;
+  --olm-face-cell:       86px;
+  --olm-face-gap:        8px;
+  --olm-hall-max-w:      640px;
+  --olm-lobby-head-h:    88px;
+  --olm-lobby-foot-h:    104px;
+  --olm-lobby-cols:      4;
+  --olm-lobby-gap:       12px;
+  --olm-grid-gap:        12px;
+}
+
+[data-olm-tier="desktop-std"],
+[data-olm-tier="desktop"] {
+  --olm-pad-x:           16px;
+  --olm-pad-top:         12px;
+  --olm-pad-bot:         12px;
+  --olm-topbar-h:        44px;
+  --olm-topbar-side-w:   120px;
+  --olm-whispers-h:      34px;
+  --olm-dock-h:          58px;
+  --olm-dock-max-w:      600px;
+  --olm-moat-y:          5px;
+  --olm-moat-x:          10px;
+  --olm-inset:           16px;
+  --olm-face-cell:       84px;
+  --olm-face-gap:        10px;
+  --olm-hall-max-w:      960px;
+  --olm-lobby-head-h:    84px;
+  --olm-lobby-foot-h:    100px;
+  --olm-lobby-cols:      6;
+  --olm-lobby-gap:       14px;
+  --olm-grid-gap:        14px;
+}
+
+[data-olm-tier="desktop-wide"],
+[data-olm-tier="wide"] {
+  --olm-pad-x:           24px;
+  --olm-pad-top:         16px;
+  --olm-pad-bot:         16px;
+  --olm-topbar-h:        48px;
+  --olm-topbar-side-w:   128px;
+  --olm-whispers-h:      38px;
+  --olm-dock-h:          68px;
+  --olm-dock-max-w:      680px;
+  --olm-moat-y:          8px;
+  --olm-moat-x:          10px;
+  --olm-inset:           24px;
+  --olm-face-cell:       96px;
+  --olm-face-gap:        10px;
+  --olm-hall-max-w:      1120px;
+  --olm-lobby-head-h:    92px;
+  --olm-lobby-foot-h:    108px;
+  --olm-lobby-cols:      6;
+  --olm-lobby-gap:       18px;
+  --olm-grid-gap:        18px;
+}
+
+/* Pre-JS Initial-Paint @media Fallbacks (scoped to :not([data-olm-tier]) for resplab isolation) */
+@media (max-width: 384px), (max-width: 599px) and (max-height: 699px) {
+  :root:not([data-olm-tier]) {
+    --olm-pad-x: 6px; --olm-pad-top: 4px; --olm-pad-bot: 4px;
+    --olm-topbar-h: 40px; --olm-topbar-side-w: 60px; --olm-whispers-h: 28px; --olm-dock-h: 64px;
+    --olm-inset: 8px; --olm-face-cell: 44px; --olm-face-gap: 6px;
+    --olm-lobby-head-h: 74px; --olm-lobby-foot-h: 88px; --olm-lobby-cols: 3; --olm-lobby-gap: 6px;
+  }
+}
+
+@media (min-width: 600px) and (max-width: 1023px) {
+  :root:not([data-olm-tier]) {
+    --olm-pad-x: 12px; --olm-pad-top: 10px; --olm-pad-bot: 10px;
+    --olm-topbar-h: 44px; --olm-topbar-side-w: 88px; --olm-whispers-h: 36px; --olm-dock-h: 76px;
+    --olm-dock-max-w: 600px; --olm-moat-y: 6px; --olm-moat-x: 10px;
+    --olm-inset: 20px; --olm-face-cell: 86px; --olm-face-gap: 8px; --olm-hall-max-w: 640px;
+    --olm-lobby-cols: 4; --olm-lobby-gap: 12px;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1599px) {
+  :root:not([data-olm-tier]) {
+    --olm-pad-x: 16px; --olm-pad-top: 12px; --olm-pad-bot: 12px;
+    --olm-topbar-h: 44px; --olm-topbar-side-w: 120px; --olm-whispers-h: 34px; --olm-dock-h: 58px;
+    --olm-dock-max-w: 600px; --olm-moat-y: 5px; --olm-moat-x: 10px;
+    --olm-inset: 16px; --olm-face-cell: 84px; --olm-face-gap: 10px; --olm-hall-max-w: 960px;
+    --olm-lobby-cols: 6; --olm-lobby-gap: 14px;
+  }
+}
+
+@media (min-width: 1600px) {
+  :root:not([data-olm-tier]) {
+    --olm-pad-x: 24px; --olm-pad-top: 16px; --olm-pad-bot: 16px;
+    --olm-topbar-h: 48px; --olm-topbar-side-w: 128px; --olm-whispers-h: 38px; --olm-dock-h: 68px;
+    --olm-dock-max-w: 680px; --olm-moat-y: 8px; --olm-moat-x: 10px;
+    --olm-inset: 24px; --olm-face-cell: 96px; --olm-face-gap: 10px; --olm-hall-max-w: 1120px;
+    --olm-lobby-cols: 6; --olm-lobby-gap: 18px;
+  }
+}
+
+/* ============================================================================
+ * 2. 100dvw x 100dvh VIEWPORT LOCK, ZERO-ZOOM & CLEAN ELEMENT RESETS
+ * ============================================================================ */
+html,
+body {
+  width: 100vw;
+  height: 100vh;
+  width: 100dvw;
+  height: 100dvh;
+  max-width: 100dvw;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: geometricPrecision;
+}
+
+/* Wave 8 Fix: Strip native browser grey bevels on ALL buttons & default margins on p/dl/dt/dd/h1-h3 */
+button {
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: transparent;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+h1, h2, h3, p, dl, dt, dd {
+  margin: 0;
+  padding: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Permanently banish forbidden audio chrome (Gate 5) */
+#global-mute,
+#tut-mute,
+[data-olm-audio] {
+  display: none !important;
+}
+
+.olm-shell-root,
+#olm-app-root {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  width: 100dvw;
+  height: 100dvh;
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overflow: hidden;
+  overscroll-behavior: none;
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Crisp integer pixel canvas/sprite lock */
+canvas.ol-pixel,
+canvas.olm-pixel,
+img.ol-pixel,
+img.olm-pixel,
+.olm-seat-card canvas,
+.olm-shell-landing__face-cell canvas,
+#olm-landing-crest,
+#olm-landing-eye,
+#olm-landing-hero-canvas,
+#olm-winner-crest,
+#olm-winner-eye,
+#olm-winner-shrine canvas {
+  flex: 0 0 auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  transform: none;
+}
+
+svg.ol-pixel,
+svg.olm-pixel {
+  shape-rendering: crispEdges;
+  flex: 0 0 auto;
+}
+
+.olm-shell-scroll-y,
+.ol-scroll-y {
+  overflow-y: auto;
+  overflow-x: hidden;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ============================================================================
+ * 3. LOCKED / UNOWNED / SPENT / SEALED / VACANT / SHADE LAW (0% #FFFFFF)
+ * ============================================================================ */
+button:disabled,
+input:disabled,
+.olm-shell-locked,
+.ol-locked,
+.locked,
+.is-locked,
+.state-sealed,
+[data-locked="true"],
+[data-state="locked"],
+[aria-disabled="true"],
+[data-spent="true"],
+.olm-seat--empty,
+[data-seat-type="empty"],
+.olm-shell-lobby__seat--empty,
+.olm-seat--shade,
+[data-seat-type="shade"],
+.olm-shell-lobby__seat--shade {
+  border-style: dotted !important;
+  border-width: 1px !important;
+  border-color: var(--ol-ash-mid) !important;
+  color: var(--ol-ash-mid) !important;
+  background-color: var(--ol-abyss) !important;
+  background-image: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  cursor: not-allowed !important;
+  animation: none !important;
+}
+
+button:disabled *,
+input:disabled *,
+.olm-shell-locked *,
+.ol-locked *,
+.locked *,
+.is-locked *,
+.state-sealed *,
+[data-locked="true"] *,
+[data-state="locked"] *,
+[aria-disabled="true"] *,
+[data-spent="true"] *,
+.olm-seat--empty *,
+[data-seat-type="empty"] *,
+.olm-shell-lobby__seat--empty *,
+.olm-seat--shade *,
+[data-seat-type="shade"] *,
+.olm-shell-lobby__seat--shade * {
+  color: var(--ol-ash-mid) !important;
+  border-color: var(--ol-ash-mid) !important;
+}
+
+/* Keep obsidian background on locked descendants while preserving menus.css locked Grace pips & locked sprites */
+:is(button:disabled, input:disabled, .olm-shell-locked, .ol-locked, .locked, .is-locked,
+    .state-sealed, [data-locked="true"], [data-state="locked"], [aria-disabled="true"],
+    [data-spent="true"], .olm-seat--empty, [data-seat-type="empty"],
+    .olm-shell-lobby__seat--empty, .olm-seat--shade, [data-seat-type="shade"],
+    .olm-shell-lobby__seat--shade) *:not(.olm-grace-pip):not(.ol-grace-pip):not(.olm-icon--locked):not(.olm-portrait--locked) {
+  background-color: var(--ol-abyss) !important;
+}
+
+/* Safe SVG lock ink override (never flood fill="none" or #000000 backgrounds) */
+button:disabled svg [data-svg-ink="true"],
+.olm-shell-locked svg [data-svg-ink="true"],
+.ol-locked svg [data-svg-ink="true"],
+[data-locked="true"] svg [data-svg-ink="true"],
+[aria-disabled="true"] svg [data-svg-ink="true"],
+[data-spent="true"] svg [data-svg-ink="true"],
+button:disabled svg rect:not([fill="none"]):not([fill="#000000"]):not([fill="black"]),
+.olm-shell-locked svg rect:not([fill="none"]):not([fill="#000000"]):not([fill="black"]),
+.ol-locked svg rect:not([fill="none"]):not([fill="#000000"]):not([fill="black"]),
+[data-locked="true"] svg rect:not([fill="none"]):not([fill="#000000"]):not([fill="black"]),
+[aria-disabled="true"] svg rect:not([fill="none"]):not([fill="#000000"]):not([fill="black"]),
+[data-spent="true"] svg rect:not([fill="none"]):not([fill="#000000"]):not([fill="black"]),
+button:disabled svg path:not([fill="none"]):not([fill="#000000"]):not([fill="black"]),
+.olm-shell-locked svg path:not([fill="none"]):not([fill="#000000"]):not([fill="black"]),
+.ol-locked svg path:not([fill="none"]):not([fill="#000000"]):not([fill="black"]),
+[data-locked="true"] svg path:not([fill="none"]):not([fill="#000000"]):not([fill="black"]),
+[aria-disabled="true"] svg path:not([fill="none"]):not([fill="#000000"]):not([fill="black"]),
+[data-spent="true"] svg path:not([fill="none"]):not([fill="#000000"]):not([fill="black"]) {
+  fill: var(--ol-ash-mid) !important;
+}
+
+/* Strip active stepped ziggurat corner finials on locked/disabled/spent controls */
+button:disabled::before,
+button:disabled::after,
+.olm-shell-locked::before,
+.olm-shell-locked::after,
+.ol-locked::before,
+.ol-locked::after,
+.locked::before,
+.locked::after,
+.is-locked::before,
+.is-locked::after,
+.state-sealed::before,
+.state-sealed::after,
+[data-locked="true"]::before,
+[data-locked="true"]::after,
+[data-state="locked"]::before,
+[data-state="locked"]::after,
+[aria-disabled="true"]::before,
+[aria-disabled="true"]::after,
+[data-spent="true"]::before,
+[data-spent="true"]::after,
+.olm-seat--empty::before,
+.olm-seat--empty::after,
+.olm-seat--shade::before,
+.olm-seat--shade::after {
+  content: none !important;
+  background-image: none !important;
+}
+
+.olm-shell-lock-tag,
+.olm-cta-lock-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ol-ash-mid);
+}
+
+/* Wave 8 Fix (D-04 & Mobile Landing): Hide lock tag inside unlocked/active CTAs */
+button:not(:disabled):not([data-locked="true"]):not(.ol-locked) .olm-cta-lock-tag,
+button[data-locked="false"] .olm-cta-lock-tag,
+button[data-locked="false"] .olm-shell-lock-tag {
+  display: none;
+}
+
+/* ============================================================================
+ * 4. SHARED ARCHITECTURAL PRIMITIVES
+ * ============================================================================ */
+.olm-shell-screen,
+[data-olm-screen],
+[data-screen] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  display: none;
+}
+
+.olm-shell-screen.is-active,
+[data-olm-screen].is-active,
+[data-screen].is-active {
+  display: flex;
+  flex-direction: column;
+}
+
+.olm-shell-proscenium {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  width: calc(100% - (2 * var(--olm-inset)));
+  height: calc(100% - (2 * var(--olm-inset)));
+  margin: var(--olm-inset);
+  padding: 12px;
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  border: var(--ol-beam) solid var(--ol-stark);
+  outline: var(--ol-hair) solid var(--ol-stark);
+  outline-offset: 2px;
+  overflow: hidden;
+}
+
+.olm-shell-proscenium::before,
+.olm-shell-proscenium::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  pointer-events: none;
+  z-index: 3;
+  background-repeat: no-repeat;
+  background-size: 16px 16px;
+  image-rendering: pixelated;
+}
+
+.olm-shell-proscenium::before {
+  background-image: var(--ol-corner-tl), var(--ol-corner-tr);
+  background-position: top left, top right;
+}
+
+.olm-shell-proscenium::after {
+  background-image: var(--ol-corner-bl), var(--ol-corner-br);
+  background-position: bottom left, bottom right;
+}
+
+[data-olm-tier="compact-mobile"] .olm-shell-proscenium,
+[data-olm-tier="compact"] .olm-shell-proscenium {
+  padding: 6px 8px;
+}
+
+.olm-moat,
+.olm-shell-moat {
+  position: relative;
+  z-index: 2;
+  background-color: var(--ol-abyss);
+  padding: var(--olm-moat-y) var(--olm-moat-x);
+}
+
+.olm-shell-pilaster {
+  width: 7px;
+  flex: 0 0 7px;
+  align-self: stretch;
+  background-color: var(--ol-abyss);
+  background-image: var(--ol-pat-fluted-v);
+  background-repeat: repeat-y;
+  border-left: 1px solid var(--ol-ash-dark);
+  border-right: 1px solid var(--ol-ash-dark);
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+/* Ceremonial Stepped Monolith CTAs */
+.olm-shell-cta,
+.olm-monolith-cta {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 8px 18px;
+  font-family: var(--ol-font-micro);
+  font-size: var(--ol-fs-cta);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: var(--ol-track-cta);
+  text-transform: uppercase;
+  text-align: center;
+  cursor: pointer;
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  border: var(--ol-beam) solid var(--ol-stark);
+  transition: background-color var(--olm-dur-snap) var(--ol-ease-snap),
+              color var(--olm-dur-snap) var(--ol-ease-snap);
+}
+
+.olm-shell-cta--primary,
+.olm-monolith-cta--primary {
+  background-color: var(--ol-stark);
+  color: var(--ol-abyss);
+  border: var(--ol-beam) solid var(--ol-stark);
+  outline: var(--ol-hair) solid var(--ol-abyss);
+  outline-offset: -5px;
+}
+
+.olm-shell-cta--primary:hover:not(:disabled):not([data-locked="true"]),
+.olm-shell-cta--primary:active:not(:disabled):not([data-locked="true"]),
+.olm-monolith-cta--primary:hover:not(:disabled):not([data-locked="true"]) {
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  outline: var(--ol-hair) solid var(--ol-stark);
+  outline-offset: -5px;
+}
+
+.olm-shell-cta--secondary:hover:not(:disabled):not([data-locked="true"]),
+.olm-shell-cta--secondary:active:not(:disabled):not([data-locked="true"]) {
+  background-color: var(--ol-stark);
+  color: var(--ol-abyss);
+  outline: var(--ol-hair) solid var(--ol-abyss);
+  outline-offset: -5px;
+}
+
+.olm-shell-cta--ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 4px 10px;
+  background-color: transparent;
+  color: var(--ol-ash-light);
+  border: 0;
+  font-family: var(--ol-font-micro);
+  font-size: var(--ol-fs-micro);
+  font-weight: 600;
+  letter-spacing: var(--ol-track-micro);
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.olm-shell-cta--ghost:hover:not(:disabled):not([data-locked="true"]) {
+  color: var(--ol-stark);
+}
+
+/* Lethal CTA (LIVE MATCH ONLY — obsidian fill + crimson frame; crisp non-AA lethal ink) */
+.olm-shell-cta--lethal,
+.ol-cta-stepped--lethal {
+  background-color: var(--ol-abyss);
+  color: var(--ol-arterial);
+  border: var(--ol-beam) solid var(--ol-arterial);
+  outline: var(--ol-hair) solid var(--ol-arterial);
+  outline-offset: -5px;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+}
+
+.olm-shell-cta--lethal:hover:not(:disabled):not([data-locked="true"]):not([data-spent="true"]),
+.olm-shell-cta--lethal:active:not(:disabled):not([data-locked="true"]):not([data-spent="true"]),
+.ol-cta-stepped--lethal:hover:not(:disabled):not([data-locked="true"]):not([data-spent="true"]),
+.ol-cta-stepped--lethal:active:not(:disabled):not([data-locked="true"]):not([data-spent="true"]) {
+  background-color: var(--ol-arterial);
+  color: var(--ol-abyss);
+  border-color: var(--ol-arterial);
+  outline: var(--ol-hair) solid var(--ol-abyss);
+  outline-offset: -5px;
+}
+
+/* Open-top carved monolith input (>= 16px prevents iOS Safari focus auto-zoom) */
+.olm-shell-plinth-input,
+.olm-initials-input,
+.olm-code-input {
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 8px 6px;
+  background-color: transparent;
+  color: var(--ol-stark);
+  border: 0;
+  border-bottom: var(--ol-beam) solid var(--ol-stark);
+  font-family: var(--ol-font-display);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  text-align: center;
+  outline: none;
+  caret-color: var(--ol-stark);
+}
+
+.olm-shell-plinth-input::placeholder,
+.olm-initials-input::placeholder,
+.olm-code-input::placeholder {
+  color: var(--ol-ash-dark);
+}
+
+.olm-shell-plinth-input:focus,
+.olm-initials-input:focus,
+.olm-code-input:focus {
+  border-bottom-width: var(--ol-pillar);
+  border-bottom-color: var(--ol-stark);
+}
+
+.olm-plinth-rail {
+  width: 100%;
+  height: 6px;
+  border-top: var(--ol-beam) solid var(--ol-stark);
+  border-bottom: var(--ol-hair) solid var(--ol-ash-dark);
+  background-color: var(--ol-abyss);
+}
+
+.olm-shell-colophon {
+  font-family: var(--ol-font-micro);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--ol-ash-dark);
+  text-align: center;
+  flex: 0 0 auto;
+}
+
+/* Non-lethal inline validation/error rubric (strictly 0% crimson on Landing & Dashboard) */
+#olm-restore-error,
+[data-olm-el="join-error"] {
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  line-height: 1.3;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ol-stark);
+  border-left: 2px solid var(--ol-ash-light);
+  padding: 4px 8px;
+  background-color: var(--ol-abyss);
+}
+
+#olm-restore-error:empty,
+[data-olm-el="join-error"]:empty {
+  display: none;
+}
+
+/* Bounded stepped overlay drawer (Restore Soul Mark, Codex, Ritual Sheets) */
+.olm-shell-drawer__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--olm-z-drawer);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background-color: var(--ol-abyss);
+}
+
+.olm-shell-drawer__backdrop.is-open {
+  display: flex;
+}
+
+.olm-shell-drawer,
+#olm-restore-drawer {
+  position: relative;
+  z-index: var(--olm-z-drawer);
+  width: min(440px, calc(100dvw - 24px));
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  border: var(--ol-beam) solid var(--ol-stark);
+  outline: var(--ol-hair) solid var(--ol-stark);
+  outline-offset: 2px;
+  overflow: hidden;
+}
+
+/* Wave 8 Fix (GAP-05): Comfortable >= 32x32 touch target for #olm-restore-close */
+#olm-restore-close {
+  min-width: 32px;
+  min-height: 32px;
+  border: var(--ol-hair) solid var(--ol-ash-dark);
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  font-family: var(--ol-font-mono);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+#olm-restore-close:hover {
+  border-color: var(--ol-stark);
+}
+
+/* ============================================================================
+ * 5. SCREEN 1 — LANDING MONUMENT (0% CRIMSON)
+ * ============================================================================ */
+.olm-shell-landing,
+#olm-landing {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+  padding: var(--olm-inset);
+  gap: 6px;
+  overflow: hidden;
+}
+
+.olm-shell-landing__beam,
+#olm-landing-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: var(--olm-z-beam);
+  pointer-events: none;
+}
+
+.olm-shell-landing__stage {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+}
+
+[data-olm-mode="mobile"] .olm-shell-landing__eye,
+[data-olm-mode="mobile"] #olm-landing-eye,
+[data-olm-tier="compact-mobile"] .olm-shell-landing__eye,
+[data-olm-tier="compact-mobile"] #olm-landing-eye,
+[data-olm-tier="standard-mobile"] .olm-shell-landing__eye,
+[data-olm-tier="standard-mobile"] #olm-landing-eye {
+  display: none;
+}
+
+.olm-shell-landing__crest {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.olm-shell-landing__tagline {
+  font-family: var(--ol-font-micro);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--ol-ash-light);
+  text-align: center;
+}
+
+.olm-shell-landing__hero-shrine {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  position: relative;
+  z-index: 2;
+}
+
+.olm-shell-landing__pilaster {
+  display: none;
+}
+
+.olm-shell-landing__desk {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 342px;
+}
+
+.olm-shell-landing__desk > .ol-type-micro,
+.olm-shell-landing__desk label {
+  text-align: center;
+  width: 100%;
+}
+
+.olm-shell-landing__initials {
+  width: 100%;
+  max-width: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.olm-shell-landing__face-grid {
+  display: grid;
+  grid-template-columns: repeat(4, var(--olm-face-cell));
+  gap: var(--olm-face-gap);
+  justify-content: center;
+  align-items: center;
+}
+
+.olm-shell-landing__face-cell {
+  position: relative;
+  width: var(--olm-face-cell);
+  height: var(--olm-face-cell);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background-color: var(--ol-abyss);
+  border: var(--ol-hair) solid var(--ol-ash-dark);
+  cursor: pointer;
+}
+
+.olm-shell-landing__face-cell:hover {
+  border-color: var(--ol-ash-light);
+}
+
+.olm-shell-landing__face-cell.is-selected,
+.olm-shell-landing__face-cell[aria-pressed="true"],
+.olm-shell-landing__face-cell[data-selected="true"] {
+  border: var(--ol-beam) solid var(--ol-stark);
+  outline: var(--ol-hair) solid var(--ol-stark);
+  outline-offset: 2px;
+}
+
+.olm-shell-landing__actions {
+  width: 100%;
+  max-width: 280px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.olm-shell-landing__actions .olm-shell-cta,
+#olm-enter-btn {
+  width: 100%;
+}
+
+/* Wave 8 Fix (M3): Compact-mobile 375x667 zero-overflow Landing tightening */
+[data-olm-tier="compact-mobile"] .olm-shell-landing,
+[data-olm-tier="compact-mobile"] #olm-landing,
+[data-olm-tier="compact"] .olm-shell-landing {
+  gap: 2px;
+  padding: 12px 10px 10px;
+  justify-content: space-evenly;
+}
+
+[data-olm-tier="compact-mobile"] .olm-shell-landing__stage,
+[data-olm-tier="compact"] .olm-shell-landing__stage {
+  gap: 2px;
+}
+
+[data-olm-tier="compact-mobile"] .olm-shell-landing__desk,
+[data-olm-tier="compact"] .olm-shell-landing__desk {
+  gap: 4px;
+}
+
+[data-olm-tier="compact-mobile"] .olm-shell-landing__desk .olm-moat,
+[data-olm-tier="compact"] .olm-shell-landing__desk .olm-moat {
+  padding: 2px 6px;
+}
+
+[data-olm-tier="compact-mobile"] #olm-desk-divider,
+[data-olm-tier="compact"] #olm-desk-divider {
+  display: none;
+}
+
+[data-olm-tier="compact-mobile"] .olm-initials-input,
+[data-olm-tier="compact"] .olm-initials-input {
+  min-height: 30px;
+  padding: 2px 6px 4px;
+  font-size: 20px;
+}
+
+[data-olm-tier="compact-mobile"] #olm-enter-btn,
+[data-olm-tier="compact"] #olm-enter-btn {
+  min-height: 38px;
+  padding: 6px 14px;
+}
+
+[data-olm-tier="compact-mobile"] #olm-restore-trigger,
+[data-olm-tier="compact"] #olm-restore-trigger {
+  min-height: 22px;
+  padding: 2px 8px;
+}
+
+/* Tablet colophon clearance above decorative floor plinth */
+[data-olm-tier="tablet"] .olm-shell-landing .olm-shell-colophon {
+  margin-bottom: 12px;
+}
+
+/* Desktop & Wide — Widescreen Cathedral Diptych */
+[data-olm-mode="desktop"] .olm-shell-landing,
+[data-olm-tier="desktop-std"] .olm-shell-landing,
+[data-olm-tier="desktop-wide"] .olm-shell-landing,
+[data-olm-tier="desktop"] .olm-shell-landing,
+[data-olm-tier="wide"] .olm-shell-landing,
+[data-olm-mode="desktop"] #olm-landing {
+  display: grid;
+  grid-template-columns: minmax(0, 57fr) 7px minmax(0, 43fr);
+  align-items: stretch;
+  gap: 0;
+  padding: var(--olm-inset);
+}
+
+[data-olm-mode="desktop"] .olm-shell-landing__stage,
+[data-olm-tier="desktop-std"] .olm-shell-landing__stage,
+[data-olm-tier="desktop-wide"] .olm-shell-landing__stage {
+  justify-content: space-between;
+  padding: 16px 24px;
+}
+
+[data-olm-mode="desktop"] .olm-shell-landing__hero-shrine,
+[data-olm-tier="desktop-std"] .olm-shell-landing__hero-shrine,
+[data-olm-tier="desktop-wide"] .olm-shell-landing__hero-shrine {
+  display: flex;
+}
+
+[data-olm-mode="desktop"] .olm-shell-landing__pilaster,
+[data-olm-tier="desktop-std"] .olm-shell-landing__pilaster,
+[data-olm-tier="desktop-wide"] .olm-shell-landing__pilaster {
+  display: block;
+}
+
+[data-olm-mode="desktop"] .olm-shell-landing__desk,
+[data-olm-tier="desktop-std"] .olm-shell-landing__desk,
+[data-olm-tier="desktop-wide"] .olm-shell-landing__desk {
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 16px 24px;
+  gap: 14px;
+}
+
+/* ============================================================================
+ * 6. SCREEN 2 — DASHBOARD / SANCTUM HALL (0% CRIMSON)
+ *    Wave 8 Fix (M1 & Desktop D-02): #dashboard is full 100% width so bgCanvas
+ *    proscenium never clips; max-width applies ONLY to inner header & wings!
+ * ============================================================================ */
+.olm-shell-dashboard,
+#dashboard {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  padding: calc(var(--olm-inset) + 10px) calc(var(--olm-inset) + 12px);
+  gap: 10px;
+  overflow: hidden;
+}
+
+[data-olm-canvas="dash-frame"],
+[data-olm-canvas="lobby-frame"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: var(--olm-z-beam);
+  pointer-events: none;
+}
+
+.olm-shell-dashboard__header,
+[data-olm-el="dash-header"] {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: var(--olm-hall-max-w);
+  margin: 0 auto;
+  padding-bottom: 10px;
+  border-bottom: var(--ol-hair) solid var(--ol-stark);
+}
+
+.olm-shell-dashboard__header > * {
+  min-width: 0;
+}
+
+/* Mobile Dashboard Header Fix (M1): prevent ? button from overflowing 375/390/430px */
+[data-olm-mode="mobile"] .olm-shell-dashboard,
+[data-olm-mode="mobile"] #dashboard {
+  padding: calc(var(--olm-inset) + 8px) calc(var(--olm-inset) + 10px);
+  gap: 8px;
+}
+
+[data-olm-mode="mobile"] .olm-shell-dashboard__header,
+[data-olm-mode="mobile"] [data-olm-el="dash-header"] {
+  grid-template-columns: minmax(0, 1fr) auto 34px;
+  gap: 6px;
+  padding-bottom: 8px;
+}
+
+[data-olm-mode="mobile"] .olm-shell-dashboard__header .ol-type-sanctum {
+  font-size: 18px;
+  letter-spacing: 0.12em;
+  line-height: 1.05;
+}
+
+[data-olm-mode="mobile"] .olm-shell-dashboard__header .olm-shell-topbar__help {
+  min-width: 34px;
+  width: 34px;
+  min-height: 34px;
+  height: 34px;
+  padding: 0;
+}
+
+.olm-shell-dashboard__identity,
+[data-olm-el="player-seal"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Frame the Dashboard identity portrait as an architectural reliquary well */
+[data-olm-el="seal-portrait"],
+#dface {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  background-color: var(--ol-abyss);
+  border: var(--ol-beam) solid var(--ol-stark);
+  flex: 0 0 auto;
+}
+
+.olm-shell-dashboard__wings {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  max-width: var(--olm-hall-max-w);
+  margin: 0 auto;
+  gap: 14px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.olm-shell-dashboard__wing-left,
+.olm-shell-dashboard__wing-right {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  min-height: 0;
+}
+
+.olm-shell-dashboard__divider-v {
+  display: none;
+}
+
+.olm-shell-dashboard__join-plinth,
+[data-olm-el="code-plinth"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+[data-olm-el="code-track"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+}
+
+/* Active Sanctums heading row spacing */
+[data-olm-el="active-tables"] > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.olm-shell-dashboard__ledger-list,
+[data-olm-el="active-list"] {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+}
+
+.olm-active-row,
+[data-olm-row="active-table"] {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 6px 4px;
+  border: 0;
+  border-bottom: var(--ol-hair) solid var(--ol-ash-dark);
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  font-family: var(--ol-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp 1-bit REJOIN button (replaces native browser grey button) */
+[data-olm-action="rejoin-table"] {
+  padding: 4px 10px;
+  min-height: 26px;
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  border: var(--ol-hair) solid var(--ol-stark);
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+[data-olm-action="rejoin-table"]:hover:not(:disabled):not([data-locked="true"]) {
+  background-color: var(--ol-stark);
+  color: var(--ol-abyss);
+}
+
+.olm-active-empty {
+  padding: 12px 4px;
+  font-family: var(--ol-font-micro);
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--ol-ash-light);
+  text-align: center;
+  border-bottom: var(--ol-hair) dotted var(--ol-ash-dark);
+}
+
+/* Desktop & Wide — Symmetrical Two-Wing Hall */
+[data-olm-mode="desktop"] .olm-shell-dashboard__wings,
+[data-olm-tier="desktop-std"] .olm-shell-dashboard__wings,
+[data-olm-tier="desktop-wide"] .olm-shell-dashboard__wings,
+[data-olm-mode="two-wing-hall"] .olm-shell-dashboard__wings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7px minmax(0, 1fr);
+  align-items: center;
+  gap: 28px;
+}
+
+[data-olm-mode="desktop"] .olm-shell-dashboard__divider-v,
+[data-olm-tier="desktop-std"] .olm-shell-dashboard__divider-v,
+[data-olm-tier="desktop-wide"] .olm-shell-dashboard__divider-v,
+[data-olm-mode="two-wing-hall"] .olm-shell-dashboard__divider-v {
+  display: block;
+}
+
+/* ============================================================================
+ * 7. SCREEN 3 — 5p / 12p LOBBY (STRICT 0% CRIMSON IN ALL STATES)
+ * ============================================================================ */
+.olm-shell-lobby,
+#lobby {
+  position: relative;
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--olm-lobby-head-h) minmax(0, 1fr) var(--olm-lobby-foot-h);
+  width: 100%;
+  height: 100%;
+  padding: calc(var(--olm-inset) + 8px) calc(var(--olm-inset) + 10px);
+  gap: 8px;
+  overflow: hidden;
+}
+
+.olm-shell-lobby__header,
+[data-olm-el="lobby-header"] {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  border-bottom: var(--ol-hair) solid var(--ol-stark);
+  padding-bottom: 6px;
+}
+
+[data-olm-mode="desktop"] .olm-shell-lobby__header,
+[data-olm-tier="desktop-std"] .olm-shell-lobby__header,
+[data-olm-tier="desktop-wide"] .olm-shell-lobby__header {
+  grid-template-columns: 220px minmax(0, 1fr) 220px;
+}
+
+/* Left header group: keep < LEAVE and 10 / 12 SOULS cleanly side-by-side without 3-line wrap */
+.olm-shell-lobby__header > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+[data-olm-mode="mobile"] .olm-shell-lobby__header > div:first-child {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+#lsub,
+[data-olm-el="seat-counter"] {
+  white-space: nowrap;
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--ol-ash-light);
+}
+
+/* Carved Obsidian TABLE CODE plaque (replaces giant blinding white/grey button!) */
+#lcopybtn,
+.olm-shell-lobby__code-plaque {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  gap: 2px;
+  min-width: 150px;
+  max-width: 240px;
+  padding: 4px 16px;
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  border: var(--ol-beam) solid var(--ol-stark);
+  text-align: center;
+  cursor: pointer;
+}
+
+#lcopybtn:hover,
+.olm-shell-lobby__code-plaque:hover {
+  background-color: var(--ol-stark);
+  color: var(--ol-abyss);
+}
+
+#lcopybtn:hover *,
+.olm-shell-lobby__code-plaque:hover * {
+  color: var(--ol-abyss);
+}
+
+#lcode {
+  font-family: var(--ol-font-mono);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: var(--ol-stark);
+}
+
+/* Bilaterally centered reliquary roster */
+.olm-shell-lobby__roster,
+[data-olm-el="seat-grid"] {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  gap: var(--olm-lobby-gap);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.olm-shell-lobby__seat,
+.olm-seat-card {
+  position: relative;
+  flex: 0 0 calc((100% - (var(--olm-lobby-cols) - 1) * var(--olm-lobby-gap)) / var(--olm-lobby-cols));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 4px;
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  border: var(--ol-hair) solid var(--ol-stark);
+  overflow: hidden;
+}
+
+.olm-seat--human,
+[data-seat-type="human"] {
+  border: var(--ol-hair) solid var(--ol-stark);
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+}
+
+/* Frame occupied human portraits cleanly */
+.olm-seat--human canvas {
+  border: var(--ol-hair) solid var(--ol-stark);
+  padding: 2px;
+  background-color: var(--ol-abyss);
+}
+
+/* Quiet architectural KICK / X button (replaces loud native grey/white square!) */
+[data-olm-action="kick-seat"] {
+  min-width: 20px;
+  min-height: 20px;
+  padding: 1px 5px;
+  background-color: var(--ol-abyss);
+  color: var(--ol-ash-light);
+  border: var(--ol-hair) solid var(--ol-ash-dark);
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+[data-olm-action="kick-seat"]:hover {
+  border-color: var(--ol-stark);
+  color: var(--ol-stark);
+}
+
+/* Inside locked SHADE seats, kick button stays strictly dotted #666666 (0% #FFFFFF) */
+.olm-seat--shade [data-olm-action="kick-seat"] {
+  border: var(--ol-hair) dotted var(--ol-ash-mid) !important;
+  color: var(--ol-ash-mid) !important;
+  background-color: var(--ol-abyss) !important;
+}
+
+.olm-shell-lobby__footer,
+[data-olm-el="lobby-footer"] {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-top: var(--ol-hair) solid var(--ol-ash-dark);
+  padding-top: 6px;
+}
+
+.olm-shell-lobby__controls,
+.olm-shell-lobby__cta-row,
+[data-olm-el="host-controls"],
+[data-olm-el="guest-controls"] {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+/* Frame idle DISBAND cleanly as a subtle secondary button */
+#disbandbtn,
+[data-olm-action="disband-arm"] {
+  min-height: 40px;
+  padding: 0 12px;
+  background-color: var(--ol-abyss);
+  color: var(--ol-ash-light);
+  border: var(--ol-hair) solid var(--ol-ash-dark);
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+#disbandbtn:hover,
+[data-olm-action="disband-arm"]:hover {
+  border-color: var(--ol-stark);
+  color: var(--ol-stark);
+}
+
+/* Armed CONFIRM DISBAND in Lobby: stark monochrome inversion, ZERO crimson */
+[data-olm-screen="lobby"] [data-olm-action="disband-confirm"],
+[data-olm-screen="lobby"] [data-danger="true"] {
+  background-color: var(--ol-stark);
+  color: var(--ol-abyss);
+  border: var(--ol-beam) solid var(--ol-stark);
+  outline: var(--ol-hair) solid var(--ol-abyss);
+  outline-offset: -5px;
+  min-height: 40px;
+  padding: 0 12px;
+}
+
+[data-olm-screen="lobby"] [data-olm-action="disband-cancel"] {
+  background-color: var(--ol-abyss);
+  color: var(--ol-ash-light);
+  border: var(--ol-hair) solid var(--ol-ash-dark);
+  min-height: 40px;
+  padding: 0 10px;
+}
+
+/* ============================================================================
+ * 8. SCREEN 4 — LIVE MATCH CHROME (5-BAND EXACT INTEGER GRID, 0px STAGE SHIFT)
+ * ============================================================================ */
+.olm-shell-live,
+#olm-live-shell {
+  position: relative;
+  display: grid;
+  grid-template-rows:
+    var(--olm-topbar-h)
+    var(--olm-timer-h)
+    minmax(0, 1fr)
+    var(--olm-whispers-h)
+    var(--olm-dock-h);
+  padding: var(--olm-pad-top) var(--olm-pad-x) var(--olm-pad-bot);
+  width: 100%;
+  height: 100%;
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  overflow: hidden;
+}
+
+.olm-shell-screen[data-olm-screen="live"].is-active,
+[data-screen="live"].is-active {
+  display: grid;
+}
+
+.olm-shell-topbar,
+#olm-live-topbar {
+  position: relative;
+  z-index: var(--olm-z-chrome);
+  display: grid;
+  grid-template-columns: var(--olm-topbar-side-w) minmax(0, 1fr) var(--olm-topbar-side-w);
+  align-items: center;
+  gap: 6px;
+  height: var(--olm-topbar-h);
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+}
+
+.olm-shell-topbar__exit,
+.olm-shell-topbar__help,
+#olm-live-exit,
+#olm-live-codex {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 34px;
+  height: calc(var(--olm-topbar-h) - 4px);
+  padding: 0 8px;
+  background-color: var(--ol-abyss);
+  color: var(--ol-ash-light);
+  border: var(--ol-hair) solid var(--ol-ash-dark);
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.olm-shell-topbar__help,
+#olm-live-codex {
+  justify-self: end;
+}
+
+.olm-shell-topbar__exit:hover,
+.olm-shell-topbar__help:hover,
+#olm-live-exit:hover,
+#olm-live-codex:hover {
+  border-color: var(--ol-stark);
+  color: var(--ol-stark);
+}
+
+.olm-shell-topbar__center,
+#olm-live-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  text-align: center;
+}
+
+/* Wave 8 Fix: Clean spacing between YOUR TURN, phase, and clock (never A.K.TALK00:42) */
+.olm-live-status-main {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.olm-shell-topbar__phase,
+#olm-live-turn {
+  font-family: var(--ol-font-display);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ol-stark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-olm-tier="compact-mobile"] #olm-live-turn {
+  font-size: 13px;
+  letter-spacing: 0.1em;
+}
+
+#olm-live-phase {
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ol-ash-light);
+}
+
+#olm-live-clock {
+  font-family: var(--ol-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+  color: var(--ol-stark);
+}
+
+.olm-shell-topbar__meta,
+#olm-live-meta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ol-ash-light);
+  white-space: nowrap;
+}
+
+/* Crisp non-AA lethal text to avoid dim-maroon fringe pixels */
+.olm-shell-topbar__timer--lethal,
+#olm-live-clock[data-lethal="true"],
+#olm-live-phase[data-lethal="true"] {
+  color: var(--ol-arterial);
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+  text-rendering: optimizeSpeed;
+}
+
+/* Band 2: Single Unbroken 2px Hairline Timer Drain Bar */
+.olm-shell-timer,
+#olm-live-timer-track {
+  position: relative;
+  z-index: var(--olm-z-chrome);
+  width: 100%;
+  height: 2px;
+  background-color: var(--ol-ash-dark);
+  overflow: hidden;
+}
+
+.olm-shell-timer__fill,
+#olm-live-timer-fill {
+  height: 100%;
+  width: var(--olm-timer-pct);
+  background-color: var(--ol-stark);
+  transition: width var(--olm-dur-snap) linear;
+}
+
+.olm-shell-timer__fill--lethal,
+#olm-live-timer-fill[data-lethal="true"] {
+  background-color: var(--ol-arterial);
+}
+
+/* Band 3: Sanctum Stage Box */
+.olm-shell-live__stage,
+#olm-live-stage {
+  position: relative;
+  z-index: var(--olm-z-stage);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: none;
+  background-color: var(--ol-abyss);
+}
+
+/* Subtle architectural outer framing on desktop live stage */
+[data-olm-mode="desktop"] #olm-live-stage {
+  border-left: var(--ol-hair) solid var(--ol-ash-dark);
+  border-right: var(--ol-hair) solid var(--ol-ash-dark);
+}
+
+#olm-live-telemetry {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4px;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  transform: none;
+  z-index: 4;
+  pointer-events: none;
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ol-ash-light);
+  background-color: var(--ol-abyss);
+  padding: 2px 8px;
+}
+
+/* Band 4: Whispers Strip */
+.olm-shell-whispers,
+#olm-live-whispers {
+  position: relative;
+  z-index: var(--olm-z-chrome);
+  width: min(100%, var(--olm-dock-max-w));
+  height: var(--olm-whispers-h);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  background-color: var(--ol-abyss);
+  border-top: var(--ol-hair) solid var(--ol-ash-dark);
+  border-bottom: var(--ol-hair) solid var(--ol-ash-dark);
+  overflow: hidden;
+}
+
+.olm-shell-whispers__marquee,
+#olm-live-whispers-ticker {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  background-color: transparent;
+  border: 0;
+  color: var(--ol-ash-light);
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+/* Wave 8 Fix (GAP-02): Proper single-line ellipsis on inner text span */
+#olm-live-whispers-line,
+.olm-live-whispers-line {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#olm-live-whispers-tag {
+  flex: 0 0 auto;
+  color: var(--ol-stark);
+  border-left: var(--ol-hair) solid var(--ol-ash-dark);
+  padding-left: 8px;
+  white-space: nowrap;
+}
+
+.olm-shell-whispers__composer,
+#olm-live-whispers-form {
+  flex: 1 1 auto;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  min-width: 0;
+}
+
+#olm-live-whispers[data-whispers-mode="compose"] #olm-live-whispers-ticker,
+.olm-shell-whispers[data-whispers-mode="compose"] .olm-shell-whispers__marquee {
+  display: none;
+}
+
+#olm-live-whispers[data-whispers-mode="compose"] #olm-live-whispers-form,
+.olm-shell-whispers[data-whispers-mode="compose"] .olm-shell-whispers__composer {
+  display: flex;
+}
+
+#olm-live-whispers-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: calc(var(--olm-whispers-h) - 6px);
+  padding: 0 6px;
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  border: 0;
+  border-bottom: var(--ol-hair) solid var(--ol-stark);
+  font-family: var(--ol-font-prose);
+  font-size: 16px;
+  line-height: 1;
+  outline: none;
+}
+
+#olm-live-whispers-send,
+#olm-live-whispers-close {
+  flex: 0 0 auto;
+  height: calc(var(--olm-whispers-h) - 6px);
+  padding: 0 8px;
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  border: var(--ol-hair) solid var(--ol-stark);
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+/* Band 5: 3-Bay Dock (center YOUR MOVE rises 6px proud via align-items: end) */
+.olm-shell-dock-wrap,
+#olm-live-dock-wrap {
+  position: relative;
+  z-index: var(--olm-z-chrome);
+  width: min(100%, var(--olm-dock-max-w));
+  height: var(--olm-dock-h);
+  margin: 0 auto;
+}
+
+.olm-shell-dock,
+#olm-live-dock {
+  display: grid;
+  grid-template-columns: minmax(72px, 27fr) minmax(136px, 46fr) minmax(72px, 27fr);
+  align-items: end;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+}
+
+[data-olm-mode="tablet"] .olm-shell-dock,
+[data-olm-mode="desktop"] .olm-shell-dock,
+[data-olm-mode="tablet"] #olm-live-dock,
+[data-olm-mode="desktop"] #olm-live-dock {
+  grid-template-columns: 156px minmax(0, 1fr) 156px;
+}
+
+[data-olm-tier="desktop-wide"] .olm-shell-dock,
+[data-olm-tier="desktop-wide"] #olm-live-dock {
+  grid-template-columns: 176px minmax(0, 1fr) 176px;
+}
+
+.olm-shell-dock__wing,
+#olm-dock-ledger,
+#olm-dock-relics {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: calc(var(--olm-dock-h) - 6px);
+  padding: 4px 6px;
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  border: var(--ol-hair) solid var(--ol-stark);
+  font-family: var(--ol-font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.olm-shell-dock__wing:hover:not(:disabled):not([data-locked="true"]),
+#olm-dock-ledger:hover:not(:disabled):not([data-locked="true"]),
+#olm-dock-relics:hover:not(:disabled):not([data-locked="true"]) {
+  background-color: var(--ol-stark);
+  color: var(--ol-abyss);
+}
+
+.olm-shell-dock__podium,
+#olm-dock-action {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: var(--olm-dock-h);
+  padding: 4px 10px;
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  border: var(--ol-beam) solid var(--ol-stark);
+  font-family: var(--ol-font-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.olm-shell-dock__podium--actionable,
+#olm-dock-action[data-active="true"] {
+  background-color: var(--ol-stark);
+  color: var(--ol-abyss);
+  outline: var(--ol-hair) solid var(--ol-abyss);
+  outline-offset: -5px;
+}
+
+#olm-dock-action-sub {
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* Wave 8 Fix: Keep RELICS 21x21 diamond badge inside 6px mobile margin (no right-edge clip) */
+.olm-shell-dock__count-seal,
+#olm-dock-relics-badge {
+  position: absolute;
+  top: -7px;
+  right: -4px;
+  width: 21px;
+  height: 21px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+#olm-dock-relics-count {
+  position: relative;
+  z-index: 1;
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ol-abyss);
+}
+
+/* Reactive SEIZE · RE-AIM Override (Obsidian #000 + 2px #C8102E + crimson lugs) */
+.olm-shell-seize-bar,
+#olm-live-seize-bar {
+  position: absolute;
+  inset: 0;
+  z-index: var(--olm-z-seize);
+  display: none;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 3px;
+  background-color: var(--ol-abyss);
+  color: var(--ol-arterial);
+}
+
+.olm-shell-seize-bar.is-active,
+#olm-live-seize-bar.is-active,
+#olm-live-dock-wrap[data-seize-active="true"] #olm-live-seize-bar {
+  display: grid;
+}
+
+.olm-shell-seize-bar__peril,
+.olm-seize-peril-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ol-arterial);
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+  text-rendering: optimizeSpeed;
+}
+
+.olm-shell-seize-bar__actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  min-height: 0;
+}
+
+.olm-shell-seize-bar__cta,
+#olm-seize-trigger {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 12px;
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  border: var(--ol-beam) solid var(--ol-arterial);
+  cursor: pointer;
+}
+
+.olm-shell-seize-bar__cta::before,
+.olm-shell-seize-bar__cta::after,
+#olm-seize-trigger::before,
+#olm-seize-trigger::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-size: 12px 12px;
+  image-rendering: pixelated;
+}
+
+.olm-shell-seize-bar__cta::before,
+#olm-seize-trigger::before {
+  background-image: var(--ol-corner-tl-r), var(--ol-corner-tr-r);
+  background-position: top left, top right;
+}
+
+.olm-shell-seize-bar__cta::after,
+#olm-seize-trigger::after {
+  background-image: var(--ol-corner-bl-r), var(--ol-corner-br-r);
+  background-position: bottom left, bottom right;
+}
+
+.olm-shell-seize-bar__cta:hover:not(:disabled):not([data-locked="true"]):not([data-spent="true"]),
+#olm-seize-trigger:hover:not(:disabled):not([data-locked="true"]):not([data-spent="true"]) {
+  background-color: var(--ol-arterial);
+  color: var(--ol-abyss);
+}
+
+#olm-seize-cta-label {
+  font-family: var(--ol-font-display);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ol-stark);
+}
+
+#olm-seize-cta-sub {
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  line-height: 1.1;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ol-arterial);
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+  text-rendering: optimizeSpeed;
+}
+
+#olm-seize-trigger:hover:not(:disabled):not([data-locked="true"]):not([data-spent="true"]) #olm-seize-cta-label,
+#olm-seize-trigger:hover:not(:disabled):not([data-locked="true"]):not([data-spent="true"]) #olm-seize-cta-sub {
+  color: var(--ol-abyss);
+}
+
+.olm-shell-seize-bar__pass,
+#olm-seize-pass {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  background-color: var(--ol-abyss);
+  color: var(--ol-ash-light);
+  border: var(--ol-hair) solid var(--ol-ash-dark);
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.olm-shell-seize-bar__pass:hover,
+#olm-seize-pass:hover {
+  border-color: var(--ol-stark);
+  color: var(--ol-stark);
+}
+
+/* ============================================================================
+ * 9. SCREEN 5 — WINNER MONUMENT (STRICT 0% CRIMSON)
+ *    Wave 8 Fixes (M2 & D-01): Zero overflow on 375x667 & 1280x800,
+ *    zero overlap on #olm-return-btn / #olm-record-link, centered cartouche & stats.
+ * ============================================================================ */
+.olm-shell-winner,
+#olm-winner {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: var(--olm-inset);
+  overflow: hidden;
+}
+
+.olm-shell-winner__beam,
+#olm-winner-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: var(--olm-z-beam);
+  pointer-events: none;
+}
+
+.olm-shell-winner__layout {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+}
+
+.olm-shell-winner__colonnade--left,
+.olm-shell-winner__colonnade--right {
+  display: none;
+}
+
+.olm-shell-winner__axis {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  height: 100%;
+  width: 100%;
+  max-width: 560px;
+  padding: 6px 0;
+  gap: 4px;
+}
+
+/* Center EVERY moat block inside Winner axis (fixes off-center A.K. & return-btn/record-link overlap!) */
+.olm-shell-winner__axis > .olm-moat,
+.olm-shell-winner__axis > .olm-shell-moat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.olm-shell-winner__eyebrow {
+  font-family: var(--ol-font-micro);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--ol-ash-light);
+  text-align: center;
+}
+
+.olm-shell-winner__eye,
+.olm-winner-eye-wrap {
+  background-color: transparent;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.olm-shell-winner__shrine,
+#olm-winner-shrine {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--ol-abyss);
+  border: var(--ol-beam) solid var(--ol-stark);
+  outline: var(--ol-hair) solid var(--ol-stark);
+  outline-offset: 2px;
+  padding: 3px;
+}
+
+.olm-shell-winner__crest {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.olm-shell-winner__cartouche,
+#olm-winner-cartouche {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  margin: 0 auto;
+  padding: 3px 20px;
+  background-color: var(--ol-stark);
+  color: var(--ol-abyss);
+  border: var(--ol-hair) solid var(--ol-stark);
+  font-family: var(--ol-font-display);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  text-align: center;
+}
+
+.olm-shell-winner__verdict,
+#olm-winner-subtitle {
+  font-family: var(--ol-font-micro);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--ol-stark);
+  text-align: center;
+}
+
+.olm-shell-winner__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  max-width: 420px;
+  padding: 5px 8px;
+  border-top: var(--ol-hair) solid var(--ol-ash-dark);
+  border-bottom: var(--ol-hair) solid var(--ol-ash-dark);
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ol-stark);
+  text-align: center;
+}
+
+.olm-shell-winner__stats > * {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+}
+
+#olm-return-btn {
+  min-height: 38px;
+  padding: 6px 18px;
+}
+
+#olm-record-link {
+  min-height: 22px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+/* Compact-Mobile 375x667 & Desktop-Std 1280x800 Winner vertical budget lock (0 overflow) */
+[data-olm-tier="compact-mobile"] .olm-shell-winner__axis,
+[data-olm-tier="compact"] .olm-shell-winner__axis,
+[data-olm-tier="desktop-std"] .olm-shell-winner__axis {
+  gap: 2px;
+  padding: 4px 0;
+}
+
+[data-olm-tier="compact-mobile"] .olm-shell-winner__axis > .olm-moat,
+[data-olm-tier="compact"] .olm-shell-winner__axis > .olm-moat,
+[data-olm-tier="desktop-std"] .olm-shell-winner__axis > .olm-moat {
+  padding: 2px 6px;
+  gap: 2px;
+}
+
+[data-olm-tier="compact-mobile"] #olm-winner-shrine,
+[data-olm-tier="desktop-std"] #olm-winner-shrine {
+  padding: 2px;
+}
+
+[data-olm-tier="compact-mobile"] #olm-return-btn,
+[data-olm-tier="desktop-std"] #olm-return-btn {
+  min-height: 34px;
+  padding: 4px 14px;
+}
+
+/* Desktop & Wide — Cathedral Nave with Flanking Perspective Colonnades */
+[data-olm-mode="desktop"] .olm-shell-winner__layout,
+[data-olm-tier="desktop-std"] .olm-shell-winner__layout,
+[data-olm-tier="desktop-wide"] .olm-shell-winner__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(420px, 560px) minmax(0, 1fr);
+  align-items: stretch;
+}
+
+[data-olm-mode="desktop"] .olm-shell-winner__colonnade--left,
+[data-olm-mode="desktop"] .olm-shell-winner__colonnade--right,
+[data-olm-tier="desktop-std"] .olm-shell-winner__colonnade--left,
+[data-olm-tier="desktop-std"] .olm-shell-winner__colonnade--right,
+[data-olm-tier="desktop-wide"] .olm-shell-winner__colonnade--left,
+[data-olm-tier="desktop-wide"] .olm-shell-winner__colonnade--right {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-evenly;
+  padding: 24px 16px;
+  pointer-events: none;
+}
+
+/* ============================================================================
+ * 10. ACCESSIBILITY FOCUS RING (ZERO BLUR, HARD 1-BIT HAIRLINE)
+ * ============================================================================ */
+button:focus-visible,
+[tabindex]:focus-visible {
+  outline: var(--ol-beam) solid var(--ol-stark);
+  outline-offset: 2px;
+}
+
+[data-locked="true"]:focus-visible,
+button:disabled:focus-visible {
+  outline: none !important;
+}
+
+/* ============================================================================
+ * 11. WAVE 11 SURGICAL POLISH — BAYER-06 DRAWER SCRIM & DESKTOP LOBBY ALCOVE
+ *     Fixes remaining 3 vacuous_panels_count captures (>97.0% pure black):
+ *     1920x1080 landing-incognito, 1280x800 lobby-5p, 1920x1080 lobby-5p
+ * ============================================================================ */
+.olm-shell-drawer__backdrop,
+.olm-shell-drawer-backdrop,
+#olm-restore-backdrop {
+  background-color: var(--ol-abyss);
+  background-image: var(--ol-pat-bayer-06);
+  background-size: 4px 4px;
+  background-repeat: repeat;
+  image-rendering: pixelated;
+}
+
+.olm-shell-drawer,
+#olm-restore-drawer {
+  background-color: var(--ol-abyss);
+  background-image: none;
+  border: var(--ol-beam) solid var(--ol-stark);
+  outline: var(--ol-hair) solid var(--ol-stark);
+  outline-offset: 2px;
+}
+
+.olm-shell-drawer::before,
+.olm-shell-drawer::after,
+#olm-restore-drawer::before,
+#olm-restore-drawer::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-size: 16px 16px;
+  image-rendering: pixelated;
+}
+
+.olm-shell-drawer::before,
+#olm-restore-drawer::before {
+  background-image: var(--ol-corner-tl), var(--ol-corner-tr);
+  background-position: top left, top right;
+}
+
+.olm-shell-drawer::after,
+#olm-restore-drawer::after {
+  background-image: var(--ol-corner-bl), var(--ol-corner-br);
+  background-position: bottom left, bottom right;
+}
+
+/* Desktop & Tablet Lobby: bounded Bayer-06 recessed alcove behind roster,
+   preserving pure #000000 interior on all seat cards, header, and footer. */
+[data-olm-tier="tablet"] .olm-shell-lobby__roster,
+[data-olm-tier="tablet"] [data-olm-el="seat-grid"],
+[data-olm-tier="desktop-std"] .olm-shell-lobby__roster,
+[data-olm-tier="desktop-std"] [data-olm-el="seat-grid"],
+[data-olm-tier="desktop"] .olm-shell-lobby__roster,
+[data-olm-tier="desktop"] [data-olm-el="seat-grid"],
+[data-olm-tier="desktop-wide"] .olm-shell-lobby__roster,
+[data-olm-tier="desktop-wide"] [data-olm-el="seat-grid"],
+[data-olm-tier="wide"] .olm-shell-lobby__roster,
+[data-olm-tier="wide"] [data-olm-el="seat-grid"] {
+  background-color: var(--ol-abyss);
+  background-image: var(--ol-pat-bayer-06);
+  background-size: 4px 4px;
+  background-repeat: repeat;
+  image-rendering: pixelated;
+  border: var(--ol-hair) solid var(--ol-ash-dark);
+  padding: 16px;
+}
+
+[data-olm-tier="tablet"] .olm-shell-lobby__header,
+[data-olm-tier="desktop-std"] .olm-shell-lobby__header,
+[data-olm-tier="desktop"] .olm-shell-lobby__header,
+[data-olm-tier="desktop-wide"] .olm-shell-lobby__header,
+[data-olm-tier="wide"] .olm-shell-lobby__header,
+[data-olm-tier="tablet"] .olm-shell-lobby__footer,
+[data-olm-tier="desktop-std"] .olm-shell-lobby__footer,
+[data-olm-tier="desktop"] .olm-shell-lobby__footer,
+[data-olm-tier="desktop-wide"] .olm-shell-lobby__footer,
+[data-olm-tier="wide"] .olm-shell-lobby__footer {
+  background-color: var(--ol-abyss);
+  background-image: none;
+}
+
+.olm-seat-card,
+.olm-shell-lobby__seat {
+  background-color: var(--ol-abyss);
+  background-image: none;
+}
+
+/* ============================================================================
+ * 12. WAVE 8 VISUAL POLISH — COMPACT MOBILE LOBBY ZERO-OVERFLOW & WINNER COLOPHON
+ *     [CRITICAL-2]: Zero horizontal overflow/truncation on <=430px Lobby
+ *     [HIGH-2]: Winner colophon lifted clear above bottom ornamental diamond border
+ * ============================================================================ */
+
+/* [CRITICAL-2] Compact & Mobile Lobby (<= 430px, especially 375x667) */
+@media (max-width: 430px) {
+  .olm-shell-lobby,
+  #lobby {
+    grid-template-columns: minmax(0, 1fr);
+    padding: calc(var(--olm-inset) + 4px) calc(var(--olm-inset) + 4px);
+    gap: 6px;
+  }
+
+  .olm-shell-lobby__header,
+  [data-olm-el="lobby-header"] {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px;
+    padding-bottom: 4px;
+    overflow: hidden;
+  }
+
+  .olm-shell-lobby__header button {
+    min-width: 32px;
+    padding: 0 6px;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+  }
+
+  #lcopybtn,
+  .olm-shell-lobby__code-plaque {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    padding: 3px 6px;
+  }
+
+  #lcode {
+    font-size: 14px;
+    letter-spacing: 0.14em;
+  }
+
+  .olm-shell-lobby__roster,
+  [data-olm-el="seat-grid"] {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .olm-shell-lobby__roster > div,
+  [data-olm-el="seat-grid"] > div {
+    max-width: 100%;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .olm-shell-lobby__seat,
+  .olm-seat-card {
+    min-width: 0;
+    flex: 0 1 calc((100% - (var(--olm-lobby-cols) - 1) * 6px) / var(--olm-lobby-cols));
+    max-width: calc((100% - (var(--olm-lobby-cols) - 1) * 6px) / var(--olm-lobby-cols));
+    padding: 4px 2px;
+    gap: 2px;
+  }
+
+  .olm-shell-lobby__footer,
+  [data-olm-el="lobby-footer"] {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding-top: 4px;
+    gap: 4px;
+  }
+
+  .olm-shell-lobby__controls,
+  .olm-shell-lobby__cta-row,
+  [data-olm-el="host-controls"],
+  [data-olm-el="guest-controls"] {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    gap: 4px;
+  }
+
+  .olm-shell-lobby__cta-row > button,
+  [data-olm-el="host-controls"] > button,
+  [data-olm-el="guest-controls"] > button,
+  #disbandbtn,
+  #readybtn,
+  #startbtn,
+  #leavebtn,
+  [data-olm-action="add-shade"],
+  [data-olm-action="disband-arm"],
+  [data-olm-action="disband-confirm"],
+  [data-olm-action="disband-cancel"] {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 36px;
+    padding: 4px 3px;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    line-height: 1.15;
+    white-space: normal;
+  }
+
+  #startbtn {
+    flex: 1.35 1 0;
+  }
+}
+
+/* [HIGH-2] Winner Monument Colophon Clearance Above Bottom Ornamental Diamond Border */
+.olm-shell-winner__axis {
+  padding: 6px 0 38px 0;
+}
+
+[data-olm-tier="compact-mobile"] .olm-shell-winner__axis,
+[data-olm-tier="compact"] .olm-shell-winner__axis,
+[data-olm-tier="desktop-std"] .olm-shell-winner__axis {
+  padding: 4px 0 36px 0;
+}
+
+.olm-shell-winner .olm-shell-colophon,
+#olm-winner .olm-shell-colophon {
+  margin-bottom: 6px;
+  padding: 2px 10px;
+  background-color: var(--ol-abyss);
+}

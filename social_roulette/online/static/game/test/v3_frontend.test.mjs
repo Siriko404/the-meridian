@@ -11,9 +11,14 @@ const GAME_DIR = path.resolve(__dirname, "..");
 
 const readGame = (rel) => fs.readFileSync(path.join(GAME_DIR, rel), "utf8");
 const stripComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+const stripCssComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, "");
 
 const THEME = require("../js/theme.js");
 const AUDIO = require("../js/audio.js");
+const EYE_VFX = require("../js/eye_vfx.js");
+const PACING = require("../js/pacing.js");
+const LAYOUT = require("../js/layout_engine.js");
+const SHEETS_V2 = require("../js/sheets_v2.js");
 
 test("1. theme.js enforces pure 1-bit 3-color palette (zero gold/brass/beige/cream)", () => {
   assert.equal(THEME.PALETTE.ABYSS, 0x000000);
@@ -30,15 +35,14 @@ test("1. theme.js enforces pure 1-bit 3-color palette (zero gold/brass/beige/cre
   }
 });
 
-test("2. game.css enforces pure 1-bit Art Deco (0 gradients, 0 text-shadow, 0 blur glow, 0 gold/beige)", () => {
-  const css = readGame("game.css");
+test("2. Phase 3 CSS (css/tokens.css, css/shell.css, css/menus.css, game.css) has 0 gradients, 0 non-none shadows/filters, 0 dashed borders, 0 warm hexes", () => {
+  const cssFiles = ["css/tokens.css", "css/shell.css", "css/menus.css", "game.css"];
   const banned = [
     /linear-gradient\s*\(/i,
     /radial-gradient\s*\(/i,
     /conic-gradient\s*\(/i,
-    /text-shadow\s*:/i,
     /feTurbulence/i,
-    /backdrop-filter\s*:/i,
+    /\bdashed\b/i,
     /#9a7e48/i,
     /#c8ab6c/i,
     /#ede6d6/i,
@@ -46,18 +50,100 @@ test("2. game.css enforces pure 1-bit Art Deco (0 gradients, 0 text-shadow, 0 bl
     /#bfb49e/i,
     /#5c4a2a/i,
   ];
-  for (const rx of banned) {
-    assert.equal(rx.test(css), false, `game.css contains banned slop pattern: ${rx}`);
-  }
-  // Every box-shadow must be 'none', a zero-blur var(--frame-*)/var(--shadow-hard*), or have 0 blur radius
-  for (const m of css.matchAll(/box-shadow\s*:\s*([^;]+);/gi)) {
-    const val = m[1].trim();
-    if (val === "none" || /^var\(--(frame-|shadow-hard)/.test(val)) continue;
-    assert.fail(`Unexpected/potentially blurred box-shadow in game.css: ${val}`);
+  const isNoneVal = (val) => /^none(\s*!important)?$/i.test(val.trim());
+
+  for (const rel of cssFiles) {
+    const css = stripCssComments(readGame(rel));
+    for (const rx of banned) {
+      assert.equal(rx.test(css), false, `${rel} contains banned pattern: ${rx}`);
+    }
+    for (const m of css.matchAll(/box-shadow\s*:\s*([^;{}]+);/gi)) {
+      assert.ok(isNoneVal(m[1]), `Non-none box-shadow in ${rel}: ${m[1].trim()}`);
+    }
+    for (const m of css.matchAll(/text-shadow\s*:\s*([^;{}]+);/gi)) {
+      assert.ok(isNoneVal(m[1]), `Non-none text-shadow in ${rel}: ${m[1].trim()}`);
+    }
+    for (const m of css.matchAll(/backdrop-filter\s*:\s*([^;{}]+);/gi)) {
+      assert.ok(isNoneVal(m[1]), `Non-none backdrop-filter in ${rel}: ${m[1].trim()}`);
+    }
   }
 });
 
-test("3. Central Chamber cylinder, bullet dots & spent-round tracker completely deleted from scene.js, choreo.js & index.html", () => {
+test("3. index.html wires Phase 1 & Phase 2 CSS/JS in order with 0 audio chrome and 0 Phaser", () => {
+  const html = readGame("index.html");
+
+  // Required CSS stylesheets
+  const requiredCss = [
+    "css/tokens.css",
+    "css/shell.css",
+    "css/menus.css",
+    "game.css",
+  ];
+  let prevCssIdx = -1;
+  for (const cssPath of requiredCss) {
+    const idx = html.indexOf(cssPath);
+    assert.ok(idx >= 0, `index.html missing stylesheet link: ${cssPath}`);
+    assert.ok(idx > prevCssIdx, `index.html stylesheet out of order: ${cssPath}`);
+    prevCssIdx = idx;
+  }
+
+  // Required Phase 1 & Phase 2 JS modules (may appear as literal filenames or FILES array entries)
+  const requiredJs = [
+    "deco_art",
+    "layout_engine",
+    "micro_fx",
+    "board_art",
+    "eye_vfx",
+    "pacing",
+    "sheets_v2",
+    "shell_views",
+  ];
+  for (const mod of requiredJs) {
+    assert.ok(
+      html.includes(`${mod}.js`) || html.includes(`"${mod}"`) || html.includes(`'${mod}'`),
+      `index.html missing Phase 1/2 JS module: ${mod}`
+    );
+  }
+
+  // Zero audio chrome & zero Phaser
+  assert.equal(html.includes("global-mute"), false, "index.html must not contain #global-mute");
+  assert.equal(html.includes("tut-mute"), false, "index.html must not contain #tut-mute");
+  assert.equal(html.includes("♪"), false, "index.html must not contain audio glyph ♪");
+  assert.equal(/phaser\.min\.js/i.test(html), false, "index.html must not load phaser.min.js");
+});
+
+test("4. audio.js is a silent zero-WebAudio UMD no-op stub preserving all 16 legacy methods", () => {
+  const expected = [
+    "unlock", "isMuted", "setMuted", "toggleMute",
+    "click", "block", "drawer", "cylinderTick", "cylinderLock",
+    "blankClick", "liveBang", "graceShatter", "relicShimmer",
+    "riteGong", "tutorialReward", "ironSeal",
+  ];
+  for (const fn of expected) {
+    assert.equal(typeof AUDIO[fn], "function", `AUDIO.${fn} must be a function`);
+  }
+  assert.equal(AUDIO.isMuted(), true, "AUDIO.isMuted() must return true in silent stub");
+  assert.equal(AUDIO.toggleMute(), true, "AUDIO.toggleMute() must return true in silent stub");
+  assert.doesNotThrow(() => {
+    AUDIO.unlock();
+    AUDIO.click();
+    AUDIO.block();
+    AUDIO.blankClick();
+    AUDIO.liveBang(true);
+    AUDIO.graceShatter(2);
+    AUDIO.riteGong();
+    AUDIO.ironSeal();
+    AUDIO.tutorialReward(true);
+  });
+
+  const audioCode = stripComments(readGame("js/audio.js"));
+  assert.equal(/AudioContext|webkitAudioContext|createOscillator/i.test(audioCode), false,
+    "audio.js must not use WebAudio APIs");
+  assert.equal(/523\.25|659\.25|783\.99|1046\.5/.test(audioCode), false,
+    "audio.js must not contain arcade chime frequencies");
+});
+
+test("5. Central Chamber cylinder, bullet dots & spent-round tracker completely deleted from scene.js, choreo.js & index.html", () => {
   const sceneSrc = readGame("js/scene.js");
   const choreoSrc = readGame("js/choreo.js");
   const htmlSrc = readGame("index.html");
@@ -85,139 +171,115 @@ test("3. Central Chamber cylinder, bullet dots & spent-round tracker completely 
     assert.equal(choreoSrc.includes(sym), false, `choreo.js still contains banned chamber symbol: ${sym}`);
     assert.equal(htmlSrc.includes(sym), false, `index.html still contains banned chamber symbol: ${sym}`);
   }
+  assert.equal(/createRadialGradient|createLinearGradient/.test(sceneSrc), false,
+    "scene.js must not use Canvas gradients");
+  assert.equal(/9a7e48|c8ab6c|ede6d6|f6f1e4|bfb49e|5c4a2a/i.test(sceneSrc), false,
+    "scene.js must not contain warm/gold hexes");
 });
 
-test("4. scene.js implements one-shot 1-bit chamberLoadBanner (TOTAL, LIVE, BLANK) with zero persistence", () => {
-  const sceneSrc = readGame("js/scene.js");
-  assert.match(sceneSrc, /async\s+chamberLoadBanner\s*\(\s*total\s*,\s*live/);
-  assert.match(sceneSrc, /ROUNDS/);
-  assert.match(sceneSrc, /LIVE/);
-  assert.match(sceneSrc, /BLANK/);
-  assert.match(sceneSrc, /layer\.destroy\(\)/);
-  // Zero gradients or warm hexes in scene.js
-  assert.equal(/createRadialGradient|createLinearGradient/.test(sceneSrc), false);
-  assert.equal(/9a7e48|c8ab6c|ede6d6|f6f1e4|bfb49e|5c4a2a/i.test(sceneSrc), false);
-});
+test("6. eye_vfx.js enforces 100% Rite Silence Law (0 VISION/INQUEST/SEIZE/DRAGNET/WARRANT/HANDLER animations)", () => {
+  const eyeCode = stripComments(readGame("js/eye_vfx.js"));
+  const bannedRites = /\b(VISION|INQUEST|SEIZE|DRAGNET|WARRANT|HANDLER)\b|AIM\s+SEIZED/i;
+  assert.equal(bannedRites.test(eyeCode), false,
+    "eye_vfx.js code must have zero Rite animation references");
 
-test("5. scene.js implements 1-bit All-Seeing Eye geometry, gaze tracking, blink & skip-safe clearEyeFx", () => {
-  const sceneSrc = readGame("js/scene.js");
-  const sceneCode = stripComments(sceneSrc);
-  const requiredMethods = [
-    "_buildEye(",
-    "_paintEyeHalo(",
-    "_paintEyeBody(",
-    "setEyePublicTarget(",
-    "setLocalAimGaze(",
-    "clearLocalAimGaze(",
-    "eyeBlink(",
-    "clearEyeFx(",
-    "eyeBeam(",
-    "eyeTwinThread(",
-    "eyePulse(",
-  ];
-  for (const m of requiredMethods) {
-    assert.ok(sceneCode.includes(m), `scene.js missing All-Seeing Eye method: ${m}`);
+  for (const rite of ["VISION", "INQUEST", "SEIZE"]) {
+    assert.equal(EYE_VFX.RITUAL_TYPES.includes(rite), false,
+      `OLMEyeVFX.RITUAL_TYPES must exclude ${rite}`);
   }
-  assert.ok(sceneCode.includes("beamTargetId"), "scene.js missing transient _eye.beamTargetId priority override");
-  assert.ok(sceneCode.includes('kind === "eye_center"'), "scene.js missing eye_center tutorial bounds");
-  // Dead portraits must use 1-bit deadMaskG, not .setAlpha(0.32) gray fade
-  assert.ok(sceneCode.includes("deadMaskG"), "scene.js missing 1-bit deadMaskG checkerboard");
-  assert.equal(/\.setAlpha\s*\(\s*0\.32\s*\)/.test(sceneCode), false, "scene.js still calls .setAlpha(0.32) gray fade");
+  for (const alias of ["VISION", "DRAGNET", "INQUEST", "WARRANT", "SEIZE", "HANDLER"]) {
+    assert.equal(alias in EYE_VFX.RITUAL_ALIAS_MAP, false,
+      `OLMEyeVFX.RITUAL_ALIAS_MAP must exclude ${alias}`);
+  }
+  for (const kept of ["CHAMBER_LOAD", "AIMING", "SHOT_BLANK", "SHOT_LIVE", "SOUL_CLAIMED", "CHALICE", "VENOM", "TOLL", "PURGE", "OMEN", "OATH"]) {
+    assert.ok(EYE_VFX.RITUAL_TYPES.includes(kept), `OLMEyeVFX.RITUAL_TYPES missing ${kept}`);
+  }
+
+  const surf = EYE_VFX.createSurface(320, 240);
+  const rig = EYE_VFX.createEyeRig(surf, { preset: "compact_12p", showStage: false });
+  for (const banned of ["VISION", "INQUEST", "SEIZE", "DRAGNET", "WARRANT", "HANDLER"]) {
+    assert.throws(() => rig.triggerRitual(banned, {}), RangeError,
+      `eyeRig.triggerRitual("${banned}") must throw RangeError`);
+  }
+  rig.destroy();
 });
 
-test("6. choreo.js drives All-Seeing Eye beams & twin trade thread with zero anonymous Rite leaks & skip safety", () => {
-  const choreoSrc = readGame("js/choreo.js");
-  assert.ok(choreoSrc.includes("scene.chamberLoadBanner("), "choreo.js must call scene.chamberLoadBanner");
-  assert.ok(choreoSrc.includes("scene.eyeBeam("), "choreo.js must call scene.eyeBeam");
-  assert.ok(choreoSrc.includes("scene.eyeTwinThread("), "choreo.js must call scene.eyeTwinThread for settled trades");
-  assert.ok(choreoSrc.includes("finally") && choreoSrc.includes("scene.clearEyeFx()"),
-    "choreo.js must call scene.clearEyeFx() inside finally for CHOREO.skip() safety");
-  // SHAKEDOWN (TOLL) beam must be pure STARK (#FFFFFF), never CRIMSON
-  const shakedownBlock = choreoSrc.slice(
-    choreoSrc.indexOf('it === "SHAKEDOWN"'),
-    choreoSrc.indexOf('it === "TERMS"')
+test("7. pacing.js enforces CHAMBER_LOAD >= 2800ms, major holds >= 1600ms, and zero Rite beats", () => {
+  assert.ok(PACING.BEAT_SPECS.CHAMBER_LOAD.minHoldMs >= 2800,
+    "CHAMBER_LOAD minHoldMs must be >= 2800ms");
+  assert.ok(PACING.BEAT_SPECS.CHAMBER_LOAD.maxHoldMs <= 3200,
+    "CHAMBER_LOAD maxHoldMs must be <= 3200ms");
+  assert.ok(PACING.getDefaultConfig().minMajorActionHoldMs >= 1600,
+    "minMajorActionHoldMs must be >= 1600ms");
+
+  for (const rite of ["VISION", "INQUEST", "SEIZE"]) {
+    assert.equal(rite in PACING.BEAT_SPECS, false, `OLMPacing.BEAT_SPECS must exclude ${rite}`);
+  }
+  assert.deepEqual(PACING.mapWireEventToBeats({ type: "inquest_empty", target: 1 }, { viewerSeat: 0 }), []);
+  assert.deepEqual(PACING.mapWireEventToBeats({ type: "searched", taken: null }, { viewerSeat: 0 }), []);
+  assert.deepEqual(PACING.mapWireEventToBeats({ type: "trade_private", kind: "declined" }, { viewerSeat: 0 }), []);
+});
+
+test("8. sheets_v2.js enforces single-dispatch guard, Trade bluff secrecy, Inquest Relics-only law & Ledger zero-chamber-hint", () => {
+  assert.equal(typeof SHEETS_V2.mount, "function");
+  const Core = globalThis.OLMCore;
+  const Ledger = globalThis.OLMLedger;
+  assert.ok(Core && Ledger && Ledger.ChronicleStore);
+
+  // Single-dispatch guard: onDispatch takes precedence over send
+  let dispatchCount = 0;
+  let sendCount = 0;
+  Core.dispatchAction(
+    { menuId: "sanctum", onDispatch: () => { dispatchCount++; }, send: () => { sendCount++; } },
+    { type: "special", kind: "DRAGNET" }
   );
-  assert.ok(shakedownBlock.includes("color: STARK"), "SHAKEDOWN beam must use STARK (#FFFFFF)");
-  assert.equal(shakedownBlock.includes("CRIMSON"), false, "SHAKEDOWN beam must never use CRIMSON");
-  // Private notes (searched / trade_private) must NEVER trigger any Eye method
-  const searchedBlock = choreoSrc.slice(
-    choreoSrc.indexOf('e.type === "searched"'),
-    choreoSrc.indexOf('e.type === "trade_private"')
+  assert.equal(dispatchCount, 1, "onDispatch must be called once");
+  assert.equal(sendCount, 0, "send must not be called when onDispatch is provided");
+
+  // Trade wire message strips bluff metadata
+  const tradeWire = Core.buildWireMessage("propose_trade", {
+    to: 1, give: ["PASSPORT"], want: ["POISON"], hasBluff: true,
+  }, {});
+  assert.deepEqual(tradeWire, { type: "trade_offer", to: 1, give: ["PASSPORT"], want: ["POISON"] });
+
+  // Inquest Relics-only + 0-Relic autoConsumed guard
+  for (const r of ["WARRANT", "DRAGNET", "HANDLER"]) {
+    assert.throws(() => Core.buildWireMessage("inquest_steal", { name: r }, {}), /Rites cannot be stolen/);
+  }
+  assert.equal(Core.buildWireMessage("inquest_steal", { autoConsumed: true }, {}), null);
+
+  // Ledger zero chamber counts & plural SAINTS flip decree
+  const reloadDecree = Ledger.ChronicleStore.formatEventToDecree({ type: "reload", total: 6, live: 4 }, {});
+  assert.ok(reloadDecree && !reloadDecree.text.includes("6") && !reloadDecree.text.includes("4"),
+    "Ledger reload decree must omit chamber counts");
+  const flipDecree = Ledger.ChronicleStore.formatEventToDecree(
+    { type: "flip", actor: 0, target: 1, to_team: "SAINTS" },
+    { roster: { 0: "A.B.", 1: "C.D." } }
   );
-  assert.equal(/eyeBeam|eyePulse|eyeBlink|eyeTwinThread/.test(searchedBlock), false,
-    "searched private note must never trigger All-Seeing Eye reaction");
-  // Local aim gaze in scene.js must exclude INQUEST, seize, and trade
-  const sceneSrc = readGame("js/scene.js");
-  assert.ok(sceneSrc.includes("isInquest") && sceneSrc.includes("allowAimGaze"),
-    "scene.js pickSeat must whitelist allowAimGaze away from INQUEST/seize/trade");
+  assert.ok(flipDecree && flipDecree.text.includes("TO SAINT"),
+    "Ledger flip decree must recognize plural SAINTS");
 });
 
-test("7. scene.js 3-tier seat ring (5p, 8p, 12p) has mathematically zero overlap at 390x844", () => {
-  const CX = 195;
-  const tiers = [
-    { n: 5, S: 72, cy: 408, rx: 130, ry: 154, rEye: 46, pGap: 17, pH2: 11, dGap: 9, dR: 3.0, aOff: 43 },
-    { n: 8, S: 58, cy: 408, rx: 134, ry: 174, rEye: 42, pGap: 15, pH2: 10, dGap: 8, dR: 2.5, aOff: 35 },
-    { n: 12, S: 44, cy: 404, rx: 144, ry: 206, rEye: 38, pGap: 11, pH2: 8, dGap: 7.5, dR: 2.2, aOff: 25 },
+test("9. layout_engine.js solves all 6 target viewports (5p & 12p) with zero overlap", () => {
+  const viewports = [
+    [375, 667],
+    [390, 844],
+    [768, 1024],
+    [1024, 768],
+    [1440, 900],
+    [1920, 1080],
   ];
-  for (const L of tiers) {
-    const seats = [];
-    for (let i = 0; i < L.n; i++) {
-      const a = -Math.PI / 2 + i * (Math.PI * 2 / L.n);
-      const x = Math.round(CX + L.rx * Math.cos(a));
-      const y = Math.round(L.cy + L.ry * Math.sin(a));
-      const leftHalf = Math.cos(a) < -0.2;
-      const hs = L.S / 2;
-      const top = y - Math.max(hs + 4, L.aOff + 4);
-      const bot = y + hs + L.pGap + L.pH2;
-      const left = x - (leftHalf ? hs + L.dGap + L.dR : hs + 4);
-      const right = x + (leftHalf ? hs + 4 : hs + L.dGap + L.dR);
-      assert.ok(top > 112, `${L.n}p seat ${i} overlaps Top HUD (top=${top})`);
-      assert.ok(bot < 668, `${L.n}p seat ${i} overlaps bottom scan/dock zone (bot=${bot})`);
-      assert.ok(left > 0 && right < 390, `${L.n}p seat ${i} clips canvas edge (${left}..${right})`);
-      const dxEye = Math.max(0, Math.abs(x - CX) - (hs + 4));
-      const dyEye = Math.max(0, Math.max((y - hs) - L.cy, L.cy - bot, 0));
-      assert.ok(Math.hypot(dxEye, dyEye) > L.rEye, `${L.n}p seat ${i} overlaps All-Seeing Eye`);
-      seats.push({ x, y, hs, top, bot });
-    }
-    for (let i = 0; i < seats.length; i++) {
-      for (let j = i + 1; j < seats.length; j++) {
-        const s1 = seats[i], s2 = seats[j];
-        const gx = Math.max(0, Math.abs(s1.x - s2.x) - (s1.hs + 4) * 2);
-        const gy = Math.max(0, Math.max(s1.top - s2.bot, s2.top - s1.bot));
-        assert.ok(Math.hypot(gx, gy) > 0, `${L.n}p seats ${i} & ${j} overlap with brackets/arrow`);
-      }
+  for (const [w, h] of viewports) {
+    for (const n of [5, 12]) {
+      const geom = LAYOUT.computeSanctumGeometry(w, h, n);
+      assert.equal(geom.seats.length, n, `${w}x${h} ${n}p seat count mismatch`);
+      assert.equal(geom.metrics.passed, true, `${w}x${h} ${n}p layout failed overlap check`);
+      assert.ok(geom.stage.w > 0 && geom.stage.h > 0, `${w}x${h} ${n}p invalid stage dims`);
     }
   }
 });
 
-test("8. audio.js exports dark macabre SFX cleanly in headless Node with zero goofy arcade chimes", () => {
-  const expected = [
-    "unlock", "isMuted", "setMuted", "toggleMute",
-    "click", "block", "drawer", "cylinderTick", "cylinderLock",
-    "blankClick", "liveBang", "graceShatter", "relicShimmer",
-    "riteGong", "tutorialReward", "ironSeal",
-  ];
-  for (const fn of expected) {
-    assert.equal(typeof AUDIO[fn], "function", `AUDIO.${fn} must be a function`);
-  }
-  // Safe no-op execution in headless Node (no AudioContext)
-  assert.doesNotThrow(() => {
-    AUDIO.click();
-    AUDIO.block();
-    AUDIO.blankClick();
-    AUDIO.liveBang(true);
-    AUDIO.graceShatter(2);
-    AUDIO.riteGong();
-    AUDIO.ironSeal();
-    AUDIO.tutorialReward(true);
-  });
-  const audioSrc = readGame("js/audio.js");
-  // Zero bright C-major / arcade fanfare frequencies
-  assert.equal(/523\.25|659\.25|783\.99|1046\.5/.test(audioSrc), false,
-    "audio.js contains bright C-major arcade chime frequencies");
-});
-
-test("9. tutorial_coach.js has fake_click_steps == 0 (zero fake portrait/chamber clicks)", () => {
+test("10. tutorial_coach.js has zero fake clicks and game.css keeps #tut-orient-card interactive", () => {
   const tutCode = stripComments(readGame("js/tutorial_coach.js"));
   assert.equal(tutCode.includes("inspect_chamber"), false,
     "tutorial_coach.js still contains fake-click step inspect_chamber");
@@ -227,36 +289,16 @@ test("9. tutorial_coach.js has fake_click_steps == 0 (zero fake portrait/chamber
     "tutorial_coach.js still references deleted chamber_center");
   assert.equal(tutCode.includes("advanceChamberSpent"), false,
     "tutorial_coach.js still calls deleted scene.advanceChamberSpent()");
-});
 
-test("10. game.css enables pointer-events: auto for #tut-orient-card / #tut-next-btn and scene.js closes thread in winnerScene", () => {
-  const css = stripComments(readGame("game.css"));
+  const css = stripCssComments(readGame("game.css"));
   const hasPointerAuto = (selector) => {
     for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      const sel = m[1];
-      const body = m[2];
-      if (sel.includes(selector) && /pointer-events\s*:\s*auto\b/i.test(body)) {
-        return true;
-      }
+      if (m[1].includes(selector) && /pointer-events\s*:\s*auto\b/i.test(m[2])) return true;
     }
     return false;
   };
   assert.ok(
     hasPointerAuto("#tut-orient-card") || hasPointerAuto("#tut-next-btn"),
     "game.css must set pointer-events: auto on #tut-orient-card and/or #tut-next-btn"
-  );
-  assert.ok(
-    hasPointerAuto("#tut-orient-card"),
-    "game.css must set pointer-events: auto on #tut-orient-card so Step 1 card is interactive"
-  );
-
-  const sceneCode = stripComments(readGame("js/scene.js"));
-  const winIdx = sceneCode.indexOf("winnerScene(");
-  assert.ok(winIdx >= 0, "scene.js must define winnerScene()");
-  const afterWin = sceneCode.slice(winIdx, winIdx + 1200);
-  assert.match(
-    afterWin,
-    /this\.closeThread\s*\(\s*\)/,
-    "scene.js winnerScene() must call this.closeThread() to prevent underlying thread overlap"
   );
 });

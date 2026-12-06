@@ -4,7 +4,7 @@
  * - Steps 2-9 spotlight & gate ONLY 100% real interactive in-game controls.
  * - Portrait picking (pick_seat:*) is strictly guarded on th && th._picking === true.
  * - Multi-row bounds for OFFER, CONVERT/TOLL PAY, RITES (VISION+INQUEST), and INQUEST TAKE.
- * - Always allows ◂ BACK, ✕ CANCEL/CLOSE, EXIT, SKIP, ♪ MUTE, and ? CODEX. */
+ * - Always allows ◂ BACK, ✕ CANCEL/CLOSE, EXIT, SKIP, and ? CODEX. */
 (function (global) {
   "use strict";
 
@@ -69,7 +69,6 @@
       enterReal: $("tut-enter-real"),
       skipBtn: $("tut-skip"),
       exitBtn: $("tut-exit"),
-      muteBtn: $("tut-mute"),
       codexBtn: $("tut-codex"),
     };
   }
@@ -78,20 +77,11 @@
     return !!(_busy || global.__busy);
   }
 
-  function _syncMuteBtn() {
-    const btn = $("tut-mute");
-    if (!btn) return;
-    const muted = !!(global.AUDIO && global.AUDIO.isMuted && global.AUDIO.isMuted());
-    btn.textContent = muted ? "✕" : "♪";
-    btn.setAttribute("aria-pressed", muted ? "true" : "false");
-  }
-
   function _showReward(msg, isFinal) {
     const el = $("tut-reward");
     if (!el || !msg) return;
     el.textContent = msg;
     el.classList.add("on");
-    if (global.AUDIO && global.AUDIO.tutorialReward) global.AUDIO.tutorialReward(!!isFinal);
     clearTimeout(_rewardTimer);
     _rewardTimer = setTimeout(() => { el.classList.remove("on"); }, 1800);
   }
@@ -102,7 +92,6 @@
     ring.classList.remove("nudge");
     void ring.offsetWidth;
     ring.classList.add("nudge");
-    if (global.AUDIO && global.AUDIO.block) global.AUDIO.block();
     setTimeout(() => { ring.classList.remove("nudge"); }, 340);
   }
 
@@ -359,7 +348,6 @@
       btn.style.marginLeft = "10px";
       btn.textContent = "CONTINUE ▸";
       btn.addEventListener("click", () => {
-        if (global.AUDIO && global.AUDIO.click) global.AUDIO.click();
         if (_tut) _sendReportAckOnce(_tut.step_id, _tut.step);
       });
     }
@@ -387,7 +375,6 @@
         : ("WATCHING · " + step + "/" + total);
     }
     if (el.skipBtn) el.skipBtn.classList.toggle("hidden", !canControl);
-    _syncMuteBtn();
     _updateProgressRail(step, total);
 
     // Spectator mode OR active choreography (CHOREO.setup / shot animation): calm header only (Fix T-05)
@@ -575,7 +562,7 @@
 
     const targetEl = e.target;
     if (targetEl && targetEl.closest && targetEl.closest(
-      "#tut-skip, #tut-exit, #tut-mute, #tut-codex, #tut-next-btn, #tut-continue-btn, #tut-enter-real, #rulesmodal, #rulesclose, #chatclose"
+      "#tut-skip, #tut-exit, #tut-codex, #tut-next-btn, #tut-continue-btn, #tut-enter-real, #olm-sheets-mount, #olm-sheets-root, #rulesmodal, #rulesclose, #chatclose"
     )) {
       return;
     }
@@ -638,41 +625,33 @@
     const el = _els();
     if (el.nextBtn) {
       el.nextBtn.addEventListener("click", () => {
-        if (global.AUDIO && global.AUDIO.click) global.AUDIO.click();
         if (_tut && _callbacks.onAck) _callbacks.onAck(_tut.step_id, _tut.step);
       });
     }
     if (el.skipBtn) {
       el.skipBtn.addEventListener("click", () => {
-        if (global.AUDIO && global.AUDIO.click) global.AUDIO.click();
         if (_callbacks.onSkip) _callbacks.onSkip();
       });
     }
     if (el.exitBtn) {
       el.exitBtn.addEventListener("click", () => {
-        if (global.AUDIO && global.AUDIO.click) global.AUDIO.click();
         if (_callbacks.onExit) _callbacks.onExit();
       });
     }
     if (el.enterReal) {
       el.enterReal.addEventListener("click", () => {
         if (el.enterReal.disabled) return;
-        if (global.AUDIO && global.AUDIO.tutorialReward) global.AUDIO.tutorialReward(true);
         if (_callbacks.onComplete) _callbacks.onComplete();
-      });
-    }
-    if (el.muteBtn) {
-      el.muteBtn.addEventListener("click", () => {
-        if (global.AUDIO && global.AUDIO.toggleMute) global.AUDIO.toggleMute();
-        _syncMuteBtn();
-        if (_scene && _scene._paintMuteBtn) _scene._paintMuteBtn();
       });
     }
     if (el.codexBtn) {
       el.codexBtn.addEventListener("click", () => {
-        if (global.AUDIO && global.AUDIO.click) global.AUDIO.click();
-        const modal = $("rulesmodal");
-        if (modal) modal.classList.add("on");
+        if (_callbacks.onCodex) {
+          _callbacks.onCodex();
+        } else {
+          const modal = $("rulesmodal");
+          if (modal) modal.classList.add("on");
+        }
       });
     }
   }
@@ -741,7 +720,11 @@
     };
   }
 
-  const TUTORIAL_COACH = { init, update, setBusy, getDebugState };
+  function hide() {
+    update(null, null);
+  }
+
+  const TUTORIAL_COACH = { init, update, hide, setBusy, getDebugState };
   global.TUTORIAL_COACH = TUTORIAL_COACH;
   if (typeof module !== "undefined" && module.exports) module.exports = TUTORIAL_COACH;
 })(typeof window !== "undefined" ? window : globalThis);

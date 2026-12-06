@@ -1,786 +1,53 @@
-/* ONE LAST MERCY — Pure 1-Bit Minimal Art Deco x Dark Macabre Stylesheet.
- * EXACT 3-COLOR PALETTE ONLY: #000000 (ABYSS), #FFFFFF (STARK), #C8102E (ARTERIAL).
- * ARTERIAL (#C8102E) is STRICTLY forbidden outside lethal/blood/danger/live threat.
- * ZERO gold/brass/beige/cream/gray. ZERO gradients. ZERO blurred shadows or glows. */
-:root {
-  /* === THE 3 SACRED COLORS === */
-  --abyss:    #000000;
-  --stark:    #ffffff;
-  --arterial: #c8102e;
+/* ============================================================================
+ * ONE LAST MERCY — Phase 3 Scoped Compatibility Layer (game.css)
+ * Loaded AFTER tokens.css -> shell.css -> menus.css.
+ *
+ * Strictly scoped to #banner (monochrome toast) and #tut-* (tutorial coach).
+ * ZERO bare element resets (html/body/button/input), ZERO CSS gradients,
+ * ZERO blur/non-none box-shadow, ZERO dashed borders, ZERO warm/gold colors,
+ * ZERO #FFF in locked cards, ZERO --pat-bayer-6, ZERO audio chrome.
+ * ============================================================================ */
 
-  /* === TYPOGRAPHY (ZERO-CDN LOCAL ART DECO CONDENSED + TABULAR MONO) === */
-  --font-deco: 'DIN Condensed', 'Liberation Sans Narrow', 'Nimbus Sans Narrow',
-               'DejaVu Sans Condensed', 'Arial Narrow', 'URW Gothic', sans-serif;
-  --font-mono: 'SFMono-Regular', ui-monospace, 'Cascadia Mono', 'DejaVu Sans Mono',
-               'Liberation Mono', Consolas, Menlo, monospace;
-
-  /* === ARCHITECTURAL LINE & FRAME METRICS (ZERO BLUR, ZERO RADIUS) === */
-  --hair:      1px;
-  --beam:      2px;
-  --radius:    0px;
-
-  --frame-double:      inset 0 0 0 3px var(--abyss), inset 0 0 0 4px var(--stark);
-  --frame-double-red:  inset 0 0 0 3px var(--abyss), inset 0 0 0 4px var(--arterial);
-  --frame-stepped:     0 0 0 2px var(--abyss), 0 0 0 3px var(--stark);
-  --frame-stepped-inv: 0 0 0 2px var(--stark), 0 0 0 3px var(--abyss);
-  --frame-stepped-red: 0 0 0 2px var(--abyss), 0 0 0 3px var(--arterial);
-  --shadow-hard:       4px 4px 0 0 var(--stark);
-  --shadow-hard-inv:   4px 4px 0 0 var(--abyss);
-
-  /* === VERIFIED 1-BIT BAYER 4x4 & WOODCUT PNG TILES (image-rendering: pixelated) === */
-  --pat-bayer-6:      url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEElEQVR42mP4////fwbKAAAFTQP9WrSM+QAAAABJRU5ErkJggg==");
-  --pat-bayer-12:     url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEklEQVR42mP4////fwaiAE6VAGLvB/k5O0GQAAAAAElFTkSuQmCC");
-  --pat-bayer-25:     url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAF0lEQVR42mP4////fwYGBgYYjQkIqgAAxZoP8cN+oGwAAAAASUVORK5CYII=");
-  --pat-bayer-50-w:   url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAHUlEQVR42mP4////fwYGBgYYzYDM+f///38GgioAPEAf4UjtBsUAAAAASUVORK5CYII=");
-  --pat-bayer-50-k:   url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAF0lEQVR42mNgYGD4zwABMBqF85+BoAoAA08H+RlSWn0AAAAASUVORK5CYII=");
-  --pat-bayer-25-r:   url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAFklEQVR42mM4IaD3n4GBgQFGYwKCKgBmRwgVBLVmiwAAAABJRU5ErkJggg==");
-  --pat-woodcut-w:    url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEklEQVR42mP4////fwZ0QJogAB5CD/FUe81zAAAAAElFTkSuQmCC");
-  --pat-woodcut-k:    url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEklEQVR42mNgYGD4z4AFkCAIAIHCA/3+fW6gAAAAAElFTkSuQmCC");
-  --pat-deco-lattice: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAJklEQVR42mNgQAL/////z4ALwCSxKkIXROHjMhavIrzWEOVQkgAAHnQv0fXfaBEAAAAASUVORK5CYII=");
-
-  /* === STEPPED ART DECO ZIGGURAT CORNER BRACKETS (16x16 CRISP 1-BIT SVG) === */
-  --deco-corner-tl:   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23ffffff' d='M0 0h16v2H2v14H0V0zm4 4h8v1H5v7H4V4zm3 3h2v2H7V7z'/%3E%3C/svg%3E");
-  --deco-corner-tr:   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23ffffff' d='M0 0h16v16h-2V2H0V0zm4 4h8v8h-1V5H4V4zm3 3h2v2H7V7z'/%3E%3C/svg%3E");
-  --deco-corner-bl:   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23ffffff' d='M0 0h2v14h14v2H0V0zm4 4h1v7h7v1H4V4zm3 3h2v2H7V7z'/%3E%3C/svg%3E");
-  --deco-corner-br:   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23ffffff' d='M14 0h2v16H0v-2h14V0zm-3 4h1v8H4v-1h7V4zM7 7h2v2H7V7z'/%3E%3C/svg%3E");
-
-  /* === LETHAL-ONLY STEPPED ART DECO CORNERS (STRICTLY #C8102E) === */
-  --deco-corner-tl-r: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23c8102e' d='M0 0h16v2H2v14H0V0zm4 4h8v1H5v7H4V4zm3 3h2v2H7V7z'/%3E%3C/svg%3E");
-  --deco-corner-tr-r: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23c8102e' d='M0 0h16v16h-2V2H0V0zm4 4h8v8h-1V5H4V4zm3 3h2v2H7V7z'/%3E%3C/svg%3E");
-  --deco-corner-bl-r: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23c8102e' d='M0 0h2v14h14v2H0V0zm4 4h1v7h7v1H4V4zm3 3h2v2H7V7z'/%3E%3C/svg%3E");
-  --deco-corner-br-r: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23c8102e' d='M14 0h2v16H0v-2h14V0zm-3 4h1v8H4v-1h7V4zM7 7h2v2H7V7z'/%3E%3C/svg%3E");
-
-  /* === PIXEL ART DECO SUNBURST CREST & CHEVRON DIVIDER (CRISP 1-BIT SVG) === */
-  --deco-sunburst:      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='14' viewBox='0 0 64 14' shape-rendering='crispEdges'%3E%3Cpath fill='%23ffffff' d='M31 0h2v10h-2V0zm-5 3h2v7h-2V3zm10 0h2v7h-2V3zm-10 5h-4v2h4V8zm16 0h4v2h-4V8zm-20 4h32v2H16v-2zM8 13h48v1H8v-1z'/%3E%3C/svg%3E");
-  --deco-divider-crest: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='9' viewBox='0 0 48 9' shape-rendering='crispEdges'%3E%3Crect x='14' y='0' width='20' height='9' fill='%23000000'/%3E%3Cpath fill='%23ffffff' d='M23 0h2v1h2v1h2v1h2v3h-2v1h-2v1h-2v1h-2V8h-2V7h-2V6h-2V3h2V2h2V1h2V0zm0 3v3h2V3h-2zM6 2h2v1H6V2zm2 1h2v1H8V3zm2 1h2v1h-2V4zM8 5h2v1H8V5zM6 6h2v1H6V6zm34-4h2v1h-2V2zm-2 1h2v1h-2V3zm-2 1h2v1h-2V4zm2 1h2v1h-2V5zm2 1h2v1h-2V6z'/%3E%3C/svg%3E");
-
-  /* === SNAPPY MECHANICAL TIMING === */
-  --ease-snap: cubic-bezier(0.2, 0, 0, 1);
-}
-
-*, *::before, *::after {
-  box-sizing: border-box;
-  border-radius: 0;
-  outline-color: var(--stark);
-}
-
-::selection {
-  background: var(--stark);
-  color: var(--abyss);
-}
-
-html, body {
-  margin: 0;
-  padding: 0;
-  height: 100svh;
-  width: 100%;
-  position: fixed;
-  inset: 0;
-  overflow: hidden;
-  background-color: var(--abyss);
-  background-image: var(--pat-bayer-6);
-  background-size: 4px 4px;
-  background-repeat: repeat;
-  image-rendering: pixelated;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--stark);
-  -webkit-font-smoothing: antialiased;
-}
-
-#stage {
-  width: min(100vw, 440px);
-  height: 100svh;
-  margin: 0 auto;
-  position: relative;
-  background: var(--abyss);
-  border-left: var(--hair) solid var(--stark);
-  border-right: var(--hair) solid var(--stark);
-}
-
-canvas {
-  image-rendering: pixelated;
-}
-
-/* ================= OVERLAYS & STEPPED ART DECO TABLETS ================= */
-.overlay {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  z-index: 20;
-  text-align: center;
-  padding: 16px;
-  overflow-y: auto;
-  background-color: var(--abyss);
-  background-image: var(--pat-bayer-6);
-  background-size: 4px 4px;
-  background-repeat: repeat;
-  image-rendering: pixelated;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 140ms var(--ease-snap), visibility 0ms linear 140ms;
-}
-.overlay.on {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transition: opacity 140ms var(--ease-snap), visibility 0ms linear 0ms;
-}
-
-.ticket {
-  position: relative;
-  width: min(362px, calc(100vw - 24px));
-  max-height: calc(100svh - 28px);
-  overflow-y: auto;
-  padding: 24px 22px 20px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  background: var(--abyss);
-  border: var(--beam) solid var(--stark);
-  outline: var(--hair) solid var(--stark);
-  outline-offset: 3px;
-  box-shadow: var(--frame-double);
-  transform: translateY(6px);
-  transition: transform 160ms var(--ease-snap);
-}
-.overlay.on .ticket {
-  transform: translateY(0);
-}
-.lobby-ticket {
-  overflow: hidden;
-  padding: 18px 18px 16px;
-  gap: 10px;
-}
-
-/* 4-Corner Stepped 1-Bit Art Deco Ziggurat Brackets */
-.ticket::before,
-.ticket::after {
-  content: "";
-  position: absolute;
-  inset: 6px;
-  pointer-events: none;
-  background-repeat: no-repeat;
-  background-size: 16px 16px;
-  image-rendering: pixelated;
-}
-.ticket::before {
-  background-image: var(--deco-corner-tl), var(--deco-corner-tr);
-  background-position: top left, top right;
-}
-.ticket::after {
-  background-image: var(--deco-corner-bl), var(--deco-corner-br);
-  background-position: bottom left, bottom right;
-}
-
-/* Lethal-only crimson stepped frame modifier */
-.ticket.lethal {
-  border-color: var(--arterial);
-  outline-color: var(--arterial);
-  box-shadow: var(--frame-double-red);
-}
-.ticket.lethal::before {
-  background-image: var(--deco-corner-tl-r), var(--deco-corner-tr-r);
-}
-.ticket.lethal::after {
-  background-image: var(--deco-corner-bl-r), var(--deco-corner-br-r);
-}
-
-/* Crisp 1-Bit Pixel Chevron & Stepped Diamond Divider */
-.rule {
-  position: relative;
-  width: 100%;
-  height: 9px;
-  border: 0;
-  margin: 2px 0;
-  flex: none;
-  background-color: transparent;
-  background-image: var(--deco-divider-crest);
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: 48px 9px;
-  image-rendering: pixelated;
-}
-.rule::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 4px;
-  height: 1px;
-  background: var(--stark);
-  z-index: -1;
-}
-
-/* Crisp 1-Bit Art Deco Sunburst Crest (hides legacy unicode stars) */
-.crest {
-  width: 64px;
-  height: 14px;
-  flex: none;
-  font-size: 0;
-  line-height: 0;
-  color: transparent;
-  overflow: hidden;
-  background-image: var(--deco-sunburst);
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: 64px 14px;
-  image-rendering: pixelated;
-  margin-bottom: 0;
-}
-
-.brand {
-  font-family: var(--font-deco);
-  font-size: 34px;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  text-indent: 0.22em;
-  line-height: 1.05;
-  text-transform: uppercase;
-  color: var(--stark);
-}
-.sub {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--font-deco);
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--stark);
-  letter-spacing: 0.24em;
-  text-indent: 0.24em;
-  text-transform: uppercase;
-}
-.lbl {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--stark);
-  letter-spacing: 0.24em;
-  margin-top: 2px;
-  text-transform: uppercase;
-  padding: 2px 8px;
-  border-bottom: var(--hair) solid var(--stark);
-}
-.code {
-  font-family: var(--font-deco);
-  font-size: 36px;
-  font-weight: 700;
-  letter-spacing: 0.28em;
-  text-indent: 0.28em;
-  padding: 4px 16px;
-  color: var(--stark);
-  background: var(--abyss);
-  border: var(--hair) solid var(--stark);
-  box-shadow: var(--frame-stepped);
-}
-.member {
-  font-family: var(--font-deco);
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  padding: 2px 0;
-  color: var(--stark);
-  text-transform: uppercase;
-}
-
-/* ================= RECESSED 1-BIT INPUTS ================= */
-input {
-  background-color: var(--abyss);
-  color: var(--stark);
-  border: var(--beam) solid var(--stark);
-  box-shadow: none;
-  padding: 10px 12px;
-  font-family: var(--font-mono);
-  font-size: 16px;
-  font-weight: 700;
-  width: 100%;
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
-  text-align: center;
-  border-radius: 0;
-  transition: box-shadow 80ms var(--ease-snap);
-}
-input:focus {
-  outline: none;
-  border-color: var(--stark);
-  box-shadow: var(--frame-stepped);
-}
-input::placeholder {
-  color: var(--stark);
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
-}
-
-.initials {
-  display: flex;
-  gap: 8px;
-  align-items: flex-end;
-  justify-content: center;
-}
-.initials input {
-  width: 54px;
-  height: 54px;
-  padding: 0;
-  text-align: center;
-  font-family: var(--font-deco);
-  font-size: 34px;
-  font-weight: 700;
-  letter-spacing: 0;
-  color: var(--stark);
-}
-.initials .dot {
-  font-family: var(--font-deco);
-  font-size: 30px;
-  font-weight: 700;
-  color: var(--stark);
-  line-height: 1;
-  padding-bottom: 6px;
-}
-.codein {
-  border-style: dashed;
-  width: 170px;
-  letter-spacing: 0.30em;
-}
-.flex1 { flex: 1; min-width: 0; width: auto; }
-
-/* ================= 1-BIT POLARITY-INVERTED BUTTONS ================= */
-button {
-  background: var(--stark);
-  color: var(--abyss);
-  border: var(--beam) solid var(--stark);
-  border-radius: 0;
-  padding: 11px 0;
-  width: 100%;
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 13px;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  cursor: pointer;
-  margin-top: 2px;
-  min-height: 44px;
-  box-shadow: var(--frame-stepped);
-  transition: transform 60ms var(--ease-snap), background-color 60ms var(--ease-snap), color 60ms var(--ease-snap);
-}
-button:hover:not(:disabled) {
-  background: var(--abyss);
-  color: var(--stark);
-  border-color: var(--stark);
-  box-shadow: var(--frame-stepped);
-}
-button:active:not(:disabled) {
-  transform: translateY(2px);
-  background: var(--abyss);
-  color: var(--stark);
-  box-shadow: none;
-}
-button:disabled {
-  background-color: var(--abyss);
-  background-image: var(--pat-woodcut-w);
-  background-size: 4px 4px;
-  background-repeat: repeat;
-  image-rendering: pixelated;
-  color: var(--stark);
-  border: var(--hair) dashed var(--stark);
-  box-shadow: none;
-  cursor: default;
-}
-
-button.ghost, a.btnlike {
-  background: var(--abyss);
-  color: var(--stark);
-  border: var(--hair) solid var(--stark);
-  padding: 10px 0;
-  box-shadow: none;
-}
-button.ghost:hover:not(:disabled), a.btnlike:hover {
-  background-color: var(--abyss);
-  background-image: var(--pat-bayer-25);
-  background-size: 4px 4px;
-  background-repeat: repeat;
-  image-rendering: pixelated;
-  border: var(--beam) solid var(--stark);
-  color: var(--stark);
-}
-button.ghost:active:not(:disabled), a.btnlike:active {
-  transform: translateY(2px);
-  background: var(--stark);
-  color: var(--abyss);
-  box-shadow: none;
-}
-
-button.inline { width: auto; padding: 10px 18px; margin-top: 0; letter-spacing: 0.22em; }
-button.half { flex: 1; padding: 10px 6px; font-size: 11.5px; letter-spacing: 0.16em; }
-button.mini { width: auto; min-height: 32px; padding: 5px 12px; margin: 0; font-size: 10.5px; letter-spacing: 0.16em; }
-button.linkbtn {
-  background: var(--abyss);
-  color: var(--stark);
-  border: 0;
-  box-shadow: none;
-  padding: 6px 4px;
-  margin: 0;
-  min-height: 32px;
-  font-size: 10.5px;
-  letter-spacing: 0.16em;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  text-decoration-color: var(--stark);
-}
-button.linkbtn.left { text-align: left; width: auto; padding-left: 0; white-space: nowrap; }
-button.linkbtn:hover { background: var(--stark); color: var(--abyss); text-decoration-color: var(--abyss); }
-button.linkbtn:active { transform: none; box-shadow: none; }
-
-a.btnlike {
-  display: block;
-  width: 100%;
-  text-align: center;
-  text-decoration: none;
-  font-family: var(--font-mono);
-  font-weight: 700;
-  letter-spacing: 0.24em;
-  font-size: 13px;
-  min-height: 44px;
-  line-height: 22px;
-  border-radius: 0;
-}
-
-.hint {
-  font-size: 11px;
-  color: var(--stark);
-  max-width: 310px;
-  line-height: 1.5;
-  margin: 0;
-}
-.credits {
-  font-size: 9.5px;
-  color: var(--stark);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  margin: 0;
-}
-.ticket .row { display: flex; gap: 8px; width: 100%; align-items: stretch; }
-.ticket .row.center { align-items: center; justify-content: center; }
-
-/* ================= DRAWER PANELS ================= */
-.drawer {
-  display: none;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  border: var(--hair) solid var(--stark);
-  padding: 10px;
-  background-color: var(--abyss);
-  background-image: var(--pat-bayer-12);
-  background-size: 4px 4px;
-  background-repeat: repeat;
-  image-rendering: pixelated;
-  box-shadow: none;
-}
-.drawer.on { display: flex; }
-
-/* ================= SACRED UNTINTED JJ99 1-BIT RELIQUARY PORTRAITS ================= */
-.pgrid { display: grid; grid-template-columns: repeat(4, 64px); gap: 8px; justify-content: center; }
-.pgrid.compact { grid-template-columns: repeat(4, 54px); gap: 6px; }
-.pcell, .pface {
-  width: 64px;
-  height: 64px;
-  image-rendering: pixelated;
-  background-color: var(--abyss);
-  background-image: url("/static/game/assets/portraits/Noir-portraits/36x36-bw-portraits-no-background.png");
-  background-repeat: no-repeat;
-  background-size: 256px 192px;
-  border: var(--hair) solid var(--stark);
-  box-shadow: none;
-  flex: none;
-  transition: transform 60ms var(--ease-snap);
-}
-.pgrid.compact .pcell { width: 54px; height: 54px; background-size: 216px 162px; }
-.pface.sm { width: 56px; height: 56px; background-size: 224px 168px; }
-.pcell { cursor: pointer; }
-.pcell:hover {
-  border-width: var(--beam);
-  transform: translateY(-1px);
-}
-.pcell.on {
-  border: var(--beam) solid var(--stark);
-  outline: var(--hair) solid var(--stark);
-  outline-offset: 2px;
-  box-shadow: var(--frame-double);
-}
-.prow { display: flex; gap: 12px; align-items: center; justify-content: center; }
-.prow.spread { width: 100%; justify-content: space-between; }
-.pmeta { text-align: left; display: flex; flex-direction: column; gap: 2px; }
-
-/* ================= DASHBOARD ACTIVE TABLES ================= */
-.jlist { width: 100%; max-height: 150px; overflow-y: auto; }
-.jrow {
-  display: flex;
-  gap: 8px;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  padding: 7px 6px;
-  border-bottom: var(--hair) solid var(--stark);
-}
-.jrow .member { font-size: 13px; padding: 0; }
-.jrow button { width: auto; min-height: 34px; padding: 6px 12px; margin: 0; font-size: 10.5px; letter-spacing: 0.16em; }
-
-/* ================= LOBBY ROSTER (5p–12p DENSE-SAFE) ================= */
-.members {
-  width: 100%;
-  overflow-y: auto;
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.members.dense {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 4px 8px;
-  align-content: start;
-}
-.mrow {
-  display: flex;
-  gap: 8px;
-  width: 100%;
-  align-items: center;
-  padding: 3px 5px;
-  min-width: 0;
-  background: var(--abyss);
-  border: var(--hair) solid var(--stark);
-}
-.mface {
-  width: 36px;
-  height: 36px;
-  flex: none;
-  image-rendering: pixelated;
-  background-color: var(--abyss);
-  background-image: url("/static/game/assets/portraits/Noir-portraits/36x36-bw-portraits-no-background.png");
-  background-repeat: no-repeat;
-  background-size: 144px 108px;
-  border: var(--hair) solid var(--stark);
-}
-.members.dense .mface { width: 28px; height: 28px; background-size: 112px 84px; }
-.mrow .member {
-  flex: 1;
-  text-align: left;
-  font-size: 13px;
-  padding: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.members.dense .mrow .member { font-size: 12px; letter-spacing: 0.08em; }
-.mready { color: var(--stark); font-size: 14px; font-weight: 700; flex: none; }
-.mready.on { background: var(--stark); color: var(--abyss); padding: 0 4px; }
-.mkick {
-  width: auto;
-  min-height: 24px;
-  padding: 2px 6px;
-  margin: 0;
-  font-size: 10px;
-  letter-spacing: 0.10em;
-  background: var(--abyss);
-  color: var(--stark);
-  border: var(--hair) solid var(--stark);
-  box-shadow: none;
-}
-.mkick:hover { background: var(--stark); color: var(--abyss); }
-
-.dialrow { display: flex; gap: 14px; width: 100%; align-items: center; justify-content: center; flex: none; }
-button.step { width: 42px; min-height: 40px; padding: 6px 0; font-size: 18px; margin: 0; }
-button.locked {
-  background-color: var(--abyss);
-  background-image: var(--pat-woodcut-w);
-  background-size: 4px 4px;
-  background-repeat: repeat;
-  image-rendering: pixelated;
-  color: var(--stark);
-  border: var(--hair) dashed var(--stark);
-  box-shadow: none;
-  cursor: default;
-}
-
-/* Lobby guided tutorial opt-in row (strictly pure 1-bit B&W, zero crimson) */
-.tutopt {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  min-height: 38px;
-  padding: 6px 8px;
-  border: var(--hair) solid var(--stark);
-  background: var(--abyss);
-  flex: none;
-}
-button.tutbtn {
-  width: auto;
-  min-height: 28px;
-  padding: 4px 9px;
-  margin: 0;
-  flex: none;
-  white-space: nowrap;
-  background: var(--abyss);
-  color: var(--stark);
-  border: var(--hair) solid var(--stark);
-  box-shadow: none;
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  line-height: 1.2;
-}
-button.tutbtn:hover { background: var(--stark); color: var(--abyss); }
-button.tutbtn.on {
-  background: var(--stark);
-  color: var(--abyss);
-  border: var(--beam) solid var(--stark);
-}
-.tutcount {
-  flex: 1;
-  min-width: 0;
-  max-width: none;
-  text-align: right;
-  font-size: 9px;
-  line-height: 1.25;
-  letter-spacing: 0.04em;
-  color: var(--stark);
-}
-
-/* ================= BANNER & CHAT SHEET ================= */
+/* ================= MONOCHROME TOAST BANNER ================= */
 #banner {
   position: fixed;
-  top: 10px;
+  top: max(10px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
-  z-index: 980;
+  z-index: 100;
+  display: none;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 7px 14px;
+  background-color: var(--ol-stark, #FFFFFF);
+  color: var(--ol-abyss, #000000);
+  border: var(--ol-beam, 2px) solid var(--ol-abyss, #000000);
+  outline: var(--ol-hair, 1px) solid var(--ol-stark, #FFFFFF);
+  outline-offset: 1px;
+  border-radius: 0;
+  box-shadow: none;
+  text-shadow: none;
+  font-family: var(--ol-font-mono, "Courier New", monospace);
   font-size: 11.5px;
   font-weight: 700;
-  color: var(--abyss);
-  background: var(--stark);
-  border: var(--beam) solid var(--abyss);
-  box-shadow: var(--frame-stepped);
-  padding: 7px 14px;
   letter-spacing: 0.14em;
-  display: none;
-  max-width: calc(100vw - 24px);
-  width: max-content;
+  line-height: 1.35;
   text-align: center;
   white-space: normal;
-  line-height: 1.35;
-}
-
-#chatsheet {
-  position: fixed;
-  left: 50%;
-  bottom: 0;
-  width: min(100vw, 440px);
-  z-index: 40;
-  background: var(--abyss);
-  border-top: var(--beam) solid var(--stark);
-  border-left: var(--hair) solid var(--stark);
-  border-right: var(--hair) solid var(--stark);
-  box-shadow: none;
-  display: flex;
-  flex-direction: column;
-  max-height: 48svh;
-  transform: translate3d(-50%, 104%, 0);
-  visibility: hidden;
   pointer-events: none;
-  transition: transform 160ms var(--ease-snap), visibility 0ms linear 160ms;
-}
-#chatsheet.on {
-  transform: translate3d(-50%, 0, 0);
-  visibility: visible;
-  pointer-events: auto;
-  transition: transform 160ms var(--ease-snap), visibility 0ms linear 0ms;
-}
-.chathead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  border-bottom: var(--hair) solid var(--stark);
-}
-#chatlog {
-  overflow-y: auto;
-  padding: 10px 12px;
-  font-size: 13.5px;
-  line-height: 1.55;
-  flex: 1;
-  text-align: left;
-  color: var(--stark);
-}
-#chatlog b { letter-spacing: 0.10em; color: var(--stark); text-decoration: underline; }
-#chatsheet .row { display: flex; gap: 6px; padding: 8px 10px 10px; }
-#chatsheet input { flex: 1; width: auto; font-size: 15px; text-align: left; text-transform: none; letter-spacing: 0.04em; }
-#chatsheet input:disabled {
-  border-style: dashed;
-  background-image: var(--pat-woodcut-w);
-  background-size: 4px 4px;
-  background-repeat: repeat;
-  image-rendering: pixelated;
-  color: var(--stark);
 }
 
-/* ================= QUICK-RULES MODAL (1-BIT CHECKERBOARD SCRIM) ================= */
-#rulesmodal {
-  z-index: 50;
-  background-color: transparent;
-  background-image: var(--pat-bayer-50-k);
-  background-size: 4px 4px;
-  background-repeat: repeat;
-  image-rendering: pixelated;
+#banner.on {
+  display: block;
 }
-.rules-body {
-  width: 100%;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--stark);
-}
-.rules-sec {
-  padding: 8px 10px;
-  background: var(--abyss);
-  border: var(--hair) solid var(--stark);
-}
-.rules-sec h4 {
-  margin: 0 0 6px;
-  font-family: var(--font-deco);
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  color: var(--stark);
-  text-transform: uppercase;
-  border-bottom: var(--hair) solid var(--stark);
-  padding-bottom: 3px;
-}
-.rules-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px 10px;
-}
-.rules-item b { color: var(--stark); letter-spacing: 0.08em; }
 
-/* ================= INTERACTIVE CLICK-GATED TUTORIAL COACH ================= */
+/* ================= INTERACTIVE TUTORIAL COACH COMPATIBILITY ================= */
 #tut-coach-root {
   position: fixed;
   inset: 0;
-  z-index: 900;
+  z-index: 70;
   pointer-events: none;
-  font-family: var(--font-mono);
+  font-family: var(--ol-font-mono, "Courier New", monospace);
 }
 
 #tut-scrim-svg {
@@ -788,30 +55,34 @@ button.tutbtn.on {
   inset: 0;
   width: 100vw;
   height: 100vh;
+  width: 100dvw;
+  height: 100dvh;
   pointer-events: none;
   image-rendering: pixelated;
-  transition: opacity 140ms var(--ease-snap);
 }
 
-/* Stark 1-bit Art Deco top bar — zero crimson, zero gradients */
 #tut-header {
   position: fixed;
-  top: 0;
+  top: env(safe-area-inset-top);
   left: 50%;
   transform: translateX(-50%);
   width: min(100vw, 440px);
   height: 58px;
   padding: 8px 12px 6px;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  background: var(--abyss);
-  border-bottom: var(--beam) solid var(--stark);
-  border-left: var(--hair) solid var(--stark);
-  border-right: var(--hair) solid var(--stark);
+  background-color: var(--ol-abyss, #000000);
+  border-bottom: var(--ol-beam, 2px) solid var(--ol-stark, #FFFFFF);
+  border-left: var(--ol-hair, 1px) solid var(--ol-stark, #FFFFFF);
+  border-right: var(--ol-hair, 1px) solid var(--ol-stark, #FFFFFF);
+  border-radius: 0;
+  box-shadow: none;
   pointer-events: auto;
-  z-index: 920;
+  z-index: 78;
 }
+
 .tut-header-row {
   display: flex;
   align-items: center;
@@ -819,85 +90,106 @@ button.tutbtn.on {
   gap: 4px;
   width: 100%;
 }
+
 .tut-pill-btn {
   width: auto;
   min-height: 28px;
   padding: 4px 7px;
   margin: 0;
-  font-size: 9.5px;
+  font-family: var(--ol-font-mono, "Courier New", monospace);
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.10em;
-  color: var(--stark);
-  background: var(--abyss);
-  border: var(--hair) solid var(--stark);
+  color: var(--ol-stark, #FFFFFF);
+  background-color: var(--ol-abyss, #000000);
+  border: var(--ol-hair, 1px) solid var(--ol-stark, #FFFFFF);
+  border-radius: 0;
   box-shadow: none;
   flex: none;
   pointer-events: auto;
   cursor: pointer;
 }
+
 .tut-icon-btn {
   min-width: 26px;
   padding: 4px 5px;
   letter-spacing: 0;
 }
-.tut-pill-btn:hover { background: var(--stark); color: var(--abyss); }
+
+.tut-pill-btn:hover:not(:disabled) {
+  background-color: var(--ol-stark, #FFFFFF);
+  color: var(--ol-abyss, #000000);
+}
+
+.tut-pill-btn:disabled {
+  background-color: var(--ol-abyss, #000000);
+  color: var(--ol-ash-mid, #666666);
+  border: 1px dotted var(--ol-ash-mid, #666666);
+  cursor: not-allowed;
+}
+
 #tut-step-badge {
   flex: 1;
   min-width: 0;
   text-align: center;
-  font-family: var(--font-deco);
+  font-family: var(--ol-font-deco, "Cinzel", Georgia, serif);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
-  color: var(--stark);
-  background: var(--abyss);
-  border: var(--hair) solid var(--stark);
-  padding: 4px 4px;
+  color: var(--ol-stark, #FFFFFF);
+  background-color: var(--ol-abyss, #000000);
+  border: var(--ol-hair, 1px) solid var(--ol-stark, #FFFFFF);
+  padding: 4px;
   white-space: nowrap;
-  overflow: visible;
-  text-overflow: clip;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+
 #tut-progress-rail {
   display: flex;
   gap: 3px;
   width: 100%;
   height: 5px;
 }
+
 .tut-seg {
   flex: 1;
-  background: var(--abyss);
-  border: var(--hair) solid var(--stark);
-}
-.tut-seg.done { background: var(--stark); }
-.tut-seg.active {
-  background-color: var(--abyss);
-  background-image: var(--pat-bayer-50-w);
-  background-size: 4px 4px;
-  background-repeat: repeat;
-  image-rendering: pixelated;
+  background-color: var(--ol-abyss, #000000);
+  border: var(--ol-hair, 1px) solid var(--ol-stark, #FFFFFF);
 }
 
-/* Crisp Stepped 1-Bit Spotlight Target Frame (ZERO blur, ZERO gold) */
+.tut-seg.done {
+  background-color: var(--ol-stark, #FFFFFF);
+}
+
+.tut-seg.active {
+  background-color: var(--ol-ash-mid, #666666);
+}
+
 #tut-ring {
   position: fixed;
   pointer-events: none;
-  z-index: 910;
-  border: var(--beam) solid var(--stark);
-  box-shadow: var(--frame-stepped);
+  z-index: 72;
+  border: var(--ol-beam, 2px) solid var(--ol-stark, #FFFFFF);
+  outline: var(--ol-hair, 1px) solid var(--ol-stark, #FFFFFF);
+  outline-offset: 2px;
   border-radius: 0;
+  box-shadow: none;
   animation: tut-breathe 1.1s steps(2, end) infinite;
 }
+
 #tut-ring.nudge {
   animation: tut-nudge 260ms steps(4, end);
-  border-color: var(--stark);
-  box-shadow: var(--frame-stepped);
+  border-color: var(--ol-stark, #FFFFFF);
+  box-shadow: none;
 }
 
 @keyframes tut-breathe {
-  0%   { outline: var(--hair) solid var(--stark); outline-offset: 2px; }
-  50%  { outline: var(--hair) solid var(--stark); outline-offset: 5px; }
-  100% { outline: var(--hair) solid var(--stark); outline-offset: 2px; }
+  0%   { outline-offset: 2px; }
+  50%  { outline-offset: 5px; }
+  100% { outline-offset: 2px; }
 }
+
 @keyframes tut-nudge {
   0%   { transform: translateX(0); }
   25%  { transform: translateX(-4px); }
@@ -906,73 +198,81 @@ button.tutbtn.on {
   100% { transform: translateX(0); }
 }
 
-/* Stepped Pixel Pointer Chevron */
 #tut-chevron {
   position: fixed;
   width: 24px;
   height: 16px;
   pointer-events: none;
-  z-index: 912;
+  z-index: 74;
   image-rendering: pixelated;
   animation: tut-bob 0.8s steps(2, end) infinite;
 }
-#tut-chevron.up { transform: rotate(180deg); animation: tut-bob-up 0.8s steps(2, end) infinite; }
+
+#tut-chevron.up {
+  transform: rotate(180deg);
+  animation: tut-bob-up 0.8s steps(2, end) infinite;
+}
+
 @keyframes tut-bob {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(4px); }
 }
+
 @keyframes tut-bob-up {
   0%, 100% { transform: rotate(180deg) translateY(0); }
   50% { transform: rotate(180deg) translateY(4px); }
 }
 
-/* Compact 1-bit Action Cue Box */
 #tut-cue {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
   width: min(352px, calc(100vw - 24px));
-  z-index: 915;
+  z-index: 76;
   pointer-events: none;
-  background: var(--abyss);
-  border: var(--beam) solid var(--stark);
-  box-shadow: var(--frame-stepped);
+  background-color: var(--ol-abyss, #000000);
+  border: var(--ol-beam, 2px) solid var(--ol-stark, #FFFFFF);
+  outline: var(--ol-hair, 1px) solid var(--ol-stark, #FFFFFF);
+  outline-offset: 2px;
+  border-radius: 0;
+  box-shadow: none;
   padding: 9px 13px;
   text-align: center;
-  color: var(--stark);
+  color: var(--ol-stark, #FFFFFF);
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
   line-height: 1.35;
 }
 
-/* Immediate Action Reward Confirmation Banner (Inverted 1-Bit Slab) */
 #tut-reward {
   position: fixed;
   left: 50%;
   top: 66px;
   transform: translateX(-50%) translateY(-6px);
   width: min(344px, calc(100vw - 28px));
-  z-index: 925;
+  z-index: 80;
   pointer-events: none;
-  background: var(--stark);
-  border: var(--beam) solid var(--abyss);
-  box-shadow: var(--frame-stepped-inv);
+  display: none;
+  background-color: var(--ol-stark, #FFFFFF);
+  border: var(--ol-beam, 2px) solid var(--ol-abyss, #000000);
+  outline: var(--ol-hair, 1px) solid var(--ol-stark, #FFFFFF);
+  outline-offset: 1px;
+  border-radius: 0;
+  box-shadow: none;
   padding: 8px 12px;
   text-align: center;
-  color: var(--abyss);
+  color: var(--ol-abyss, #000000);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  opacity: 0;
-  transition: opacity 140ms var(--ease-snap), transform 160ms var(--ease-snap);
 }
+
 #tut-reward.on {
-  opacity: 1;
+  display: block;
   transform: translateX(-50%) translateY(0);
 }
 
-/* Step 1 Orientation & Final Completion Tablets (Stepped 1-Bit Art Deco) */
 #tut-orient-card,
 #tut-complete-card {
   pointer-events: auto;
@@ -982,13 +282,15 @@ button.tutbtn.on {
   right: 16px;
   max-width: 408px;
   margin: 0 auto;
-  background: #000000;
-  border: 2px solid #ffffff;
-  outline: var(--hair) solid var(--stark);
+  background-color: var(--ol-abyss, #000000);
+  color: var(--ol-stark, #FFFFFF);
+  border: var(--ol-beam, 2px) solid var(--ol-stark, #FFFFFF);
+  outline: var(--ol-hair, 1px) solid var(--ol-stark, #FFFFFF);
   outline-offset: 3px;
-  box-shadow: var(--frame-double);
+  border-radius: 0;
+  box-shadow: none;
   padding: 14px;
-  z-index: 950;
+  z-index: 85;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -996,28 +298,7 @@ button.tutbtn.on {
   gap: 10px;
   text-align: center;
 }
-#tut-orient-card::before,
-#tut-orient-card::after,
-#tut-complete-card::before,
-#tut-complete-card::after {
-  content: "";
-  position: absolute;
-  inset: 6px;
-  pointer-events: none;
-  background-repeat: no-repeat;
-  background-size: 16px 16px;
-  image-rendering: pixelated;
-}
-#tut-orient-card::before,
-#tut-complete-card::before {
-  background-image: var(--deco-corner-tl), var(--deco-corner-tr);
-  background-position: top left, top right;
-}
-#tut-orient-card::after,
-#tut-complete-card::after {
-  background-image: var(--deco-corner-bl), var(--deco-corner-br);
-  background-position: bottom left, bottom right;
-}
+
 .tut-orient-list {
   margin: 0;
   padding: 0 0 0 18px;
@@ -1029,38 +310,49 @@ button.tutbtn.on {
   gap: 6px;
   font-size: 11.5px;
   line-height: 1.45;
-  color: var(--stark);
+  color: var(--ol-stark, #FFFFFF);
 }
+
 #tut-next-btn,
 #tut-enter-real {
   pointer-events: auto;
   cursor: pointer;
+  padding: 10px 18px;
+  background-color: var(--ol-stark, #FFFFFF);
+  color: var(--ol-abyss, #000000);
+  border: var(--ol-beam, 2px) solid var(--ol-stark, #FFFFFF);
+  border-radius: 0;
+  box-shadow: none;
+  font-family: var(--ol-font-mono, "Courier New", monospace);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
 }
+
 .tut-pillars {
   display: flex;
   gap: 8px;
   width: 100%;
   justify-content: center;
 }
+
 .tut-pillar {
   flex: 1;
   padding: 7px 4px;
-  background: var(--abyss);
-  border: var(--hair) solid var(--stark);
-  font-family: var(--font-deco);
+  background-color: var(--ol-abyss, #000000);
+  border: var(--ol-hair, 1px) solid var(--ol-stark, #FFFFFF);
+  font-family: var(--ol-font-deco, "Cinzel", Georgia, serif);
   font-size: 12px;
   letter-spacing: 0.14em;
-  color: var(--stark);
+  color: var(--ol-stark, #FFFFFF);
   font-weight: 700;
 }
 
-/* Legacy #tutbar kept hidden */
-.tutbar { display: none !important; }
-.hidden { display: none !important; }
+.tutbar {
+  display: none !important;
+}
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 80ms !important;
-  }
+.hidden {
+  display: none !important;
 }

@@ -1,399 +1,541 @@
-/* CHOREO — 1-Bit Art Deco Motion Choreography & All-Seeing Eye Command Sequencing.
- * Skippable: CHOREO.skip() resolves waits cleanly and always clears Eye FX via finally.
- * STRICT ZERO-LEAK: Never reacts to anonymous Rites or private notes; twin trade thread
- * fires ONLY on public settled trade/gift events. */
-(function (global) {
+/* CHOREO — Phase 3 OLMPacing-Driven Motion Choreography & Event Sequencer.
+ *
+ * Frozen Contract (§3.2 w2_10_integration_blueprint.md):
+ *   - CHOREO.bind(boardCtrl, pacingQueue, opts)
+ *   - CHOREO.setup(boardCtrl, view, roster, announce) -> Promise<void>
+ *   - CHOREO.play(boardCtrl, events, prevView, nextView, roster) -> Promise<void>
+ *   - CHOREO.skip() -> boolean
+ *
+ * Hard Invariants:
+ *   - ZERO audio calls (0 AUDIO.* references).
+ *   - ZERO Rite Eye/board animations (VISION/DRAGNET, INQUEST/WARRANT, SEIZE/HANDLER, inquest_empty).
+ *   - Private `searched` and `trade_private` events emit toast-only via `onBanner` (zero Eye FX).
+ *   - CHAMBER_LOAD holds >= 2800ms and <= 3200ms (default 3000ms), non-skippable, and scrubs
+ *     Eye FX on completion so ZERO persistent chamber hints remain.
+ *   - Major action holds enforce >= 1600ms via OLMPacing; CHOREO.skip() only skips skippable
+ *     PHASE_BANNER beats past minHoldMs and NEVER truncates CHAMBER_LOAD or major holds.
+ *   - Non-Eye beats (VENOM_BLEED, PHASE_BANNER) are routed to board callouts/micro-FX/banners,
+ *     never to boardCtrl.triggerEyeRitual() (prevents RangeError).
+ */
+(function (root, factory) {
   "use strict";
-  let _skip = false;
-  function bind(scene) {
-    _skip = false;
-    scene.w = (ms) => new Promise((r) => {
-      if (_skip || ms <= 0) { r(); return; }
-      scene.time.delayedCall(ms, r);
-    });
+  var api = factory(root);
+  if (typeof module === "object" && module.exports) {
+    module.exports = api;
   }
-  const nm = (id, roster) => THEME.seatName(id, roster);
-  const iname = (en) => THEME.itemName(en);
-  const ABYSS = 0x000000, ABYSS_HEX = "#000000";
-  const STARK = 0xffffff, STARK_HEX = "#ffffff";
-  const CRIMSON = 0xc8102e;
-  const DECO = "'DIN Condensed','Arial Narrow','Liberation Sans Narrow','Impact',sans-serif";
-  const MONO = "'SFMono-Regular',ui-monospace,'Liberation Mono',Consolas,Menlo,monospace";
+  if (root) {
+    root.CHOREO = api;
+  }
+})(typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : this), function (global) {
+  "use strict";
 
-  /* ---------- Ceremonial Match Intro (Pure 1-Bit Art Deco) ---------- */
-  async function setup(scene, view, roster, announce) {
-    bind(scene);
-    scene.render(view, roster);
-    view.order.forEach((id) => {
-      const s = scene.seats.get(id);
-      if (s) { s.nameT.setScale(0); s.plateG.setAlpha(0); }
-    });
-    const counts = {};
-    view.players.forEach((p) => { counts[p.team] = (counts[p.team] || 0) + 1; });
-    const odd = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
-    await coinFlip(scene, odd);
-    for (const id of view.order) {
-      const s = scene.seats.get(id);
-      if (!s) continue;
-      scene.tweens.add({ targets: s.nameT, scaleX: 1, scaleY: 1, duration: 140, ease: "Back.easeOut" });
-      s.plateG.setAlpha(1);
-      await scene.w(80);
-    }
-    if (announce) {
-      await scene.chamberLoadBanner(announce.total, announce.live, { fast: false });
-    }
-    await deal(scene, view);
-    await scene.dialTo(view.current, false);
-    scene.render(view, roster);
+  // Exact 14 rituals permitted on OLMEyeVFX (6 Relics + 8 Match rituals; 0 Rites)
+  var EYE_RITUAL_SET = Object.freeze({
+    CHALICE: true,
+    VENOM: true,
+    TOLL: true,
+    PURGE: true,
+    OMEN: true,
+    OATH: true,
+    CHAMBER_LOAD: true,
+    AIMING: true,
+    SHOT_BLANK: true,
+    SHOT_LIVE: true,
+    SOUL_CLAIMED: true,
+    TRADE_EXCHANGE: true,
+    CONVERT: true,
+    WINNER_JUDGMENT: true
+  });
+
+  // Strictly silent wire event types (never produce Eye or board beats)
+  var SILENT_WIRE_TYPES = Object.freeze({
+    special: true,
+    inquest_empty: true,
+    tutorial_done: true
+  });
+
+  var _boundBoard = null;
+  var _boundQueue = null;
+  var _boundOpts = {};
+  var _activeQueue = null;
+  var _playing = false;
+  var _hiddenAtMs = null;
+  var _visBound = false;
+
+  function getTheme() {
+    return (global && global.THEME) || null;
   }
 
-  async function coinFlip(scene, oddTeam) {
-    scene.dim(true);
-    const tm = THEME.TEAMS[oddTeam] || THEME.TEAMS.RED;
-    const isSaint = tm.plate === 0xffffff;
-    const layer = scene.add.container(0, 0).setDepth(18);
+  function getPacing() {
+    return (global && global.OLMPacing) || null;
+  }
 
-    const eye = scene.add.text(SCENE.W / 2, 198, "THE ANGEL DEALS THE SIDES", {
-      fontFamily: MONO, fontSize: "10px", color: STARK_HEX, fontStyle: "bold",
-    }).setOrigin(0.5).setResolution(2).setLetterSpacing(2.5);
-    const cap = scene.add.text(SCENE.W / 2, 236, (THEME.COPY && THEME.COPY.oddSoul) || "THE ODD SOUL", {
-      fontFamily: DECO, fontSize: "26px", color: STARK_HEX, fontStyle: "bold",
-    }).setOrigin(0.5).setResolution(2).setLetterSpacing(4);
+  function seatName(id, roster) {
+    var T = getTheme();
+    if (T && typeof T.seatName === "function") return T.seatName(id, roster);
+    if (roster && roster[id] != null) return String(roster[id]).slice(0, 8).toUpperCase();
+    if (roster && roster[String(id)] != null) return String(roster[String(id)]).slice(0, 8).toUpperCase();
+    return "P" + String(id);
+  }
 
-    // Crisp 1-Bit Art Deco Stepped Medallion Coin
-    const coinC = scene.add.container(SCENE.W / 2, 354);
-    const coinG = scene.add.graphics();
-    const drawCoin = (lightFace) => {
-      coinG.clear();
-      const fill = lightFace ? STARK : ABYSS;
-      const ink = lightFace ? ABYSS : STARK;
-      coinG.fillStyle(fill, 1).fillRect(-46, -46, 92, 92);
-      coinG.lineStyle(2, STARK, 1).strokeRect(-46, -46, 92, 92);
-      coinG.lineStyle(1, ink, 1).strokeRect(-40, -40, 80, 80);
-      // 8 cardinal & diagonal stepped rays
-      coinG.lineStyle(2, ink, 1);
-      for (let i = 0; i < 8; i++) {
-        const a = (i * Math.PI) / 4;
-        coinG.lineBetween(Math.round(Math.cos(a) * 14), Math.round(Math.sin(a) * 14),
-          Math.round(Math.cos(a) * 30), Math.round(Math.sin(a) * 30));
+  function itemName(en) {
+    var T = getTheme();
+    if (T && typeof T.itemName === "function") return T.itemName(en);
+    return String(en || "");
+  }
+
+  function emitBanner(text, ms) {
+    if (!text) return;
+    var fn = _boundOpts && typeof _boundOpts.onBanner === "function" ? _boundOpts.onBanner : null;
+    if (fn) {
+      try { fn(String(text), ms || 1600); } catch (_) { /* non-fatal UI hook */ }
+    }
+  }
+
+  function nowMs() {
+    if (typeof performance !== "undefined" && typeof performance.now === "function") {
+      return performance.now();
+    }
+    return Date.now();
+  }
+
+  function nextFrame(cb) {
+    if (typeof requestAnimationFrame === "function") {
+      return requestAnimationFrame(cb);
+    }
+    return setTimeout(function () { cb(nowMs()); }, 16);
+  }
+
+  function ensureVisibilityHook() {
+    if (_visBound || typeof document === "undefined" || !document.addEventListener) return;
+    _visBound = true;
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) {
+        _hiddenAtMs = nowMs();
+      } else if (_hiddenAtMs !== null) {
+        var missed = Math.max(0, nowMs() - _hiddenAtMs);
+        _hiddenAtMs = null;
+        if (_activeQueue && typeof _activeQueue.stepExact === "function" && missed > 0) {
+          try { _activeQueue.stepExact(missed); } catch (_) { /* ignore */ }
+        }
       }
-      coinG.fillStyle(ink, 1).fillRect(-6, -6, 12, 12);
-    };
-    drawCoin(true);
-    coinC.add(coinG);
-    layer.add([eye, cap, coinC]);
+    });
+  }
 
-    await scene.decode(cap, (THEME.COPY && THEME.COPY.oddSoul) || "THE ODD SOUL", 200);
-    for (let k = 0; k < 5; k++) {
-      if (global.AUDIO) global.AUDIO.cylinderTick(k);
-      await new Promise((r) => scene.tweens.add({
-        targets: coinC, scaleX: 0.08, duration: 75, yoyo: true,
-        onYoyo: () => drawCoin(k % 2 === 0), onComplete: r,
-      }));
+  function ensureQueue(viewerSeat) {
+    if (_boundQueue && typeof _boundQueue.enqueue === "function" && typeof _boundQueue.step === "function") {
+      return _boundQueue;
     }
-    drawCoin(isSaint);
-    if (global.AUDIO) global.AUDIO.cylinderLock();
-
-    // Result Escutcheon Plaque (pure 1-bit polarity)
-    const plaque = scene.add.graphics();
-    plaque.fillStyle(isSaint ? STARK : ABYSS, 1).fillRect(SCENE.W / 2 - 108, 446, 216, 38);
-    plaque.lineStyle(2, STARK, 1).strokeRect(SCENE.W / 2 - 108, 446, 216, 38);
-    const resT = scene.add.text(SCENE.W / 2, 465, tm.name + " +1 SOUL", {
-      fontFamily: DECO, fontSize: "20px", color: isSaint ? ABYSS_HEX : STARK_HEX, fontStyle: "bold",
-    }).setOrigin(0.5).setResolution(2).setLetterSpacing(3);
-    layer.add([plaque, resT]);
-    await scene.decode(resT, tm.name + " +1 SOUL", 200);
-    await scene.w(860);
-    layer.destroy();
-    scene.dim(false);
+    var P = getPacing();
+    if (P && typeof P.createPacingQueue === "function") {
+      return P.createPacingQueue({
+        viewerSeat: Number.isInteger(viewerSeat) ? viewerSeat : null
+      });
+    }
+    return null;
   }
 
-  async function quickTumble(scene, x, y) {
-    const t = scene.add.text(x, y - 48, "", { fontFamily: MONO, fontSize: "18px", color: STARK_HEX, fontStyle: "bold" })
-      .setOrigin(0.5).setResolution(2).setDepth(15);
-    for (let k = 0; k < 3; k++) { t.setText("⚀⚁⚂⚃⚄⚅"[(Math.random() * 6) | 0]); await scene.w(50); }
-    t.destroy();
+  function safeEnqueueBatch(queue, beats) {
+    if (!queue || !Array.isArray(beats) || beats.length === 0) return [];
+    try {
+      return queue.enqueueBatch(beats);
+    } catch (err) {
+      // Guard against OLMPacing CRITICAL overflow RangeError: clear non-critical and retry safely
+      if (typeof queue.clearNonCritical === "function") {
+        queue.clearNonCritical();
+      }
+      try {
+        return queue.enqueueBatch(beats);
+      } catch (_) {
+        // Last resort: reset stale queue so WS ingestion never deadlocks
+        if (typeof queue.reset === "function") queue.reset();
+        return queue.enqueueBatch(beats);
+      }
+    }
   }
 
-  async function deal(scene, view) {
-    const c = scene.eyeXY();
-    for (const id of view.order) {
-      const p = view.players.find((q) => q.id === id);
-      if (!p || !p.alive) continue;
-      await quickTumble(scene, scene.seatXY(id).x, scene.seatXY(id).y);
-      if (id === view.you) {
-        for (const [en, cnt] of Object.entries(view.your_hand || {}))
-          for (let k = 0; k < cnt; k++)
-            scene.iconFly(THEME.ITEMS[en].icon, c, scene.kitXY(), iname(en)), await scene.w(220);
+  /* --------------------------------------------------------------------------
+   * Beat -> Board / Eye / MicroFX / Callout / Banner Dispatch Table
+   * -------------------------------------------------------------------------- */
+  function dispatchBeatStart(board, beat, nextView, roster) {
+    if (!beat) return;
+    var type = beat.type;
+    var p = beat.payload || {};
+
+    // 1. Permitted Eye Rituals (14 canonical rituals only; 0 Rites, 0 VENOM_BLEED, 0 PHASE_BANNER)
+    if (EYE_RITUAL_SET[type] && board && typeof board.triggerEyeRitual === "function") {
+      var eyePayload = (typeof beat.durationMs === "number" && beat.durationMs > 0)
+        ? Object.assign({ durationMs: beat.durationMs }, p)
+        : p;
+      board.triggerEyeRitual(type, eyePayload);
+    }
+
+    // 2. Synchronized MicroFX, Camera Trauma, Diegetic Callouts & Banners
+    var spawnFx = (board && typeof board.spawnMicroFX === "function") ? board.spawnMicroFX.bind(board) : null;
+    var addTrauma = (board && typeof board.addTrauma === "function") ? board.addTrauma.bind(board) : null;
+    var addCallout = (board && typeof board.addCallout === "function") ? board.addCallout.bind(board) : null;
+
+    if (type === "SHOT_LIVE") {
+      var dmg = p.damage != null ? p.damage : 1;
+      if (spawnFx && p.target != null) {
+        spawnFx("pip_shatter", { seatId: p.target, count: dmg, lethal: true });
+      }
+      if (addTrauma) addTrauma(dmg > 1 ? 4 : 3);
+      if (addCallout && p.target != null) {
+        addCallout(p.target, "\u2212" + dmg + " GRACE", "GRACE_LOSS", 1600);
+      }
+    } else if (type === "SHOT_BLANK") {
+      if (addTrauma) addTrauma(1);
+      if (p.selfShot && p.bonus && nextView && nextView.bonus && nextView.winner == null) {
+        emitBanner("CLICK \u00b7 BONUS TURN \u2014 " + seatName(p.actor, roster), 1600);
+      }
+    } else if (type === "SOUL_CLAIMED") {
+      if (spawnFx && p.target != null) {
+        spawnFx("claimed_dissolve", { seatId: p.target });
+      }
+      if (addTrauma) addTrauma(4);
+      if (addCallout && p.target != null) {
+        addCallout(p.target, "CLAIMED", "CLAIMED", 1800);
+      }
+    } else if (type === "VENOM_BLEED") {
+      var vDmg = p.damage != null ? p.damage : 1;
+      if (spawnFx && p.target != null) {
+        spawnFx("pip_shatter", { seatId: p.target, count: vDmg, lethal: true });
+      }
+      if (addTrauma) addTrauma(3);
+      if (addCallout && p.target != null) {
+        addCallout(p.target, "\u2212" + vDmg + " VENOM", "VENOM_TICK", 1600);
+      }
+    } else if (type === "CHALICE") {
+      if (spawnFx && p.actor != null) {
+        spawnFx("pip_forge", { seatId: p.actor });
+      }
+      if (addCallout && p.actor != null) {
+        addCallout(p.actor, "+1 GRACE", "GRACE_GAIN", 1600);
+      }
+    } else if (type === "TOLL") {
+      if (spawnFx && p.target != null) {
+        spawnFx("status_stamp", { seatId: p.target, status: "TOLL" });
+      }
+      if (addCallout && p.target != null) {
+        addCallout(p.target, "TAXED", "TAXED", 1600);
+      }
+    } else if (type === "OATH") {
+      if (spawnFx && p.target != null) {
+        spawnFx("status_stamp", { seatId: p.target, status: "OATH" });
+      }
+      if (addCallout && p.target != null) {
+        addCallout(p.target, "SWORN", "SWORN", 1600);
+      }
+    } else if (type === "VENOM") {
+      if (spawnFx && p.actor != null) {
+        spawnFx("status_stamp", { seatId: p.actor, status: "VENOM" });
+      }
+    } else if (type === "PURGE") {
+      if (p.private && p.ejected) {
+        emitBanner("PURGED \u00b7 " + p.ejected + " \u2014 ONLY YOU SAW IT", 1500);
       } else {
-        for (let k = 0; k < 3; k++) scene.cardBack(c, id);
-        await scene.w(180);
+        emitBanner("ROUND PURGED", 1500);
+      }
+    } else if (type === "OMEN") {
+      if (!p.private && p.actor != null) {
+        emitBanner(seatName(p.actor, roster) + " READ AN OMEN", 1400);
+      }
+    } else if (type === "CONVERT") {
+      if (p.actor != null && p.target != null) {
+        emitBanner(
+          p.actor === p.target
+            ? seatName(p.actor, roster) + " SWITCHED SIDES"
+            : seatName(p.actor, roster) + " CONVERTED " + seatName(p.target, roster),
+          1600
+        );
+      }
+    } else if (type === "TRADE_EXCHANGE") {
+      if (p.actor != null && p.target != null) {
+        emitBanner(seatName(p.actor, roster) + " AND " + seatName(p.target, roster) + " TRADED", 1500);
+      }
+    } else if (type === "PHASE_BANNER") {
+      if (p.kind === "tax" && p.actor != null) {
+        emitBanner(
+          p.tier === 6 ? seatName(p.actor, roster) + " PAID THE TOLL"
+            : p.tier === 4 ? seatName(p.actor, roster) + " PAID FOR SILENCE"
+            : seatName(p.actor, roster) + " SKIPPED THE TOLL",
+          1400
+        );
+      } else if (p.kind === "skip" && p.target != null) {
+        emitBanner(seatName(p.target, roster) + " SKIPPED", 1400);
+      } else if (p.kind === "fine" && p.actor != null) {
+        emitBanner(seatName(p.actor, roster) + " FINED", 1400);
+      } else if (p.kind === "draw") {
+        emitBanner("REFILL", 1400);
       }
     }
-    await scene.w(360);
   }
 
-  /* ---------- Live Combat & Ritual Cascade ---------- */
-  async function play(scene, events, prev, view, roster) {
-    bind(scene);
-    let sawElim = false, lastBeer = null;
-    const work = {};
-    if (prev && prev.players) prev.players.forEach((p) => {
-      work[p.id] = Object.assign({}, p, { immune_from: (p.immune_from || []).slice() });
+  function handlePrivateToastEvent(ev) {
+    if (!ev || !ev.type) return false;
+    if (ev.type === "searched") {
+      // Strict zero Eye reaction on private victim search note
+      var T = getTheme();
+      var takenName = ev.taken
+        ? ((T && T.ITEMS && T.ITEMS[ev.taken] && T.ITEMS[ev.taken].name) ||
+           (T && T.SPECIALS && T.SPECIALS[ev.taken] && T.SPECIALS[ev.taken].name) ||
+           String(ev.taken))
+        : null;
+      emitBanner(
+        takenName ? ("SEARCHED \u2014 YOUR " + takenName + " IS GONE") : "YOUR RELICS WERE SEARCHED",
+        1800
+      );
+      return true;
+    }
+    if (ev.type === "trade_private") {
+      // Strict zero Eye reaction on private trade decline/cancel
+      emitBanner(
+        ev.kind === "cancelled" ? "TRADE VOID \u2014 MISSING RELICS" : "OFFER DECLINED",
+        1600
+      );
+      return true;
+    }
+    return false;
+  }
+
+  function drainPacingQueue(board, queue, nextView, roster) {
+    return new Promise(function (resolve) {
+      var snap0 = queue.getQueueSnapshot();
+      if (!snap0.current && snap0.pendingCount === 0) {
+        resolve();
+        return;
+      }
+
+      var startedIds = Object.create(null);
+      if (snap0.current) {
+        startedIds[snap0.current.id] = true;
+        dispatchBeatStart(board, snap0.current, nextView, roster);
+      }
+
+      var lastT = nowMs();
+
+      function tickFrame(ts) {
+        var curT = (typeof ts === "number" && isFinite(ts)) ? ts : nowMs();
+        var dt = Math.max(1, curT - lastT);
+        lastT = curT;
+
+        var res = queue.step(dt);
+
+        if (res.completed && res.completed.length) {
+          for (var c = 0; c < res.completed.length; c++) {
+            if (res.completed[c].type === "CHAMBER_LOAD" && board && typeof board.clearEyeFx === "function") {
+              board.clearEyeFx();
+            }
+          }
+        }
+
+        if (res.started && res.started.length) {
+          for (var s = 0; s < res.started.length; s++) {
+            var sb = res.started[s];
+            if (sb && !startedIds[sb.id]) {
+              startedIds[sb.id] = true;
+              dispatchBeatStart(board, sb, nextView, roster);
+            }
+          }
+        } else if (res.current && !startedIds[res.current.id]) {
+          startedIds[res.current.id] = true;
+          dispatchBeatStart(board, res.current, nextView, roster);
+        }
+
+        var qSnap = queue.getQueueSnapshot();
+        if (!qSnap.current && qSnap.pendingCount === 0 && qSnap.gapRemainingMs <= 0) {
+          resolve();
+          return;
+        }
+        nextFrame(tickFrame);
+      }
+
+      nextFrame(tickFrame);
     });
-    const ctx = prev ? { teams_active: prev.teams_active, current: view.current, winner: view.winner } : view;
-    const paint = (id) => { if (work[id]) scene.paintSeat(work[id], ctx, roster, true); };
+  }
+
+  function waitFallbackMs(ms) {
+    return new Promise(function (resolve) {
+      setTimeout(resolve, Math.max(0, ms | 0));
+    });
+  }
+
+  /* --------------------------------------------------------------------------
+   * Public §3.2 Frozen API
+   * -------------------------------------------------------------------------- */
+  function bind(boardCtrl, pacingQueue, opts) {
+    _boundBoard = boardCtrl || null;
+    _boundQueue = pacingQueue || null;
+    _boundOpts = opts && typeof opts === "object" ? opts : {};
+    ensureVisibilityHook();
+  }
+
+  async function setup(boardCtrl, view, roster, announce) {
+    var board = boardCtrl || _boundBoard;
+    var portraits = (view && view.portraits) || _boundOpts.portraits || null;
+    if (board && typeof board.render === "function") {
+      board.render(view, roster, portraits);
+    }
+    if (!announce) return;
+
+    var viewerSeat = (view && Number.isInteger(view.you)) ? view.you : null;
+    var queue = ensureQueue(viewerSeat);
+    _activeQueue = queue;
+    _playing = true;
 
     try {
-      for (const e of events || []) {
-        if (e.type === "announce") {
-          await scene.chamberLoadBanner(e.total, e.live, { fast: false });
-        } else if (e.type === "reload") {
-          await scene.chamberLoadBanner(e.total, e.live, { fast: true, honor: sawElim });
-          if (lastBeer != null && lastBeer === view.current && view.winner == null)
-            await scene.toast("STILL YOUR SHOT", 1300);
-        } else if (e.type === "shot") {
-          await scene.dialTo(e.actor, true);
-          if (global.AUDIO) global.AUDIO.click(0.85);
-          await scene.w(240); // anticipation tension hold
-          if (e.bullet === "LIVE") {
-            const dmg = e.damage || 1;
-            if (global.AUDIO) global.AUDIO.liveBang(dmg > 1);
-            const beamP = scene.eyeBeam(e.target, { color: CRIMSON, width: dmg > 1 ? 3 : 2, holdMs: 220 });
-            scene.flashShot("LIVE");
-            await scene.hitStop(65);
-            scene.shake(dmg > 1);
-            scene.seatRecoil(e.target, e.actor, 9);
-            scene.pipShatter(e.target, dmg);
-            if (global.AUDIO) global.AUDIO.graceShatter(dmg);
-            scene.floatText(e.target, "−" + dmg, true);
-            if (work[e.target]) {
-              work[e.target].cover = Math.max(0, work[e.target].cover - dmg);
-              paint(e.target);
-            }
-            await beamP;
-            await scene.w(680);
-          } else {
-            if (global.AUDIO) global.AUDIO.blankClick();
-            const beamP = scene.eyeBeam(e.target, { color: STARK, width: 2, holdMs: 180 });
-            scene.flashShot("BLANK");
-            scene.seatRecoil(e.target, e.actor, 4);
-            scene.floatText(e.actor, "CLICK", false);
-            await beamP;
-            await scene.w(540);
-            if (e.actor === e.target && view.bonus && view.current === e.actor && view.winner == null) {
-              if (global.AUDIO) global.AUDIO.tutorialReward(false);
-              await scene.toast("CLICK · BONUS TURN — " + nm(e.actor, roster), 1300);
-            }
+      if (queue) {
+        safeEnqueueBatch(queue, [{
+          type: "CHAMBER_LOAD",
+          durationMs: 3000,
+          payload: {
+            total: announce.total,
+            live: announce.live,
+            blank: Math.max(0, (announce.total | 0) - (announce.live | 0)),
+            reload: false
           }
-          scene.setPoisonChip(false); lastBeer = null;
-        } else if (e.type === "elimination") {
-          sawElim = true;
-          if (work[e.target]) { work[e.target].alive = false; work[e.target].cover = 0; }
-          Object.values(work).forEach((w) => {
-            w.immune_from = w.immune_from.filter((c) => c !== e.target);
+        }]);
+        await drainPacingQueue(board, queue, view, roster);
+      } else {
+        if (board && typeof board.triggerEyeRitual === "function") {
+          board.triggerEyeRitual("CHAMBER_LOAD", {
+            total: announce.total,
+            live: announce.live,
+            blank: Math.max(0, (announce.total | 0) - (announce.live | 0)),
+            reload: false
           });
-          await deathBeat(scene, e.target, roster);
-          Object.values(work).forEach((w) => { if (w.alive) paint(w.id); });
-        } else if (e.type === "item") {
-          if (e.item === "MAGNET") lastBeer = e.actor;
-          await scene.dialTo(e.actor);
-          if (global.AUDIO) global.AUDIO.relicShimmer(e.item);
-          if (e.item === "SHAKEDOWN" && work[e.target] != null) {
-            work[e.target].shaken = true; paint(e.target);
-          } else if (e.item === "TERMS" && work[e.target] != null) {
-            work[e.target].immune_from.push(e.actor); paint(e.target);
-          } else if (e.item === "PASSPORT" && work[e.actor] != null) {
-            work[e.actor].cover = Math.min(work[e.actor].cover + 1, THEME.MAX_COVER);
-            paint(e.actor);
-          }
-          await itemBeat(scene, e, view, roster);
-        } else if (e.type === "flip") {
-          await scene.dialTo(e.actor);
-          if (global.AUDIO) global.AUDIO.riteGong();
-          const fp = view.players.find((q) => q.id === e.target);
-          if (fp && work[e.target]) work[e.target].team = fp.team;
-          await flipBeat(scene, e, view, roster);
-        } else if (e.type === "fine") {
-          await scene.dialTo(e.actor);
-          await scene.eyeBeam(e.actor, { color: STARK, width: 2, holdMs: 160 });
-          await scene.stampSeat(e.actor, "FINED", false);
-          await scene.crumbleCard(e.actor);
-        } else if (e.type === "draw") {
-          await drawBeat(scene, e, view, roster);
-        } else if (e.type === "tick") {
-          if (global.AUDIO) global.AUDIO.graceShatter(1);
-          await scene.eyeBeam(e.target, { color: CRIMSON, width: 2, holdMs: 180 });
-          scene.floatText(e.target, (THEME.COPY && THEME.COPY.venomTick) || "−1 VENOM", true);
-          scene.seatRecoil(e.target, null, 7);
-          if (work[e.target]) {
-            work[e.target].cover = Math.max(0, work[e.target].cover - (e.damage || 1));
-            work[e.target].poisoned = false;
-            paint(e.target);
-          }
-          await scene.w(660);
-        } else if (e.type === "tax") {
-          await scene.dialTo(e.actor);
-          await scene.eyeBeam(e.actor, { color: STARK, width: 2, holdMs: 160 });
-          await scene.toast(e.tier === 6 ? nm(e.actor, roster) + " PAID THE TOLL"
-            : e.tier === 4 ? nm(e.actor, roster) + " PAID FOR SILENCE"
-            : nm(e.actor, roster) + " SKIPPED THE TOLL", 1300);
-        } else if (e.type === "skip") {
-          if (work[e.target]) { work[e.target].shaken = false; paint(e.target); }
-          await scene.eyeBeam(e.target, { color: STARK, width: 2, holdMs: 160 });
-          await scene.skipBeat(e.target, roster);
-        } else if (e.type === "trade" || e.type === "gift") {
-          await scene.dialTo(e.actor);
-          await tradeBeat(scene, e, prev, view, roster);
-        } else if (e.type === "searched") {
-          // ZERO Eye reaction on private INQUEST victim note!
-          await scene.toast(e.taken
-            ? "SEARCHED — YOUR " + (THEME.ITEMS[e.taken] || THEME.SPECIALS[e.taken] || { name: e.taken }).name + " IS GONE"
-            : "YOUR RELICS WERE SEARCHED", 1800);
-        } else if (e.type === "trade_private") {
-          // ZERO Eye reaction on private trade decline/cancel!
-          await scene.toast(e.kind === "cancelled"
-            ? "TRADE VOID — MISSING RELICS" : "OFFER DECLINED", 1600);
         }
-        await scene.w(220);
+        await waitFallbackMs(3000);
       }
-
-      if (prev && prev.teams_active && !view.teams_active && view.winner == null) {
-        await scene.toast((THEME.COPY && THEME.COPY.dissolved) || "NO SIDES LEFT · FREE FOR ALL", 2000);
-        scene.equalizePlates();
-      }
-      for (const en of Object.keys(THEME.ITEMS)) {
-        const was = prev ? (prev.use_counts || {})[en] || 0 : 0;
-        const now = (view.use_counts || {})[en] || 0;
-        if (now >= view.use_limit && was < view.use_limit)
-          await scene.toast(iname(en) + " SEALED — TABLE LIMIT", 1400);
-      }
-      if (view.extra_turn && view.winner == null)
-        await scene.toast("EXTRA TURN · " + nm(view.current, roster), 1300);
     } finally {
-      scene.clearEyeFx(); // W3-02 P1-6: never leave frozen beam or crimson pupil on CHOREO.skip()
-    }
-    scene.render(view, roster);
-    if (view.winner != null) await scene.winnerScene(view.winner, roster, view);
-  }
-
-  async function deathBeat(scene, id, roster) {
-    const s = scene.seats.get(id); if (!s) return;
-    if (global.AUDIO) global.AUDIO.riteGong();
-    await scene.eyeBeam(id, { color: CRIMSON, width: 3, holdMs: 240 });
-    s.frameG.clear(); s.haloG.clear(); s.broken.setVisible(true);
-    s.face.setAlpha(1);
-    if (s.deadMaskG) s.deadMaskG.setVisible(true);
-    scene.clearSticks(id);
-    scene.repaintPlate(s, s.nameT.text, "dead");
-    scene.setChips(s, { alive: false }, roster);
-    await scene.stampSeat(id, (THEME.COPY && THEME.COPY.deadStamp) || "CLAIMED", true);
-    await scene.w(320);
-  }
-
-  async function itemBeat(scene, e, view, roster) {
-    const who = nm(e.actor, roster), it = e.item;
-    const icon = THEME.ITEMS[it] ? THEME.ITEMS[it].icon : 0;
-    const eyePt = scene.eyeXY();
-    if (it === "PASSPORT") {
-      await scene.eyeBeam(e.actor, { color: STARK, width: 2, holdMs: 180 });
-      if (e.actor === view.you) await scene.iconFly(icon, scene.kitXY(), e.actor);
-      scene.floatText(e.actor, (THEME.COPY && THEME.COPY.gracePlus) || "+1 GRACE", false);
-      await scene.w(540);
-    } else if (it === "GEIGER") {
-      // Strictly neutral #FFFFFF regardless of private scan result
-      await scene.iconFly(icon, e.actor, eyePt);
-      await scene.eyePulse("neutral");
-      await scene.toast(who + " READ AN OMEN", 1200);
-    } else if (it === "POISON") {
-      scene.setPoisonChip(true);
-      await scene.eyePulse("crimson");
-      await scene.toast(who + " · " + ((THEME.COPY && THEME.COPY.venomArmed) || "VENOM ARMED"), 1300);
-    } else if (it === "MAGNET") {
-      // Strictly neutral #FFFFFF regardless of LIVE/BLANK ejected bullet
-      await scene.eyePulse("neutral");
-      await scene.bulletEject();
-      await scene.toast(e.you && e.you.ejected
-        ? "PURGED · " + e.you.ejected + " — ONLY YOU SAW IT"
-        : "ROUND PURGED", 1300);
-    } else if (it === "SHAKEDOWN") {
-      // W3-02 P0-3: Non-lethal TOLL beam MUST be pure #FFFFFF (never crimson!)
-      await scene.eyeBeam(e.target, { color: STARK, width: 2, holdMs: 180 });
-      await scene.iconFly(icon, e.actor, e.target);
-      await scene.toast(nm(e.target, roster) + " MARKED FOR A TOLL", 1250);
-    } else if (it === "TERMS") {
-      await scene.eyeBeam(e.target, { color: STARK, width: 2, holdMs: 180 });
-      await scene.iconFly(icon, e.actor, e.target);
-      await scene.toast(who + " SWORN " + nm(e.target, roster), 1300);
+      _playing = false;
+      _activeQueue = null;
+      if (board && typeof board.clearEyeFx === "function") {
+        board.clearEyeFx();
+      }
+      if (board && typeof board.render === "function") {
+        board.render(view, roster, portraits);
+      }
     }
   }
 
-  async function flipBeat(scene, e, view, roster) {
-    await scene.eyeBeam(e.target, { color: STARK, width: 2, holdMs: 220 });
-    const s = scene.seats.get(e.target);
-    const p = view.players.find((q) => q.id === e.target);
-    if (s && p && view.teams_active) {
-      const tm = THEME.TEAMS[p.team] || THEME.TEAMS.RED;
-      s.side = tm.plate === 0xffffff ? "SAINT" : "SINNER";
-      scene.repaintPlate(s, s.nameT.text, tm.plate === 0xffffff ? "box" : "rules");
-      scene._drawReliquaryFrame(s);
-      scene.tweens.add({ targets: s.nameT, scaleX: { from: 0, to: 1 }, duration: 220 });
-    }
-    await scene.toast(e.actor === e.target
-      ? nm(e.actor, roster) + " SWITCHED SIDES"
-      : nm(e.actor, roster) + " CONVERTED " + nm(e.target, roster), 1450);
-  }
+  async function play(boardCtrl, events, prevView, nextView, roster) {
+    var board = boardCtrl || _boundBoard;
+    var portraits = (nextView && nextView.portraits) || _boundOpts.portraits || null;
+    var viewerSeat = (nextView && Number.isInteger(nextView.you)) ? nextView.you : null;
+    var queue = ensureQueue(viewerSeat);
+    var P = getPacing();
 
-  async function drawBeat(scene, e, view, roster) {
-    const eyePt = scene.eyeXY();
-    if (e.you) {
-      const recv = {};
-      (e.you.received || []).forEach((n) => { recv[n] = (recv[n] || 0) + 1; });
-      for (const n of e.you.attempted || []) {
-        const icon = THEME.itemIcon ? THEME.itemIcon(n) : 0;
-        if ((recv[n] || 0) > 0) {
-          recv[n]--;
-          await scene.iconFly(icon, eyePt, scene.kitXY(), iname(n));
-        } else {
-          const k = scene.kitXY();
-          await scene.iconFly(icon, eyePt, { x: k.x - 40, y: k.y - 40 });
-          scene.floatAt({ x: k.x - 40, y: k.y - 50 }, "FULL", false);
-          await scene.w(280);
+    _activeQueue = queue;
+    _playing = true;
+
+    try {
+      var list = Array.isArray(events) ? events : [];
+      var beats = [];
+      var lastPurgeActor = null;
+      var sawReload = false;
+
+      for (var i = 0; i < list.length; i++) {
+        var ev = list[i];
+        if (!ev || typeof ev !== "object") continue;
+        var evType = String(ev.type || "").toLowerCase();
+
+        // Private toast-only events: ZERO Eye/board beats
+        if (handlePrivateToastEvent(ev)) continue;
+
+        // Strictly silent events (Rites, inquest_empty, tutorial_done)
+        if (SILENT_WIRE_TYPES[evType]) continue;
+
+        if (evType === "item" && String(ev.item || "").toUpperCase() === "MAGNET") {
+          lastPurgeActor = ev.actor;
+        }
+        if (evType === "reload") {
+          sawReload = true;
+        }
+
+        if (P && typeof P.mapWireEventToBeats === "function") {
+          var mapped = P.mapWireEventToBeats(ev, {
+            viewerSeat: viewerSeat,
+            view: nextView,
+            prevView: prevView
+          });
+          if (Array.isArray(mapped) && mapped.length) {
+            for (var m = 0; m < mapped.length; m++) {
+              beats.push(mapped[m]);
+            }
+          }
         }
       }
-    } else {
-      view.players.filter((p) => p.alive && p.id !== view.you)
-        .forEach((p) => scene.cardBack(eyePt, p.id));
-      await scene.toast((THEME.COPY && THEME.COPY.refill) || "REFILL", 1000);
-    }
-  }
 
-  async function tradeBeat(scene, e, prev, view, roster) {
-    // Twin crisp #FFFFFF Art Deco pixel thread — ONLY on public settled trade/gift!
-    await scene.eyeTwinThread(e.actor, e.target, { holdMs: 380 });
-    const parties = view.you === e.actor || view.you === e.target;
-    if (e.items && parties) {
-      for (const n of e.items.give || [])
-        await scene.iconFly(THEME.itemIcon(n), e.actor, e.target, iname(n));
-      for (const n of e.items.want || [])
-        await scene.iconFly(THEME.itemIcon(n), e.target, e.actor, iname(n));
-    } else if (e.type === "gift" && parties && view.you === e.target && prev) {
-      await scene.cardBack(e.actor, e.target);
-      for (const [n, c] of Object.entries(view.your_hand || {})) {
-        const gained = c - ((prev.your_hand || {})[n] || 0);
-        for (let k = 0; k < gained; k++)
-          await scene.iconFly(THEME.itemIcon(n), e.actor, scene.kitXY(), iname(n));
+      if (queue && beats.length > 0) {
+        safeEnqueueBatch(queue, beats);
+        await drainPacingQueue(board, queue, nextView, roster);
       }
-    } else {
-      await scene.cardBack(e.actor, e.target);
-      if (e.type === "trade") await scene.cardBack(e.target, e.actor);
+
+      // Post-cascade public notifications
+      if (sawReload && lastPurgeActor != null && nextView && lastPurgeActor === nextView.current && nextView.winner == null) {
+        emitBanner(
+          lastPurgeActor === nextView.you
+            ? "STILL YOUR SHOT"
+            : (seatName(lastPurgeActor, roster) + " STILL SHOOTS"),
+          1400
+        );
+      }
+      if (prevView && prevView.teams_active && nextView && !nextView.teams_active && nextView.winner == null) {
+        var T = getTheme();
+        emitBanner((T && T.COPY && T.COPY.dissolved) || "NO SIDES LEFT \u00b7 FREE FOR ALL", 2000);
+      }
+      var ThemeObj = getTheme();
+      if (ThemeObj && ThemeObj.ITEMS && nextView && nextView.use_limit != null) {
+        var itemKeys = Object.keys(ThemeObj.ITEMS);
+        for (var k = 0; k < itemKeys.length; k++) {
+          var en = itemKeys[k];
+          var was = prevView && prevView.use_counts ? (prevView.use_counts[en] || 0) : 0;
+          var now = nextView.use_counts ? (nextView.use_counts[en] || 0) : 0;
+          if (now >= nextView.use_limit && was < nextView.use_limit) {
+            emitBanner(itemName(en) + " SEALED \u2014 TABLE LIMIT", 1400);
+          }
+        }
+      }
+      if (nextView && nextView.extra_turn && nextView.winner == null) {
+        emitBanner("EXTRA TURN \u00b7 " + seatName(nextView.current, roster), 1400);
+      }
+    } finally {
+      _playing = false;
+      _activeQueue = null;
+      if (board && typeof board.clearEyeFx === "function") {
+        board.clearEyeFx();
+      }
+      if (board && typeof board.render === "function") {
+        board.render(nextView, roster, portraits);
+      }
     }
-    await scene.toast(e.type === "gift"
-      ? nm(e.actor, roster) + " GIFTED " + nm(e.target, roster)
-      : nm(e.actor, roster) + " AND " + nm(e.target, roster) + " TRADED", 1300);
   }
 
-  const CHOREO = { setup, play, skip: () => { _skip = true; } };
-  global.CHOREO = CHOREO;
-  if (typeof module !== "undefined" && module.exports) module.exports = CHOREO;
-})(typeof window !== "undefined" ? window : globalThis);
+  function skip() {
+    var q = _activeQueue || _boundQueue;
+    if (q && typeof q.requestSkip === "function") {
+      return Boolean(q.requestSkip());
+    }
+    return false;
+  }
+
+  function isPlaying() {
+    return _playing;
+  }
+
+  function getActiveBeat() {
+    var q = _activeQueue || _boundQueue;
+    return (q && typeof q.getCurrentBeat === "function") ? q.getCurrentBeat() : null;
+  }
+
+  return Object.freeze({
+    bind: bind,
+    setup: setup,
+    play: play,
+    skip: skip,
+    isPlaying: isPlaying,
+    getActiveBeat: getActiveBeat
+  });
+});

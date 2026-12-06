@@ -1,0 +1,5259 @@
+/* ============================================================================
+ * ONE LAST MERCY — PHASE 2B: MENUS CORE & ART DECO MONOLITH SHELL
+ * File: menus_core.css (concatenated first into menus.css, loaded after tokens.css)
+ * Foundation: Phase 1 tokens.css (--ol-* custom properties) & deco_art.js
+ *
+ * HARD CONSTITUTION:
+ *   - Palette: #000000, #FFFFFF, #444444, #555555, #666666, #888888, #C8102E ONLY
+ *   - ZERO CSS gradients (linear/radial/conic)
+ *   - ZERO blur shadows, text-shadows, filters, backdrop-filters
+ *   - ZERO border-radius > 0 (always 0)
+ *   - ZERO border-style: dashed (strictly solid or dotted)
+ *   - ZERO fractional opacity (< 1)
+ *   - ZERO external URLs or raw unsanitized sprite paths
+ *   - ZERO #FFFFFF pixels inside any .olm-locked / .ol-locked / [data-locked="true"]
+ *   - ZERO font-size < 10px
+ * ============================================================================ */
+
+:root {
+  /* === 1. Palette Ladder (Aliased to Phase 1 tokens.css) === */
+  --olm-abyss: var(--ol-abyss, #000000);
+  --olm-stark: var(--ol-stark, #FFFFFF);
+  --olm-ash-dark: var(--ol-ash-dark, #444444);
+  --olm-ash-slate: #555555;
+  --olm-ash-mid: var(--ol-ash-mid, #666666);
+  --olm-ash-light: var(--ol-ash-light, #888888);
+  --olm-arterial: var(--ol-arterial, #C8102E);
+
+  /* === 2. Typography Stacks (Zero-CDN, 10px Hard Floor) === */
+  --olm-font-display: var(--ol-font-display, 'DIN Condensed', 'Liberation Sans Narrow', 'Nimbus Sans Narrow', 'DejaVu Sans Condensed', 'Arial Narrow', sans-serif);
+  --olm-font-micro: var(--ol-font-micro, 'Liberation Sans', 'DejaVu Sans', 'Helvetica Neue', Arial, sans-serif);
+  --olm-font-mono: var(--ol-font-mono, 'SFMono-Regular', ui-monospace, 'DejaVu Sans Mono', 'Liberation Mono', Consolas, monospace);
+  --olm-font-prose: var(--ol-font-prose, 'Helvetica Neue', 'Liberation Sans', 'DejaVu Sans', system-ui, sans-serif);
+
+  --olm-fs-sanctum: 24px;
+  --olm-fs-title: 16px;
+  --olm-fs-cta: 12px;
+  --olm-fs-prose: 13px;
+  --olm-fs-micro: 10px;
+
+  --olm-track-title: var(--ol-track-title, 0.14em);
+  --olm-track-cta: var(--ol-track-cta, 0.24em);
+  --olm-track-micro: 0.20em;
+  --olm-track-prose: var(--ol-track-prose, 0.01em);
+
+  /* === 3. Architectural Stroke & Spacing Ladder === */
+  --olm-hair: var(--ol-hair, 1px);
+  --olm-beam: var(--ol-beam, 2px);
+  --olm-pillar: var(--ol-pillar, 3px);
+  --olm-plinth: var(--ol-plinth, 4px);
+  --olm-moat: 3px;
+  --olm-radius: 0px;
+  --olm-ease-snap: var(--ol-ease-snap, cubic-bezier(0.2, 0, 0, 1));
+
+  /* === 4. Responsive Shell Geometry (Compact Mobile Default: 375x667) === */
+  --olm-shell-w: calc(100vw - 24px);
+  --olm-shell-h: 76svh;
+  --olm-chrome-pad-x: 22px;   /* Clears 16x16 corner finials at inset 5px (21px) */
+  --olm-body-pad-x: 10px;     /* Finials live only in header/footer; preserves 327px interior on 375px (>= 325px 3-col Rite grid) */
+  --olm-body-pad-y: 12px;
+  --olm-header-h: 56px;
+  --olm-footer-h: 52px;
+  --olm-tap-min: 44px;
+  --olm-chasm-min-h: 28px;
+  --olm-chasm-gap: 24px;
+  --olm-z-sheets: 60;
+}
+
+/* Standard Mobile: 390x844 .. 899px */
+@media (min-width: 390px) {
+  :root {
+    --olm-shell-w: calc(100vw - 24px);
+    --olm-shell-h: 77svh;
+    --olm-chrome-pad-x: 24px;
+    --olm-body-pad-x: 14px;   /* Preserves 334px interior on 390px */
+    --olm-body-pad-y: 14px;
+  }
+}
+
+/* Desktop Standard: 900px .. 1599px (e.g. 1280x800 -> 960x608 = 75% W, 76% H) */
+@media (min-width: 900px) {
+  :root {
+    --olm-fs-sanctum: 30px;
+    --olm-fs-title: 18px;
+    --olm-fs-cta: 12px;
+    --olm-shell-w: min(760px, 86vw);
+    --olm-shell-h: 76svh;
+    --olm-chrome-pad-x: 32px;
+    --olm-body-pad-x: 28px;
+    --olm-body-pad-y: 12px;
+    --olm-header-h: 58px;
+    --olm-tap-min: 36px;
+  }
+}
+
+/* Desktop Wide: >= 1600px (e.g. 1920x1080 -> 1344x821 = 70% W, 76% H) */
+@media (min-width: 1600px) {
+  :root {
+    --olm-shell-w: min(840px, 74vw);
+    --olm-shell-h: 76svh;
+  }
+}
+
+/* ============================================================================
+ * 1. UNIVERSAL ANTI-SLOP HARD GATE RESET (SCOPED TO PHASE 2B SHEETS)
+ * ============================================================================ */
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell),
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell) *,
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell) *::before,
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell) *::after {
+  box-sizing: border-box;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Enforce 10px micro-font floor across reused Phase 1 tokens.css classes (Wave 3 Fix A3) */
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.ol-lock-tag, .ol-sheet-plinth__sub, .ol-chamber-banner__meta,
+      .ol-pts-badge, .ol-relic-card__blurb, .ol-rite-plaque__blurb,
+      .ol-ledger-head, .ol-dock-podium__sub) {
+  font-size: var(--olm-fs-micro, 10px);
+}
+
+/* ============================================================================
+ * 2. ROOT OVERLAY, SCOPED BAYER-06 BACKDROP & SHELL STACK
+ * ============================================================================ */
+#olm-sheets-root.olm-sheets-root,
+.olm-sheets-root,
+.olm-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: var(--olm-z-sheets, 60);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  overflow: hidden;
+  touch-action: manipulation;
+  background-color: var(--olm-abyss);
+  color: var(--olm-stark);
+  font-family: var(--olm-font-micro);
+}
+
+#olm-sheets-root.olm-sheets-root.is-open,
+.olm-sheets-root.is-open,
+.olm-sheet.is-open {
+  display: flex;
+}
+
+/* Scoped Bayer-06 architectural outer frame (never behind readable copy) */
+.olm-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-color: var(--olm-abyss);
+  background-image: var(--ol-pat-bayer-06);
+  background-size: 4px 4px;
+  background-repeat: repeat;
+  image-rendering: pixelated;
+  pointer-events: auto;
+}
+
+.olm-shell-stack {
+  position: relative;
+  z-index: 1;
+  margin: auto;
+  width: var(--olm-shell-w);
+  height: var(--olm-shell-h);
+  min-height: 68svh;
+  max-height: 78svh;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Optional Quick-Switch Mobile/Sheet Tab Rail */
+.olm-tab-rail {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.olm-tab {
+  min-height: 36px;
+  padding: 6px 4px;
+  background-color: var(--olm-abyss);
+  color: var(--olm-ash-light);
+  border: var(--olm-hair) solid var(--olm-ash-dark);
+  font-family: var(--olm-font-micro);
+  font-size: var(--olm-fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color 100ms var(--olm-ease-snap), color 100ms var(--olm-ease-snap);
+}
+
+.olm-tab:hover:not(.is-active):not(.olm-locked):not(:disabled) {
+  color: var(--olm-stark);
+  border-color: var(--olm-stark);
+}
+
+.olm-tab.is-active {
+  background-color: var(--olm-stark);
+  color: var(--olm-abyss);
+  border-color: var(--olm-stark);
+}
+
+/* ============================================================================
+ * 3. THE ART DECO MONOLITH SHELL (.olm-shell)
+ * ============================================================================ */
+.olm-shell {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--olm-abyss);
+  color: var(--olm-stark);
+  border: var(--olm-beam) solid var(--olm-stark);
+  outline: var(--olm-hair) solid var(--olm-stark);
+  outline-offset: var(--olm-moat);
+  overflow: hidden;
+}
+
+/* Standalone shell mount (when .olm-shell is mounted directly without .olm-shell-stack) */
+#olm-sheets-root > .olm-shell,
+.olm-sheets-root > .olm-shell,
+.olm-sheet > .olm-shell {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  width: var(--olm-shell-w);
+  height: var(--olm-shell-h);
+  min-height: 68svh;
+  max-height: 78svh;
+  max-width: calc(100vw - 24px);
+}
+
+.olm-shell--lethal {
+  border-color: var(--olm-arterial);
+  outline-color: var(--olm-arterial);
+}
+
+/* Stepped 3-Tier Ziggurat Corner Finials (16x16px, inset 5px -> occupies 5..21px) */
+.olm-shell::before,
+.olm-shell::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  pointer-events: none;
+  z-index: 4;
+  background-repeat: no-repeat;
+  background-size: 16px 16px;
+  image-rendering: pixelated;
+}
+
+.olm-shell::before {
+  background-image: var(--ol-corner-tl), var(--ol-corner-tr);
+  background-position: top left, top right;
+}
+
+.olm-shell::after {
+  background-image: var(--ol-corner-bl), var(--ol-corner-br);
+  background-position: bottom left, bottom right;
+}
+
+.olm-shell--lethal::before {
+  background-image: var(--ol-corner-tl-r), var(--ol-corner-tr-r);
+}
+
+.olm-shell--lethal::after {
+  background-image: var(--ol-corner-bl-r), var(--ol-corner-br-r);
+}
+
+/* ============================================================================
+ * 4. ENGRAVED HEADER PLINTH & FLUSH TOP-RIGHT TURN-TIMER NOTCH
+ * ============================================================================ */
+.olm-header {
+  flex: 0 0 auto;
+  min-height: var(--olm-header-h);
+  padding: 10px var(--olm-chrome-pad-x);
+  border-bottom: var(--olm-beam) solid var(--olm-stark);
+  background-color: var(--olm-abyss);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.olm-shell--lethal .olm-header {
+  border-bottom-color: var(--olm-arterial);
+}
+
+.olm-header__titles {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.olm-header__title {
+  margin: 0;
+  font-family: var(--olm-font-display);
+  font-size: var(--olm-fs-title);
+  font-weight: 700;
+  letter-spacing: var(--olm-track-title);
+  text-transform: uppercase;
+  color: var(--olm-stark);
+  line-height: 1.05;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Prevent title truncation on 375x667 / 390x844 (Wave 3 Responsive Fix #8) */
+@media (max-width: 419px) {
+  .olm-header__title {
+    font-size: 14px;
+    letter-spacing: 0.08em;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+}
+
+.olm-header__sub {
+  margin: 0;
+  font-family: var(--olm-font-micro);
+  font-size: var(--olm-fs-micro);
+  letter-spacing: var(--olm-track-micro);
+  text-transform: uppercase;
+  color: var(--olm-ash-light);
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Flush Top-Right Turn-Timer / Phase / Round Notch */
+.olm-timer-notch {
+  flex: 0 0 auto;
+  min-width: 66px;
+  padding: 5px 9px;
+  border: var(--olm-hair) solid var(--olm-stark);
+  background-color: var(--olm-abyss);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+}
+
+.olm-timer-notch__clock {
+  font-family: var(--olm-font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--olm-stark);
+  line-height: 1;
+}
+
+.olm-timer-notch__meta {
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light);
+  line-height: 1;
+}
+
+/* Strictly triggered ONLY when secs < 10 or phase === "aiming" (Wave 3 Fix C2) */
+.olm-timer-notch--lethal {
+  border-color: var(--olm-arterial);
+}
+
+.olm-timer-notch--lethal .olm-timer-notch__clock,
+.olm-timer-notch--lethal .olm-timer-notch__meta {
+  color: var(--olm-arterial);
+}
+
+/* ============================================================================
+ * 5. CLEAN SCROLL BODY & WIDE-VIEWPORT ARCHITECTURAL DISCIPLINE
+ * ============================================================================ */
+.olm-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  padding: var(--olm-body-pad-y) var(--olm-body-pad-x);
+  background-color: var(--olm-abyss);
+  scrollbar-width: thin;
+  scrollbar-color: var(--olm-ash-dark) var(--olm-abyss);
+}
+
+.olm-body::-webkit-scrollbar {
+  width: 6px;
+  background-color: var(--olm-abyss);
+}
+
+.olm-body::-webkit-scrollbar-thumb {
+  background-color: var(--olm-ash-dark);
+}
+
+.olm-body::-webkit-scrollbar-thumb:hover {
+  background-color: var(--olm-stark);
+}
+
+.olm-body__inner {
+  width: 100%;
+  max-width: 960px;
+  margin-inline: auto;
+  min-width: 0;
+}
+
+.olm-body__inner--narrow {
+  max-width: 560px;
+}
+
+.olm-body__inner--medium {
+  max-width: 760px;
+}
+
+/* Prevent horizontal overflow on every direct grid/flex item */
+.olm-body * {
+  min-width: 0;
+}
+
+/* ============================================================================
+ * 6. GROUNDED FOOTER RAIL (.olm-footer)
+ * ============================================================================ */
+.olm-footer {
+  flex: 0 0 auto;
+  min-height: var(--olm-footer-h);
+  padding: 8px var(--olm-chrome-pad-x);
+  border-top: var(--olm-beam) solid var(--olm-stark);
+  background-color: var(--olm-abyss);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.olm-shell--lethal .olm-footer {
+  border-top-color: var(--olm-arterial);
+}
+
+.olm-footer__meta {
+  min-width: 0;
+  flex: 1 1 auto;
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 639px) {
+  .olm-footer__meta {
+    white-space: normal;
+    line-height: 1.25;
+  }
+}
+
+.olm-footer__actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ============================================================================
+ * 7. STRICT PALETTE & LOCKED / UNOWNED / SPENT / SEALED CONTRACT
+ *    (0% #FFFFFF PIXELS INSIDE ANY LOCKED CARD, ROW, PLAQUE OR BUTTON)
+ *    Reconciles Wave 3 Fixes P1, P2, P4 & BF-09 across tokens.css cascade.
+ * ============================================================================ */
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, .olm-btn--locked, [data-locked="true"],
+      [data-state="locked"], [aria-disabled="true"], button:disabled,
+      .is-sealed, .is-empty, .rite-untradable) {
+  border-style: dotted !important;
+  border-width: 1px !important;
+  border-color: var(--olm-ash-mid, #666666) !important;
+  color: var(--olm-ash-mid, #666666) !important;
+  background-color: var(--olm-abyss, #000000) !important;
+  background-image: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  cursor: not-allowed !important;
+  animation: none !important;
+  opacity: 1 !important;
+}
+
+/* Strip active stepped corner finials & pseudo-overlays on locked elements */
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, .olm-btn--locked, [data-locked="true"],
+      [data-state="locked"], [aria-disabled="true"], button:disabled,
+      .is-sealed, .is-empty, .rite-untradable)::before,
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, .olm-btn--locked, [data-locked="true"],
+      [data-state="locked"], [aria-disabled="true"], button:disabled,
+      .is-sealed, .is-empty, .rite-untradable)::after {
+  display: none !important;
+  content: none !important;
+  background-image: none !important;
+}
+
+/* Force uniform #666666 ink & borders on ALL descendants (overrides tokens.css #888888) */
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, .olm-btn--locked, [data-locked="true"],
+      [data-state="locked"], [aria-disabled="true"], button:disabled,
+      .is-sealed, .is-empty, .rite-untradable) * {
+  color: var(--olm-ash-mid, #666666) !important;
+  border-color: var(--olm-ash-mid, #666666) !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Strip #FFFFFF fills & Bayer crowns on descendants while PRESERVING locked sprite URIs & canvases */
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, .olm-btn--locked, [data-locked="true"],
+      [data-state="locked"], [aria-disabled="true"], button:disabled,
+      .is-sealed, .is-empty, .rite-untradable)
+  *:not(.olm-icon--locked):not([data-icon-variant="locked"]):not([data-portrait-variant="locked"]):not(.ol-grace-pip):not(.olm-grace-pip):not(canvas) {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* Neutralize active 3px left anchor bars & inverted pills inside locked cards */
+:is(.olm-locked, .ol-locked, [data-locked="true"]) .olm-anchor-bar {
+  display: none !important;
+}
+
+:is(.olm-locked, .ol-locked, [data-locked="true"]) .olm-qty-pill {
+  background-color: var(--olm-abyss, #000000) !important;
+  color: var(--olm-ash-mid, #666666) !important;
+  border: 1px dotted var(--olm-ash-mid, #666666) !important;
+}
+
+/* Explicit Grace pip colors inside locked target cards (0% #FFFFFF & 0% #C8102E; Wave 3 Fix P2) */
+:is(.olm-locked, .ol-locked, [data-locked="true"]) :is(.olm-grace-pip, .ol-grace-pip) {
+  background-color: var(--olm-ash-mid, #666666) !important;
+}
+
+:is(.olm-locked, .ol-locked, [data-locked="true"]) :is(.olm-grace-pip--spent, .ol-grace-pip--spent) {
+  background-color: var(--olm-ash-dark, #444444) !important;
+}
+
+:is(.olm-locked, .ol-locked, [data-locked="true"]) :is(.olm-grace-pip--critical, .ol-grace-pip--critical) {
+  background-color: var(--olm-ash-mid, #666666) !important;
+}
+
+/* Inline SVG sigils & diamond pips inside locked subtrees */
+:is(.olm-locked, .ol-locked, [data-locked="true"]) svg {
+  fill: var(--olm-ash-mid, #666666) !important;
+  stroke: var(--olm-ash-mid, #666666) !important;
+  shape-rendering: crispEdges;
+}
+
+/* Unowned x0 Exchange Dock cells: dotted #666666 even on :hover/:focus, clickable for REQUEST/BLUFF (Fix P4) */
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell) .ol-picker-cell.is-unowned,
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell) .ol-picker-cell.is-unowned:hover,
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell) .ol-picker-cell.is-unowned:focus-visible,
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell) .olm-picker-cell.is-unowned,
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell) .olm-picker-cell.is-unowned:hover,
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell) .olm-picker-cell.is-unowned:focus-visible {
+  border: 1px dotted var(--olm-ash-mid, #666666) !important;
+  color: var(--olm-ash-mid, #666666) !important;
+  background-color: var(--olm-abyss, #000000) !important;
+  background-image: none !important;
+  cursor: pointer !important;
+  outline: none !important;
+}
+
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell) :is(.ol-picker-cell, .olm-picker-cell).is-unowned * {
+  color: var(--olm-ash-mid, #666666) !important;
+  border-color: var(--olm-ash-mid, #666666) !important;
+}
+
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell)
+  :is(.ol-picker-cell, .olm-picker-cell).is-unowned
+  *:not(.olm-icon--locked):not([data-icon-variant="locked"]):not(canvas) {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* Canonical Diegetic Lock Tag */
+.olm-lock-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--olm-ash-mid);
+  line-height: 1.1;
+}
+
+/* ============================================================================
+ * 8. SHARED CRISP 1-BIT PRIMITIVES (PORTRAITS, ICONS, BADGES, CHASM, BUTTONS)
+ * ============================================================================ */
+
+/* Crisp 1-Bit Pixel Media (Zero Blur) */
+.olm-pixel,
+.olm-portrait,
+.olm-icon,
+.olm-divider-canvas {
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.olm-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  background-repeat: no-repeat;
+}
+
+.olm-portrait {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border: var(--olm-hair) solid var(--olm-stark);
+  background-color: var(--olm-abyss);
+  background-repeat: no-repeat;
+}
+
+.olm-portrait--2x {
+  width: 72px;
+  height: 72px;
+}
+
+/* Allegiance Badges: SAINT (inverted #FFF/#000) vs. SINNER (#000 double-ruled) */
+.olm-allegiance-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.olm-allegiance-badge--saint,
+.olm-plate-saint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  background-color: var(--olm-stark);
+  color: var(--olm-abyss);
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.olm-allegiance-badge--sinner,
+.olm-plate-sinner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  background-color: var(--olm-abyss);
+  color: var(--olm-stark);
+  border-top: var(--olm-beam) solid var(--olm-stark);
+  border-bottom: var(--olm-beam) solid var(--olm-stark);
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* Architectural Obelisk Chasm (>= 24px pure obsidian separation) */
+.olm-obelisk-chasm,
+.olm-chasm {
+  min-height: var(--olm-chasm-min-h);
+  margin: var(--olm-chasm-gap) 0;
+  padding: 6px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--olm-abyss);
+}
+
+/* Buttons: Primary (inverted bone), Secondary (recessed), Danger/Lethal (#C8102E ONLY), Locked */
+.olm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--olm-tap-min);
+  padding: 0 14px;
+  background-color: var(--olm-abyss);
+  color: var(--olm-stark);
+  border: var(--olm-beam) solid var(--olm-stark);
+  font-family: var(--olm-font-micro);
+  font-size: var(--olm-fs-cta);
+  font-weight: 700;
+  letter-spacing: var(--olm-track-cta);
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 100ms var(--olm-ease-snap), color 100ms var(--olm-ease-snap);
+}
+
+.olm-btn:hover:not(:disabled):not(.olm-locked):not(.olm-btn--locked) {
+  background-color: var(--olm-stark);
+  color: var(--olm-abyss);
+}
+
+.olm-btn--primary {
+  background-color: var(--olm-stark);
+  color: var(--olm-abyss);
+  border: var(--olm-beam) solid var(--olm-stark);
+  outline: var(--olm-hair) solid var(--olm-abyss);
+  outline-offset: -4px;
+}
+
+.olm-btn--primary:hover:not(:disabled):not(.olm-locked):not(.olm-btn--locked) {
+  background-color: var(--olm-abyss);
+  color: var(--olm-stark);
+  outline-color: var(--olm-stark);
+}
+
+.olm-btn--secondary {
+  background-color: var(--olm-abyss);
+  color: var(--olm-ash-light);
+  border: var(--olm-hair) solid var(--olm-ash-mid);
+  padding: 0 12px;
+}
+
+.olm-btn--secondary:hover:not(:disabled):not(.olm-locked):not(.olm-btn--locked) {
+  background-color: var(--olm-abyss);
+  color: var(--olm-stark);
+  border-color: var(--olm-stark);
+}
+
+/* Strictly quarantined to SHOOT, FIRE, and reactive SEIZE during AIMING (NEVER WITHDRAW) */
+.olm-btn--danger,
+.olm-btn--lethal {
+  background-color: var(--olm-abyss);
+  color: var(--olm-arterial);
+  border: var(--olm-beam) solid var(--olm-arterial);
+}
+
+.olm-btn--danger:hover:not(:disabled):not(.olm-locked):not(.olm-btn--locked),
+.olm-btn--lethal:hover:not(:disabled):not(.olm-locked):not(.olm-btn--locked) {
+  background-color: var(--olm-arterial);
+  color: var(--olm-stark);
+}
+
+/* Section Headers, Tabular Numbers & Status Micro-Tags */
+.olm-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  margin-bottom: 10px;
+  border-bottom: var(--olm-hair) solid var(--olm-ash-dark);
+}
+
+.olm-section-head__title {
+  font-family: var(--olm-font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--olm-stark);
+}
+
+.olm-section-head__meta {
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light);
+}
+
+.olm-tabular {
+  font-family: var(--olm-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sculpted Grace Pips */
+.olm-grace-rail {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.olm-grace-pip {
+  display: inline-block;
+  width: 7px;
+  height: 9px;
+  background-color: var(--olm-stark);
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+}
+
+.olm-grace-pip--compact {
+  width: 5px;
+  height: 7px;
+}
+
+.olm-grace-pip--spent {
+  background-color: var(--olm-ash-dark);
+}
+
+.olm-grace-pip--critical {
+  background-color: var(--olm-arterial);
+}
+
+/* Strict 0% Crimson Zone guard (e.g. VISION, EXCHANGE, CODEX) */
+.olm-no-crimson .olm-grace-pip--critical,
+.olm-no-crimson .ol-grace-pip--critical {
+  background-color: var(--olm-stark) !important;
+}
+
+.olm-status-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border: var(--olm-hair) solid var(--olm-ash-dark);
+  background-color: var(--olm-abyss);
+  color: var(--olm-ash-light);
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+
+.olm-status-tag--lethal {
+  border-color: var(--olm-arterial);
+  color: var(--olm-arterial);
+}
+
+.olm-lethal {
+  color: var(--olm-arterial);
+  border-color: var(--olm-arterial);
+}
+
+/* Carved Empty-State Monument (e.g. INQUEST 0-Relic State B) */
+.olm-empty-stone {
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  background-color: var(--olm-abyss);
+}
+/* ============================================================================
+ * WAVE 9 POLISH HARDENING — CENTERING, WIDTH TIERS, MOBILE FOOTER & LOCK PURITY
+ * ============================================================================ */
+
+/* GAP-03: Guarantee viewport centering when mounted directly or inside .ml-stage */
+.olm-shell-stack,
+#olm-sheets-root > .olm-shell,
+.olm-sheets-root > .olm-shell,
+.olm-sheet > .olm-shell {
+  margin: auto;
+}
+
+/* GAP-04 / GAP-10 / GAP-11: Disciplined desktop monolith width tiers (zero 960-1256px void slabs) */
+@media (min-width: 900px) {
+  .olm-shell-stack:has(.olm-shell[data-sheet="your_move"]),
+  .olm-shell-stack:has(.olm-shell[data-sheet="move"]),
+  .olm-shell-stack:has(.olm-shell[data-sheet="inquest"]),
+  .olm-shell-stack:has(.olm-shell[data-sheet="toll"]),
+  .olm-shell-stack:has(.olm-shell[data-sheet="omen"]),
+  .olm-shell[data-sheet="your_move"],
+  .olm-shell[data-sheet="move"],
+  .olm-shell[data-sheet="inquest"],
+  .olm-shell[data-sheet="toll"],
+  .olm-shell[data-sheet="omen"] {
+    max-width: 620px;
+  }
+
+  .olm-shell-stack:has(.olm-shell[data-sheet="codex"]),
+  .olm-shell[data-sheet="codex"] {
+    max-width: 680px;
+  }
+
+  .olm-shell-stack:has(.olm-shell[data-sheet="exchange"]),
+  .olm-shell[data-sheet="exchange"] {
+    max-width: 720px;
+  }
+}
+
+/* GAP-05: Prevent mobile footer CTA overlap/clipping on 375x667 & 390x844 (SKIP TURN + PAY TOLL) */
+@media (max-width: 519px) {
+  .olm-footer {
+    gap: 6px;
+    padding: 8px 18px;
+  }
+
+  .olm-footer__actions {
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: nowrap;
+  }
+
+  .olm-footer .olm-btn {
+    padding: 0 9px;
+    font-size: 10px;
+    letter-spacing: 0.10em;
+    min-height: 40px;
+  }
+}
+
+/* GAP-07 (Hazard L1): Strip ALL descendant ::before/::after #FFFFFF decorations inside locked cards */
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, .olm-btn--locked, [data-locked="true"],
+      [data-state="locked"], [aria-disabled="true"], button:disabled,
+      .is-sealed, .is-empty, .rite-untradable) *::before,
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, .olm-btn--locked, [data-locked="true"],
+      [data-state="locked"], [aria-disabled="true"], button:disabled,
+      .is-sealed, .is-empty, .rite-untradable) *::after {
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: var(--olm-ash-mid, #666666) !important;
+  color: var(--olm-ash-mid, #666666) !important;
+}
+
+/* GAP-07 (Hazard L2): High-specificity locked Grace pip override (beats .olm-vision critical white) */
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, [data-locked="true"])
+  :is(.olm-grace-pip, .ol-grace-pip, .olm-grace-pip--critical, .ol-grace-pip--critical) {
+  background-color: var(--olm-ash-mid, #666666) !important;
+}
+
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, [data-locked="true"])
+  :is(.olm-grace-pip--spent, .ol-grace-pip--spent) {
+  background-color: var(--olm-ash-dark, #444444) !important;
+}
+
+/* ============================================================================
+ * PART II: MENUS 1 & 2 (SANCTUM & EXCHANGE DESK)
+ * ============================================================================ */
+/* ==========================================================================
+ * One Last Mercy — Phase 2B CSS Module: Menu 1 (The Sanctum) & Menu 2 (Exchange Desk)
+ * File: wave_artifacts/src/menus_sanctum_trade.css
+ *
+ * STRICT 1-BIT CONSTITUTION:
+ *   - 7-token palette ONLY: #000000, #FFFFFF, #444444, #555555, #666666, #888888, #C8102E
+ *   - ZERO CSS gradients (linear/radial/conic)
+ *   - ZERO box-shadow, text-shadow, filter, backdrop-filter
+ *   - ZERO border-radius > 0
+ *   - ZERO border-style: dashed (1px dotted #666666 exclusively for locks)
+ *   - ZERO fractional opacity (0 < opacity < 1)
+ *   - ZERO warm/gold/beige pixels; ZERO external URLs; 10px minimum font-size floor
+ *   - 0% #FFFFFF pixels inside any locked/unowned/spent/sealed card (.olm-locked)
+ *   - Arterial Crimson (#C8102E) strictly quarantined to active SEIZE during AIMING
+ * ========================================================================== */
+
+/* ==========================================================================
+ * 0. SHARED SANCTUM / EXCHANGE LOCKOUT & 10px FLOOR CONSTITUTION GUARDS
+ *    (Neutralizes tokens.css #888888 descendant bleed & 9px micro sizes)
+ * ========================================================================== */
+
+.olm-sanctum,
+.olm-exchange {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  color: var(--ol-stark, #FFFFFF);
+  background-color: var(--ol-abyss, #000000);
+}
+
+.olm-sanctum *,
+.olm-exchange * {
+  box-sizing: border-box;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Unified 4-Cue Locked Contract: 1px dotted #666666, #666666 ink, 0% #FFFFFF */
+:is(.olm-sanctum, .olm-exchange)
+  :is(.olm-locked, .ol-locked, [data-locked="true"], [aria-disabled="true"], button:disabled, .is-empty, .is-sealed, .rite-untradable) {
+  border: 1px dotted var(--ol-ash-mid, #666666) !important;
+  color: var(--ol-ash-mid, #666666) !important;
+  background-color: var(--ol-abyss, #000000) !important;
+  background-image: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  cursor: not-allowed !important;
+  opacity: 1 !important;
+}
+
+:is(.olm-sanctum, .olm-exchange)
+  :is(.olm-locked, .ol-locked, [data-locked="true"], [aria-disabled="true"], button:disabled, .is-empty, .is-sealed, .rite-untradable) * {
+  color: var(--ol-ash-mid, #666666) !important;
+  border-color: var(--ol-ash-mid, #666666) !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Keep transparent backgrounds on non-icon/non-canvas descendants so locked
+   Rite copy over <canvas> never masks canvas geometry and locked sprites stay visible */
+:is(.olm-sanctum, .olm-exchange)
+  :is(.olm-locked, .ol-locked, [data-locked="true"], [aria-disabled="true"], button:disabled, .is-empty, .is-sealed, .rite-untradable)
+  *:not(.olm-icon--locked):not([data-icon-variant="locked"]):not(canvas) {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* Strip active corner ornaments inside locked cards */
+:is(.olm-sanctum, .olm-exchange)
+  :is(.olm-locked, .ol-locked, [data-locked="true"])::before,
+:is(.olm-sanctum, .olm-exchange)
+  :is(.olm-locked, .ol-locked, [data-locked="true"])::after {
+  display: none !important;
+  content: none !important;
+}
+
+/* Shared Zone Banner */
+.olm-zone-banner {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px 6px;
+  min-width: 0;
+}
+
+.olm-zone-banner__title {
+  font-family: var(--ol-font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ol-stark, #FFFFFF);
+  line-height: 1.1;
+}
+
+.olm-zone-banner__meta {
+  font-family: var(--ol-font-mono);
+  font-size: var(--ol-fs-micro, 10px);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--ol-ash-light, #888888);
+  line-height: 1.1;
+  text-align: right;
+}
+
+.olm-zone-banner--lethal .olm-zone-banner__title {
+  color: var(--ol-arterial, #C8102E);
+}
+
+/* ==========================================================================
+ * 1. MENU 1: THE SANCTUM (RELICS & RITES OF THE ANGEL)
+ * ========================================================================== */
+
+/* --- 1.1 Upper Zone: Relics Grid (Stacked Mobile -> 2-Col Desktop) --- */
+.olm-relic-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .olm-relic-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+  }
+}
+
+/* Active Relic Card: 2px solid #FFFFFF stepped plate + 3px solid #FFFFFF left anchor bar */
+.olm-relic-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 72px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px 7px;
+  background-color: var(--ol-abyss, #000000);
+  color: var(--ol-stark, #FFFFFF);
+  border: 2px solid var(--ol-stark, #FFFFFF);
+  border-left: 5px solid var(--ol-stark, #FFFFFF); /* 2px frame + 3px anchor bar */
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (min-width: 768px) {
+  .olm-relic-card {
+    grid-template-columns: 36px minmax(0, 1fr) 76px;
+    gap: 10px;
+    min-height: 76px;
+    padding: 8px 10px;
+  }
+}
+
+/* Utilitarian right-side stepped corner ticks on active Relic plates */
+.olm-relic-card:not(.olm-locked):not([data-locked="true"])::before,
+.olm-relic-card:not(.olm-locked):not([data-locked="true"])::after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  pointer-events: none;
+}
+
+.olm-relic-card:not(.olm-locked):not([data-locked="true"])::before {
+  top: 3px;
+  border-top: 1px solid var(--ol-stark, #FFFFFF);
+  border-right: 1px solid var(--ol-stark, #FFFFFF);
+}
+
+.olm-relic-card:not(.olm-locked):not([data-locked="true"])::after {
+  bottom: 3px;
+  border-bottom: 1px solid var(--ol-stark, #FFFFFF);
+  border-right: 1px solid var(--ol-stark, #FFFFFF);
+}
+
+.olm-relic-card:not(.olm-locked):not([data-locked="true"]):hover,
+.olm-relic-card:not(.olm-locked):not([data-locked="true"]):focus-visible {
+  outline: 1px solid var(--ol-stark, #FFFFFF);
+  outline-offset: -5px;
+}
+
+/* 32x32 Sanitized Relic Icon Well */
+.olm-relic-card__icon-well {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--ol-abyss, #000000);
+  border: 1px solid var(--ol-stark, #FFFFFF);
+  flex: none;
+}
+
+.olm-relic-card__icon {
+  display: block;
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Center Copy Column */
+.olm-relic-card__main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.olm-relic-card__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.olm-relic-card__name {
+  font-family: var(--ol-font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ol-stark, #FFFFFF);
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+@media (min-width: 768px) {
+  .olm-relic-card__name {
+    font-size: 16px;
+    letter-spacing: 0.16em;
+  }
+}
+
+.olm-relic-card__left {
+  font-family: var(--ol-font-mono);
+  font-size: var(--ol-fs-micro, 10px);
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ol-ash-light, #888888);
+  white-space: nowrap;
+}
+
+.olm-relic-card__effect {
+  font-family: var(--ol-font-micro);
+  font-size: var(--ol-fs-micro, 10px);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ol-ash-light, #888888);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Right Plaque: Inverted xN Pill + Sculpted PTS Diamond Pips + Tabular Cost */
+.olm-relic-card__plaque {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.olm-qty-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  padding: 1px 6px;
+  background-color: var(--ol-stark, #FFFFFF);
+  color: var(--ol-abyss, #000000);
+  font-family: var(--ol-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.olm-cost-pips {
+  display: block;
+  width: 32px;
+  height: 7px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.olm-pts-label {
+  font-family: var(--ol-font-mono);
+  font-size: var(--ol-fs-micro, 10px);
+  letter-spacing: 0.1em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ol-ash-light, #888888);
+  line-height: 1.05;
+}
+
+/* Locked Relic Card Explicit Tag & Padlock Sigil (0% #FFFFFF) */
+.olm-relic-card.olm-locked .olm-relic-card__icon-well,
+.olm-relic-card[data-locked="true"] .olm-relic-card__icon-well {
+  border: 1px dotted var(--ol-ash-mid, #666666) !important;
+}
+
+.olm-relic-card.olm-locked .olm-qty-pill,
+.olm-relic-card[data-locked="true"] .olm-qty-pill {
+  border: 1px dotted var(--ol-ash-mid, #666666) !important;
+  padding: 0 5px;
+}
+
+.olm-relic-card__lock-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 5px;
+  border: 1px dotted var(--ol-ash-mid, #666666);
+  font-family: var(--ol-font-micro);
+  font-size: var(--ol-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  line-height: 1.1;
+  color: var(--ol-ash-mid, #666666);
+  white-space: nowrap;
+}
+
+.olm-lock-sigil {
+  display: block;
+  width: 9px;
+  height: 11px;
+  flex: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* --- 1.2 Architectural Chasm (>= 24px) + Obelisk Divider Canvas --- */
+.olm-sanctum-chasm {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 24px;
+  padding: 6px 0 5px;
+  background-color: var(--ol-abyss, #000000);
+}
+
+@media (min-width: 768px) {
+  .olm-sanctum-chasm {
+    min-height: 28px;
+    padding: 8px 0 7px;
+  }
+}
+
+.olm-sanctum-chasm__canvas {
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* --- 1.3 Lower Zone: 3-Column Cathedral-Arch Tabernacle (Rites of the Angel) --- */
+.olm-rites-tabernacle {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  background-color: var(--ol-abyss, #000000);
+}
+
+.olm-rites-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 390px) {
+  .olm-rites-grid {
+    gap: 5px;
+  }
+}
+
+.olm-rite-altar canvas {
+  max-width: 100%;
+  height: auto;
+}
+
+@media (min-width: 768px) {
+  .olm-rites-grid {
+    gap: 12px;
+  }
+}
+
+.olm-rite-altar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background-color: var(--ol-abyss, #000000);
+  color: var(--ol-stark, #FFFFFF);
+  cursor: pointer;
+}
+
+.olm-rite-altar:not(.olm-locked):not([data-locked="true"]):hover,
+.olm-rite-altar:not(.olm-locked):not([data-locked="true"]):focus-visible {
+  outline: 1px solid var(--ol-stark, #FFFFFF);
+  outline-offset: -3px;
+}
+
+/* Spent / Phase-Locked Rite Altar: 1px dotted #666666 with 2px obsidian moat
+   around the dotted drawRiteAltarFrame canvas (prevents double-border collision) */
+.olm-rite-altar.olm-locked,
+.olm-rite-altar[data-locked="true"] {
+  padding: 2px;
+  border: 1px dotted var(--ol-ash-mid, #666666) !important;
+}
+
+/* Lethal SEIZE Ignition during AIMING (Arterial Crimson Quarantine) */
+.olm-rite-altar.olm-rite-altar--lethal,
+.olm-rite-altar[data-lethal="true"] {
+  color: var(--ol-arterial, #C8102E);
+}
+
+.olm-rite-altar.olm-rite-altar--lethal:hover,
+.olm-rite-altar.olm-rite-altar--lethal:focus-visible,
+.olm-rite-altar[data-lethal="true"]:hover,
+.olm-rite-altar[data-lethal="true"]:focus-visible {
+  outline: 1px solid var(--ol-arterial, #C8102E);
+  outline-offset: -3px;
+}
+
+.olm-rite-altar__canvas {
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Rite Typography Overlay inside Cathedral Arch Obsidian Belly */
+.olm-rite-altar__copy {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 76px;
+  bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+  background-color: transparent;
+  pointer-events: none;
+}
+
+@media (min-width: 768px) {
+  .olm-rite-altar__copy {
+    left: 12px;
+    right: 12px;
+    top: 88px;
+    bottom: 28px;
+    gap: 4px;
+  }
+}
+
+.olm-rite-altar__name {
+  font-family: var(--ol-font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ol-stark, #FFFFFF);
+  line-height: 1.05;
+}
+
+@media (min-width: 768px) {
+  .olm-rite-altar__name {
+    font-size: 15px;
+    letter-spacing: 0.18em;
+  }
+}
+
+.olm-rite-altar__effect {
+  font-family: var(--ol-font-micro);
+  font-size: var(--ol-fs-micro, 10px);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ol-ash-light, #888888);
+  line-height: 1.15;
+}
+
+.olm-rite-altar.olm-rite-altar--lethal .olm-rite-altar__name,
+.olm-rite-altar.olm-rite-altar--lethal .olm-rite-altar__effect,
+.olm-rite-altar[data-lethal="true"] .olm-rite-altar__name,
+.olm-rite-altar[data-lethal="true"] .olm-rite-altar__effect {
+  color: var(--ol-arterial, #C8102E);
+}
+
+
+/* ==========================================================================
+ * 2. MENU 2: EXCHANGE DESK (STRICT 0% CRIMSON ZONE)
+ * ========================================================================== */
+
+.olm-exchange {
+  gap: 8px;
+}
+
+@media (min-width: 768px) {
+  .olm-exchange {
+    gap: 10px;
+  }
+}
+
+/* --- 2.1 Partner Picker Strip --- */
+.olm-partner-rail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  width: 100%;
+  min-width: 0;
+}
+
+.olm-partner-rail__label {
+  font-family: var(--ol-font-micro);
+  font-size: var(--ol-fs-micro, 10px);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--ol-ash-light, #888888);
+  flex: none;
+}
+
+.olm-partner-rail__list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.olm-partner-rail__list::-webkit-scrollbar {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .olm-partner-rail__list {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+
+.olm-partner-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 10px;
+  background-color: var(--ol-abyss, #000000);
+  color: var(--ol-ash-light, #888888);
+  border: 1px solid var(--ol-ash-dark, #444444);
+  font-family: var(--ol-font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+}
+
+@media (min-width: 768px) {
+  .olm-partner-pill {
+    min-height: 30px;
+  }
+}
+
+.olm-partner-pill:hover,
+.olm-partner-pill:focus-visible {
+  border-color: var(--ol-stark, #FFFFFF);
+  color: var(--ol-stark, #FFFFFF);
+}
+
+.olm-partner-pill.is-selected,
+.olm-partner-pill[aria-pressed="true"] {
+  background-color: var(--ol-stark, #FFFFFF);
+  color: var(--ol-abyss, #000000);
+  border: 1px solid var(--ol-stark, #FFFFFF);
+}
+
+.olm-partner-pill__grace {
+  font-family: var(--ol-font-mono);
+  font-size: var(--ol-fs-micro, 10px);
+  font-variant-numeric: tabular-nums;
+}
+
+.olm-partner-sole {
+  font-family: var(--ol-font-micro);
+  font-size: var(--ol-fs-micro, 10px);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ol-ash-light, #888888);
+  padding: 2px 0;
+}
+
+/* --- 2.2 Counterparty Plinth (Portraits + SAINT/SINNER Plates + Scale Canvas) --- */
+.olm-counterparty-plinth {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 101px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px;
+  border-top: 1px solid var(--ol-ash-dark, #444444);
+  border-bottom: 1px solid var(--ol-ash-dark, #444444);
+  background-color: var(--ol-abyss, #000000);
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .olm-counterparty-plinth {
+    grid-template-columns: minmax(0, 1fr) minmax(181px, auto) minmax(0, 1fr);
+    gap: 12px;
+    padding: 8px 10px;
+  }
+}
+
+/* Mobile (<640px): Stack portrait above monogram + plate so 375px never overflows */
+.olm-cp-party {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  text-align: center;
+}
+
+@media (min-width: 640px) {
+  .olm-cp-party {
+    flex-direction: row;
+    gap: 8px;
+    text-align: left;
+  }
+  .olm-cp-party--ally {
+    justify-content: flex-end;
+    text-align: right;
+  }
+}
+
+@media (min-width: 900px) {
+  .olm-cp-party {
+    gap: 12px;
+  }
+}
+
+.olm-cp-portrait-well {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px;
+  background-color: var(--ol-abyss, #000000);
+  border: 1px solid var(--ol-stark, #FFFFFF);
+  flex: none;
+}
+
+@media (min-width: 900px) {
+  .olm-cp-portrait-well {
+    padding: 2px;
+  }
+}
+
+/* Strict Integer-Scaled Untinted JJ99 Portraits: 36x36 (1x) -> 72x72 (2x) */
+.olm-cp-portrait {
+  display: block;
+  width: 36px;
+  height: 36px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+@media (min-width: 900px) {
+  .olm-cp-portrait {
+    width: 72px;
+    height: 72px;
+  }
+}
+
+.olm-cp-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+@media (min-width: 640px) {
+  .olm-cp-meta {
+    align-items: flex-start;
+  }
+  .olm-cp-meta--right {
+    align-items: flex-end;
+  }
+}
+
+.olm-cp-name {
+  font-family: var(--ol-font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ol-stark, #FFFFFF);
+  line-height: 1.05;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+@media (min-width: 900px) {
+  .olm-cp-name {
+    font-size: 16px;
+    letter-spacing: 0.16em;
+  }
+}
+
+/* Allegiance Plates: SAINT (Inverted + Crown) vs. SINNER (Double-Ruled Obsidian) */
+.olm-allegiance-plate {
+  position: relative;
+  display: inline-block;
+  padding: 1px 4px;
+  font-family: var(--ol-font-micro);
+  font-size: var(--ol-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+@media (min-width: 768px) {
+  .olm-allegiance-plate {
+    padding: 2px 6px;
+    letter-spacing: 0.22em;
+  }
+}
+
+.olm-allegiance-plate--saint {
+  background-color: var(--ol-stark, #FFFFFF);
+  color: var(--ol-abyss, #000000);
+  border: 1px solid var(--ol-stark, #FFFFFF);
+  margin-top: 2px;
+}
+
+.olm-allegiance-plate--saint::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 12px;
+  height: 2px;
+  background-color: var(--ol-stark, #FFFFFF);
+}
+
+.olm-allegiance-plate--sinner {
+  background-color: var(--ol-abyss, #000000);
+  color: var(--ol-stark, #FFFFFF);
+  border-top: 2px solid var(--ol-stark, #FFFFFF);
+  border-bottom: 2px solid var(--ol-stark, #FFFFFF);
+  border-left: 1px solid var(--ol-ash-dark, #444444);
+  border-right: 1px solid var(--ol-ash-dark, #444444);
+}
+
+.olm-cp-scale-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 101px;
+}
+
+.olm-cp-scale-canvas {
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* --- 2.3 Symmetric Trays (Stacked Mobile -> 2-Col Desktop) --- */
+.olm-exchange-trays {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .olm-exchange-trays {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+.olm-exchange-tray {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 64px;
+  max-height: none;
+  background-color: var(--ol-abyss, #000000);
+  border: 1px solid var(--ol-ash-mid, #666666);
+  border-top: 3px solid var(--ol-stark, #FFFFFF);
+}
+
+@media (min-width: 768px) {
+  .olm-exchange-tray {
+    min-height: 84px;
+    max-height: 136px;
+  }
+}
+
+.olm-exchange-tray[data-active-tray="true"] {
+  border: 2px solid var(--ol-stark, #FFFFFF);
+  border-top: 3px solid var(--ol-stark, #FFFFFF);
+}
+
+.olm-exchange-tray__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  background-color: var(--ol-abyss, #000000);
+  color: var(--ol-stark, #FFFFFF);
+  border-bottom: 1px solid var(--ol-ash-dark, #444444);
+  cursor: pointer;
+}
+
+.olm-exchange-tray[data-active-tray="true"] .olm-exchange-tray__head {
+  background-color: var(--ol-stark, #FFFFFF);
+  color: var(--ol-abyss, #000000);
+  border-bottom-color: var(--ol-stark, #FFFFFF);
+}
+
+.olm-exchange-tray__title {
+  font-family: var(--ol-font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+
+.olm-exchange-tray__pts {
+  font-family: var(--ol-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.olm-exchange-tray__list {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.olm-exchange-tray__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60px;
+  padding: 8px;
+  font-family: var(--ol-font-micro);
+  font-size: var(--ol-fs-micro, 10px);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ol-ash-mid, #666666);
+  text-align: center;
+}
+
+/* Open Editorial Tray Row (1px #444444 hairline divider — zero 4-sided row box) */
+.olm-tray-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--ol-ash-dark, #444444);
+}
+
+.olm-tray-row:last-child {
+  border-bottom: 0;
+}
+
+.olm-tray-row__socket {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--ol-abyss, #000000);
+  border: 1px solid var(--ol-ash-dark, #444444);
+  flex: none;
+}
+
+.olm-tray-row__icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.olm-tray-row__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.olm-tray-row__name-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.olm-tray-row__name {
+  font-family: var(--ol-font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ol-stark, #FFFFFF);
+  line-height: 1.05;
+}
+
+.olm-tray-row__pts {
+  font-family: var(--ol-font-mono);
+  font-size: var(--ol-fs-micro, 10px);
+  font-variant-numeric: tabular-nums;
+  color: var(--ol-ash-light, #888888);
+  line-height: 1.1;
+}
+
+/* Quantity Stepper (- [1] +) & Read-Only Plaque */
+.olm-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.olm-stepper__btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background-color: var(--ol-abyss, #000000);
+  color: var(--ol-stark, #FFFFFF);
+  border: 1px solid var(--ol-stark, #FFFFFF);
+  font-family: var(--ol-font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* Non-overlapping mobile touch-slop (<= 2px horizontal bleed) */
+@media (max-width: 767px) {
+  .olm-stepper__btn::after {
+    content: "";
+    position: absolute;
+    inset: -6px -2px;
+  }
+}
+
+.olm-stepper__btn:not(.olm-locked):not(:disabled):hover,
+.olm-stepper__btn:not(.olm-locked):not(:disabled):focus-visible {
+  background-color: var(--ol-stark, #FFFFFF);
+  color: var(--ol-abyss, #000000);
+}
+
+.olm-stepper__val {
+  min-width: 18px;
+  text-align: center;
+  font-family: var(--ol-font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ol-stark, #FFFFFF);
+}
+
+.olm-tray-row__qty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  border: 1px solid var(--ol-ash-dark, #444444);
+  background-color: var(--ol-abyss, #000000);
+  color: var(--ol-stark, #FFFFFF);
+  font-family: var(--ol-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- 2.4 Live Point-Parity Fulcrum --- */
+.olm-parity-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 10px;
+  background-color: var(--ol-abyss, #000000);
+  border-top: 1px solid var(--ol-stark, #FFFFFF);
+  border-bottom: 1px solid var(--ol-stark, #FFFFFF);
+}
+
+.olm-parity-bar__side {
+  font-family: var(--ol-font-micro);
+  font-size: var(--ol-fs-micro, 10px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ol-ash-light, #888888);
+  white-space: nowrap;
+}
+
+.olm-parity-bar__side strong {
+  font-family: var(--ol-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ol-stark, #FFFFFF);
+}
+
+.olm-parity-bar__delta {
+  font-family: var(--ol-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ol-stark, #FFFFFF);
+}
+
+.olm-parity-bar__delta--even {
+  color: var(--ol-stark, #FFFFFF);
+}
+
+.olm-parity-bar__delta--over {
+  color: var(--ol-ash-light, #888888);
+}
+
+.olm-parity-bar__scale {
+  display: block;
+  width: 15px;
+  height: 13px;
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.olm-cap-advisory {
+  font-family: var(--ol-font-micro);
+  font-size: var(--ol-fs-micro, 10px);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ol-ash-light, #888888);
+  text-align: center;
+  padding: 2px 4px;
+}
+
+/* --- 2.5 Compact 3x2 Relic Dock & Hollow Double-Hairline BLUFF Chip --- */
+.olm-dock-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.olm-dock-target-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--ol-ash-mid, #666666);
+  background-color: var(--ol-abyss, #000000);
+}
+
+.olm-dock-target-btn {
+  min-height: 28px;
+  padding: 2px 6px;
+  border: 0;
+  background-color: var(--ol-abyss, #000000);
+  color: var(--ol-ash-light, #888888);
+  font-family: var(--ol-font-micro);
+  font-size: var(--ol-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.olm-dock-target-btn.is-active,
+.olm-dock-target-btn[aria-pressed="true"] {
+  background-color: var(--ol-stark, #FFFFFF);
+  color: var(--ol-abyss, #000000);
+}
+
+.olm-dock-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .olm-dock-grid {
+    gap: 8px;
+  }
+}
+
+.olm-dock-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  min-height: 46px;
+  padding: 5px 6px;
+  background-color: var(--ol-abyss, #000000);
+  color: var(--ol-stark, #FFFFFF);
+  border: 1px solid var(--ol-stark, #FFFFFF);
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (min-width: 768px) {
+  .olm-dock-cell {
+    min-height: 46px;
+    padding: 6px 8px;
+  }
+}
+
+.olm-dock-cell.is-queued {
+  border: 2px solid var(--ol-stark, #FFFFFF);
+}
+
+.olm-dock-cell:not(.olm-locked):not(.is-unowned):hover,
+.olm-dock-cell:not(.olm-locked):not(.is-unowned):focus-visible {
+  outline: 1px solid var(--ol-stark, #FFFFFF);
+  outline-offset: -4px;
+}
+
+.olm-dock-cell__top,
+.olm-dock-cell__bot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+
+.olm-dock-cell__icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.olm-dock-cell__qty {
+  font-family: var(--ol-font-mono);
+  font-size: var(--ol-fs-micro, 10px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 0 4px;
+  border: 1px solid var(--ol-ash-dark, #444444);
+  color: var(--ol-stark, #FFFFFF);
+}
+
+.olm-dock-cell.is-queued .olm-dock-cell__qty {
+  background-color: var(--ol-stark, #FFFFFF);
+  color: var(--ol-abyss, #000000);
+  border-color: var(--ol-stark, #FFFFFF);
+}
+
+.olm-dock-cell__name {
+  font-family: var(--ol-font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ol-stark, #FFFFFF);
+  line-height: 1.05;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (min-width: 768px) {
+  .olm-dock-cell__name {
+    font-size: 13px;
+    letter-spacing: 0.12em;
+  }
+}
+
+.olm-dock-cell__pts {
+  font-family: var(--ol-font-mono);
+  font-size: var(--ol-fs-micro, 10px);
+  font-variant-numeric: tabular-nums;
+  color: var(--ol-ash-light, #888888);
+  flex: none;
+}
+
+/* x0 Unowned Dock Cell: 1px dotted #666666, 0% #FFFFFF (including hover/focus),
+   clickable so players can REQUEST or intentionally add to YOU GIVE as a BLUFF */
+.olm-dock-cell.olm-locked,
+.olm-dock-cell.is-unowned,
+.olm-dock-cell.olm-locked:hover,
+.olm-dock-cell.olm-locked:focus-visible,
+.olm-dock-cell.is-unowned:hover,
+.olm-dock-cell.is-unowned:focus-visible {
+  border: 1px dotted var(--ol-ash-mid, #666666) !important;
+  background-color: var(--ol-abyss, #000000) !important;
+  color: var(--ol-ash-mid, #666666) !important;
+  outline: none !important;
+}
+
+.olm-dock-cell.is-unowned *,
+.olm-dock-cell.olm-locked * {
+  color: var(--ol-ash-mid, #666666) !important;
+  border-color: var(--ol-ash-mid, #666666) !important;
+}
+
+.olm-dock-cell.is-unowned *:not(.olm-icon--locked):not([data-icon-variant="locked"]),
+.olm-dock-cell.olm-locked *:not(.olm-icon--locked):not([data-icon-variant="locked"]) {
+  background-color: transparent !important;
+}
+
+.olm-dock-cell.is-unowned,
+.olm-dock-cell.olm-locked[data-bluffable="true"] {
+  cursor: pointer !important;
+}
+
+/* Hollow Double-Hairline BLUFF Chip (3px double #FFFFFF, zero box-shadow, zero text strike) */
+.olm-bluff-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 5px;
+  background-color: var(--ol-abyss, #000000);
+  color: var(--ol-stark, #FFFFFF);
+  border: 3px double var(--ol-stark, #FFFFFF);
+  font-family: var(--ol-font-micro);
+  font-size: var(--ol-fs-micro, 10px);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* When a x0 dock cell is actively added to YOU GIVE as a bluff */
+.olm-dock-cell.olm-bluff-chip {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  padding: 4px 5px;
+  border: 3px double var(--ol-stark, #FFFFFF) !important;
+  background-color: var(--ol-abyss, #000000) !important;
+  color: var(--ol-stark, #FFFFFF) !important;
+  cursor: pointer !important;
+}
+
+.olm-dock-cell.olm-bluff-chip .olm-dock-cell__qty {
+  border: 1px solid var(--ol-stark, #FFFFFF);
+  color: var(--ol-stark, #FFFFFF);
+  background-color: var(--ol-abyss, #000000);
+}
+
+/* --- 2.6 Sealed Status Plaque (Outgoing / Incoming / Unavailable) --- */
+.olm-exchange-status-plaque {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 10px;
+  border: 1px solid var(--ol-ash-dark, #444444);
+  background-color: var(--ol-abyss, #000000);
+  text-align: center;
+}
+
+.olm-exchange-status-plaque__title {
+  font-family: var(--ol-font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ol-stark, #FFFFFF);
+}
+
+.olm-exchange-status-plaque__sub {
+  font-family: var(--ol-font-micro);
+  font-size: var(--ol-fs-micro, 10px);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ol-ash-light, #888888);
+  line-height: 1.3;
+}
+
+/* --- 2.7 Epigraph & Untradable Rites Footer Lock (0% #FFFFFF) --- */
+.olm-exchange-epigraph {
+  margin: 0;
+  padding: 2px 0;
+  text-align: center;
+  font-family: var(--ol-font-micro);
+  font-size: var(--ol-fs-micro, 10px);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ol-ash-light, #888888);
+}
+
+.olm-rites-lock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 5px 10px;
+  width: 100%;
+  min-width: 0;
+  border: 1px dotted var(--ol-ash-mid, #666666) !important;
+  background-color: var(--ol-abyss, #000000) !important;
+  color: var(--ol-ash-mid, #666666) !important;
+}
+
+.olm-rites-lock__sigil {
+  display: block;
+  width: 13px;
+  height: 13px;
+  flex: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.olm-rites-lock__text {
+  font-family: var(--ol-font-micro);
+  font-size: var(--ol-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ol-ash-mid, #666666) !important;
+  text-align: center;
+}
+
+.olm-rites-lock__icons {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+@media (min-width: 900px) {
+  .olm-rites-lock__icons {
+    display: inline-flex;
+  }
+}
+
+.olm-rites-lock__icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* --- 2.8 Lifecycle Action Rails (Compose / Outgoing / Incoming / Locked) --- */
+.olm-exchange-actions {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding-top: 4px;
+}
+
+@media (min-width: 768px) {
+  .olm-exchange-actions {
+    gap: 10px;
+  }
+}
+
+.olm-exchange-actions[data-mode="compose"],
+.olm-exchange-actions[data-mode="outgoing"] {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
+
+@media (min-width: 768px) {
+  .olm-exchange-actions[data-mode="compose"],
+  .olm-exchange-actions[data-mode="outgoing"] {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+.olm-exchange-actions[data-mode="incoming"] {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.olm-exchange-actions[data-mode="locked"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.olm-exchange-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 8px;
+  font-family: var(--ol-font-micro);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (min-width: 768px) {
+  .olm-exchange-btn {
+    padding: 0 14px;
+    font-size: 12px;
+    letter-spacing: 0.2em;
+  }
+}
+
+/* Primary Action: SEND OFFER, WITHDRAW (0% crimson!), ACCEPT */
+.olm-exchange-btn--primary {
+  background-color: var(--ol-stark, #FFFFFF);
+  color: var(--ol-abyss, #000000);
+  border: 2px solid var(--ol-stark, #FFFFFF);
+}
+
+.olm-exchange-btn--primary:not(.olm-locked):not(:disabled):hover,
+.olm-exchange-btn--primary:not(.olm-locked):not(:disabled):focus-visible {
+  outline: 1px solid var(--ol-abyss, #000000);
+  outline-offset: -4px;
+}
+
+/* Hollow Secondary Action: COUNTER */
+.olm-exchange-btn--hollow {
+  background-color: var(--ol-abyss, #000000);
+  color: var(--ol-stark, #FFFFFF);
+  border: 1px solid var(--ol-stark, #FFFFFF);
+}
+
+.olm-exchange-btn--hollow:hover,
+.olm-exchange-btn--hollow:focus-visible {
+  background-color: var(--ol-stark, #FFFFFF);
+  color: var(--ol-abyss, #000000);
+}
+
+/* Recessed Action: CANCEL, CLOSE, DECLINE */
+.olm-exchange-btn--recessed {
+  background-color: var(--ol-abyss, #000000);
+  color: var(--ol-stark, #FFFFFF);
+  border: 1px solid var(--ol-ash-mid, #666666);
+}
+
+.olm-exchange-btn--recessed:hover,
+.olm-exchange-btn--recessed:focus-visible {
+  border-color: var(--ol-stark, #FFFFFF);
+}
+/* ============================================================================
+ * WAVE 9 POLISH HARDENING — SANCTUM & EXCHANGE DESK (GAP-04, GAP-07, PIXEL ZERO-WHITE)
+ * ============================================================================ */
+
+/* GAP-04: Symmetrical Mobile Counterparty Plinth (both A.K. and J.L. portrait-on-top on < 640px) */
+@media (max-width: 639px) {
+  .olm-cp-party--ally {
+    flex-direction: column-reverse;
+  }
+}
+
+/* GAP-04 & pixel_report.json: Compact single-line Exchange Desk rhythm so 0 locked cards bleed behind footer */
+.olm-exchange,
+.olm-exchange-desk {
+  gap: 6px;
+}
+
+.olm-exchange-chip,
+.olm-tray-row {
+  border-top: 0 !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  border-bottom: 1px solid var(--olm-ash-dark, #444444);
+  padding: 4px 6px;
+  min-height: 32px;
+}
+
+.olm-exchange-chip:last-child,
+.olm-tray-row:last-child {
+  border-bottom: 0;
+}
+
+.olm-picker-cell,
+.olm-dock-cell {
+  min-height: 44px;
+  padding: 4px 6px;
+}
+
+.olm-rites-segregation-bar,
+.olm-rites-lock {
+  min-height: 28px;
+  padding: 4px 8px;
+}
+
+/* GAP-07: Missing state classes from w7_class_coverage.md (.is-lethal, .is-active-tray, .is-bluffed) */
+.olm-sanctum-banner--rites.is-lethal .olm-sanctum-banner__title,
+.olm-sanctum-banner--rites.is-lethal .olm-sanctum-banner__meta {
+  color: var(--olm-arterial, #C8102E);
+}
+
+.olm-exchange-tray.is-active-tray {
+  border-color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-exchange-tray.is-active-tray .olm-exchange-tray__head {
+  background-color: var(--olm-stark, #FFFFFF);
+  color: var(--olm-abyss, #000000);
+}
+
+.olm-exchange-tray.is-active-tray .olm-exchange-tray__title,
+.olm-exchange-tray.is-active-tray .olm-exchange-tray__pts {
+  color: var(--olm-abyss, #000000);
+}
+
+:is(.olm-dock-cell, .olm-picker-cell).is-bluffed,
+:is(.olm-dock-cell, .olm-picker-cell)[data-bluffed="true"] {
+  border: 3px double var(--olm-stark, #FFFFFF) !important;
+  background-color: var(--olm-abyss, #000000) !important;
+  color: var(--olm-stark, #FFFFFF) !important;
+  cursor: pointer !important;
+}
+/* ============================================================================
+ * WAVE 13 SURGICAL FIX — DESKTOP VERTICAL COMPACTNESS (0px FOOTER OVERLAP)
+ * Guarantees Sanctum SEIZE altar & Exchange RITES UNTRADABLE bar sit strictly
+ * above .olm-footer (y < 648 on 1280x800) with 0 #FFFFFF locked-card pixels.
+ * ============================================================================ */
+@media (min-width: 900px) {
+  .olm-sanctum-zone,
+  .olm-sanctum-zone--relics,
+  .olm-sanctum-zone--rites {
+    gap: 5px;
+  }
+
+  .olm-sanctum-banner {
+    padding-bottom: 4px;
+  }
+
+  .olm-sanctum-relic-grid,
+  .olm-relic-grid {
+    gap: 6px;
+  }
+
+  .olm-sanctum-relic,
+  .olm-relic-card {
+    min-height: 46px;
+    padding: 4px 9px;
+  }
+
+  .olm-sanctum-chasm {
+    min-height: 24px;
+    margin: 8px 0;
+    padding: 2px 0;
+  }
+
+  .olm-rite-altar {
+    max-height: 152px;
+    overflow: hidden;
+  }
+
+  .olm-exchange,
+  .olm-exchange-desk {
+    gap: 4px;
+  }
+
+  .olm-partner-rail {
+    min-height: 26px;
+    padding: 0;
+  }
+
+  .olm-partner-pill {
+    min-height: 28px;
+    padding: 2px 6px;
+  }
+
+  .olm-counterparty-plinth,
+  .ol-counterparty-plinth {
+    padding: 4px 8px;
+  }
+
+  .olm-exchange-tray {
+    min-height: 66px;
+    max-height: 108px;
+  }
+
+  .olm-exchange-tray__head {
+    padding: 3px 8px;
+  }
+
+  .olm-exchange-chip,
+  .olm-tray-row {
+    min-height: 28px;
+    padding: 3px 6px;
+  }
+
+  .olm-parity-bar,
+  .ol-parity-bar {
+    min-height: 24px;
+    padding: 2px 8px;
+  }
+
+  .olm-dock-target-bar {
+    gap: 4px;
+  }
+
+  .olm-dock-target-btn {
+    min-height: 24px;
+    padding: 2px 6px;
+  }
+
+  .olm-picker-grid,
+  .olm-dock-grid {
+    gap: 4px;
+  }
+
+  .olm-picker-cell,
+  .olm-dock-cell {
+    min-height: 38px;
+    padding: 3px 6px;
+  }
+
+  .olm-exchange-epigraph {
+    padding: 1px 0;
+    line-height: 1.1;
+  }
+
+  .olm-rites-segregation-bar,
+  .olm-rites-lock {
+    min-height: 24px;
+    padding: 3px 8px;
+  }
+}
+
+/* ============================================================================
+ * PART III: MENUS 3, 4, 5, 6 & 7 (LEDGER, YOUR MOVE, DOSSIERS, TOLL, OMEN, CODEX)
+ * ============================================================================ */
+/* ==========================================================================
+   One Last Mercy — Phase 2B (meridian-782f2dc67d)
+   Menus 3, 4, 5, 6 & 7 Stylesheet:
+     - Menu 3: THE LEDGER (Open Editorial Chronicle + Vault & Table Limits)
+     - Menu 4: YOUR MOVE (Action Deck, Shoot/Convert/Seize Pickers & Reliquaries)
+     - Menu 5: VISION & INQUEST Private Dossiers
+     - Menu 6: TOLL Payment & OMEN Carved Plaque
+     - Menu 7: CODEX (5-Tab Compendium)
+
+   STRICT 1-BIT VISUAL CONSTITUTION:
+     * Frozen 7-token palette ONLY: #000000, #FFFFFF, #444444, #555555, #666666, #888888, #C8102E
+     * ZERO CSS gradients, ZERO blur/shadows/filters, ZERO border-radius > 0
+     * ZERO dashed borders, ZERO fractional opacity, ZERO warm/gold pixels
+     * ZERO #FFFFFF pixels inside any locked/sealed/illegal (.olm-locked / [data-locked="true"]) element
+     * 10px minimum font-size floor everywhere
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   0. SHARED MICRO-PRIMITIVES (Plates, Grace Pips, Portraits, Lock Overrides)
+   -------------------------------------------------------------------------- */
+
+.olm-section-rubric {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--olm-ash-dark, #444444);
+  margin-bottom: 4px;
+}
+
+.olm-section-rubric__title {
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-section-rubric__meta {
+  font-family: var(--olm-font-mono, var(--ol-font-mono));
+  font-size: var(--olm-fs-micro, 10px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light, #888888);
+  white-space: nowrap;
+}
+
+/* Crisp 1-Bit Mini Allegiance Plates (Saint = solid white; Sinner = obsidian + 2px double beams) */
+.olm-mini-plate,
+.olm-plate-saint,
+.olm-plate-sinner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1.1;
+  padding: 2px 5px;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.olm-mini-plate--saint,
+.olm-plate-saint {
+  background-color: var(--olm-stark, #FFFFFF);
+  color: var(--olm-abyss, #000000);
+  border: 1px solid var(--olm-stark, #FFFFFF);
+}
+
+.olm-mini-plate--sinner,
+.olm-plate-sinner {
+  background-color: var(--olm-abyss, #000000);
+  color: var(--olm-stark, #FFFFFF);
+  border-top: 2px solid var(--olm-stark, #FFFFFF);
+  border-bottom: 2px solid var(--olm-stark, #FFFFFF);
+  border-left: 0;
+  border-right: 0;
+  padding: 1px 5px;
+}
+
+.olm-mini-plate--sys {
+  background-color: var(--olm-abyss, #000000);
+  color: var(--olm-ash-light, #888888);
+  border: 0;
+  padding: 2px 2px;
+}
+
+/* Integer-Scaled Untinted 36x36 JJ99 Portrait Well (FIX-V1: content-box avoids 2px clip) */
+.olm-target-portrait,
+.olm-dossier-portrait {
+  box-sizing: content-box;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border: 1px solid var(--olm-stark, #FFFFFF);
+  background-color: var(--olm-abyss, #000000);
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: block;
+}
+
+/* Compact Grace Pips inherited from menus_core.css */
+
+/* Locked Subtree Grace Pip Guard (FIX-P2: 0% #FFFFFF & 0% #C8102E inside locked cards) */
+:is(.olm-locked, .ol-locked, [data-locked="true"]) .olm-grace-pip,
+:is(.olm-locked, .ol-locked, [data-locked="true"]) .ol-grace-pip {
+  background-color: var(--olm-ash-mid, #666666) !important;
+}
+
+:is(.olm-locked, .ol-locked, [data-locked="true"]) .olm-grace-pip--spent,
+:is(.olm-locked, .ol-locked, [data-locked="true"]) .ol-grace-pip--spent {
+  background-color: var(--olm-ash-dark, #444444) !important;
+}
+
+:is(.olm-locked, .ol-locked, [data-locked="true"]) .olm-grace-pip--critical,
+:is(.olm-locked, .ol-locked, [data-locked="true"]) .ol-grace-pip--critical {
+  background-color: var(--olm-ash-mid, #666666) !important;
+}
+
+/* Icon & Canvas Pixel Hygiene */
+.olm-pixel {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: block;
+}
+
+.olm-icon-16 {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: inline-block;
+}
+
+.olm-icon-24 {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: inline-block;
+}
+
+.olm-icon-32 {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: inline-block;
+}
+
+/* ==========================================================================
+   1. MENU 3 — THE LEDGER (THE CHRONICLE + OBELISK CHASM + VAULT & LIMITS)
+   ========================================================================== */
+
+.olm-ledger-ornament {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.olm-ledger-spread {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+/* --- Upper: THE CHRONICLE (STRICT OPEN EDITORIAL ROWS — ZERO 4-SIDED BOXES) --- */
+
+.olm-chronicle {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.olm-chronicle-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 224px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background-color: var(--olm-abyss, #000000);
+}
+
+.olm-chronicle-row {
+  display: grid;
+  grid-template-columns: 74px 46px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  padding: 9px 4px 9px 8px;
+  margin: 0;
+  background-color: var(--olm-abyss, #000000);
+  /* ZERO 4-sided row boxes: strictly bottom hairline + transparent left alignment slot */
+  border-top: 0;
+  border-right: 0;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--olm-ash-dark, #444444);
+}
+
+.olm-chronicle-row:last-child {
+  border-bottom: 0;
+}
+
+/* Surgical Arterial Crimson Quarantine: ONLY lethal/blood rows */
+.olm-chronicle-row--lethal {
+  border-left: 3px solid var(--olm-arterial, #C8102E);
+  color: var(--olm-arterial, #C8102E);
+}
+
+.olm-chronicle-row--lethal .olm-chronicle-stamp,
+.olm-chronicle-row--lethal .olm-chronicle-decree {
+  color: var(--olm-arterial, #C8102E);
+}
+
+.olm-chronicle-stamp {
+  font-family: var(--olm-font-mono, var(--ol-font-mono));
+  font-size: var(--olm-fs-micro, 10px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: var(--olm-ash-light, #888888);
+  white-space: nowrap;
+}
+
+.olm-chronicle-actor {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.olm-chronicle-decree {
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.38;
+  text-transform: uppercase;
+  color: var(--olm-stark, #FFFFFF);
+  word-break: break-word;
+}
+
+.olm-chronicle-empty {
+  padding: 20px 8px;
+  text-align: center;
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light, #888888);
+}
+
+/* --- Obelisk Chasm (DecoArt.Primitives.drawObeliskDivider) --- */
+
+.olm-obelisk-chasm {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--olm-chasm-h, 24px);
+  padding: 10px 0;
+  background-color: var(--olm-abyss, #000000);
+}
+
+/* --- Lower: VAULT & TABLE LIMITS (0% Crimson; FIX-L2 clean flex strip) --- */
+
+.olm-vault {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.olm-vault-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0 6px;
+  border-bottom: 1px solid var(--olm-ash-dark, #444444);
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light, #888888);
+}
+
+.olm-vault-head__relic {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.olm-vault-head__inplay {
+  min-width: 58px;
+  text-align: right;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.olm-vault-head__cap {
+  width: 96px;
+  text-align: right;
+  flex: 0 0 96px;
+}
+
+.olm-vault-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.olm-vault-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 0;
+  background-color: var(--olm-abyss, #000000);
+  border: 0;
+}
+
+.olm-vault-row:last-child {
+  border-bottom: 0;
+}
+
+.olm-vault-name {
+  font-family: var(--olm-font-display, var(--ol-font-display));
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--olm-stark, #FFFFFF);
+  white-space: nowrap;
+}
+
+.olm-vault-pts {
+  font-family: var(--olm-font-mono, var(--ol-font-mono));
+  font-size: var(--olm-fs-micro, 10px);
+  font-variant-numeric: tabular-nums;
+  color: var(--olm-ash-light, #888888);
+  white-space: nowrap;
+}
+
+/* Dotted #444444 editorial leader connecting Relic name to IN PLAY */
+.olm-vault-leader {
+  flex: 1 1 12px;
+  min-width: 8px;
+  height: 1px;
+  border-bottom: 1px dotted var(--olm-ash-dark, #444444);
+  align-self: center;
+}
+
+.olm-vault-count {
+  width: 28px;
+  flex: 0 0 28px;
+  text-align: right;
+  font-family: var(--olm-font-mono, var(--ol-font-mono));
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--olm-stark, #FFFFFF);
+}
+
+/* 5-Pip Horizontal Vault Gauge */
+.olm-vault-gauge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.olm-vault-pip {
+  width: 5px;
+  height: 5px;
+  background-color: var(--olm-stark, #FFFFFF);
+  border: 1px solid var(--olm-stark, #FFFFFF);
+  box-sizing: border-box;
+}
+
+.olm-vault-pip--empty {
+  background-color: var(--olm-abyss, #000000);
+  border: 1px solid var(--olm-ash-dark, #444444);
+}
+
+.olm-vault-left {
+  width: 52px;
+  flex: 0 0 52px;
+  text-align: right;
+  font-family: var(--olm-font-mono, var(--ol-font-mono));
+  font-size: var(--olm-fs-micro, 10px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light, #888888);
+  white-space: nowrap;
+}
+
+/* SEALED Vault Row at 0 LEFT (FIX-L2: 1px dotted #666666, 0% #FFFFFF, hollow pips) */
+.olm-vault-row.is-sealed,
+.olm-vault-row.olm-locked,
+.olm-vault-row[data-locked="true"] {
+  border: 1px dotted var(--olm-ash-mid, #666666) !important;
+  padding: 5px 6px;
+  margin: 3px 0;
+  background-color: var(--olm-abyss, #000000) !important;
+  color: var(--olm-ash-mid, #666666) !important;
+}
+
+.olm-vault-row.is-sealed *,
+.olm-vault-row.olm-locked *,
+.olm-vault-row[data-locked="true"] * {
+  color: var(--olm-ash-mid, #666666) !important;
+  border-color: var(--olm-ash-mid, #666666) !important;
+}
+
+.olm-vault-row.is-sealed .olm-vault-pip,
+.olm-vault-row.olm-locked .olm-vault-pip,
+.olm-vault-row[data-locked="true"] .olm-vault-pip {
+  background-color: var(--olm-abyss, #000000) !important;
+  border: 1px solid var(--olm-ash-mid, #666666) !important;
+}
+
+/* RITES OF THE ANGEL — NO LIMIT Sub-Register */
+.olm-vault-rites {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--olm-ash-dark, #444444);
+}
+
+.olm-vault-rites__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.olm-vault-rites__title {
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light, #888888);
+}
+
+.olm-vault-rites__note {
+  font-family: var(--olm-font-mono, var(--ol-font-mono));
+  font-size: var(--olm-fs-micro, 10px);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--olm-ash-mid, #666666);
+}
+
+.olm-vault-rites__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.olm-vault-rite-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 3px;
+  border-left: 2px solid var(--olm-stark, #FFFFFF);
+  border-right: 2px solid var(--olm-stark, #FFFFFF);
+  border-top: 1px solid var(--olm-ash-dark, #444444);
+  border-bottom: 1px solid var(--olm-ash-dark, #444444);
+  background-color: var(--olm-abyss, #000000);
+  min-width: 0;
+}
+
+.olm-vault-rite-cell__name {
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--olm-stark, #FFFFFF);
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.olm-vault-rite-cell__qty {
+  font-family: var(--olm-font-mono, var(--ol-font-mono));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--olm-ash-light, #888888);
+}
+
+/* Desktop 2-Column Architectural Spread for THE LEDGER (>= 900px) */
+@media (min-width: 900px) {
+  .olm-ledger-spread {
+    display: grid;
+    grid-template-columns: minmax(0, 0.98fr) minmax(0, 1.02fr);
+    gap: 18px;
+    align-items: start;
+  }
+
+  .olm-ledger-spread .olm-obelisk-chasm {
+    display: none;
+  }
+
+  .olm-ledger-spread .olm-vault {
+    padding-left: 24px;
+    border-left: 1px solid var(--olm-ash-dark, #444444);
+  }
+
+  .olm-chronicle-list {
+    max-height: 380px;
+  }
+
+  .olm-chronicle-row {
+    grid-template-columns: 82px 50px minmax(0, 1fr);
+    gap: 10px;
+    padding: 10px 6px 10px 10px;
+  }
+}
+
+/* ==========================================================================
+   2. MENU 4 — YOUR MOVE (ACTION DECK & MINI JJ99 TARGET RELIQUARIES)
+   ========================================================================== */
+
+.olm-move-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 640px;
+  margin-inline: auto;
+}
+
+.olm-move-action {
+  width: 100%;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background-color: var(--olm-abyss, #000000);
+  color: var(--olm-stark, #FFFFFF);
+  border: 1px solid var(--olm-stark, #FFFFFF);
+  border-left: 3px solid var(--olm-stark, #FFFFFF);
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.olm-move-action:hover:not(.olm-locked):not(:disabled),
+.olm-move-action:focus-visible:not(.olm-locked):not(:disabled) {
+  background-color: var(--olm-stark, #FFFFFF);
+  color: var(--olm-abyss, #000000);
+  outline: 1px solid var(--olm-abyss, #000000);
+  outline-offset: -4px;
+}
+
+.olm-move-action:hover:not(.olm-locked):not(:disabled) .olm-move-action__sub,
+.olm-move-action:focus-visible:not(.olm-locked):not(:disabled) .olm-move-action__sub {
+  color: var(--olm-abyss, #000000);
+}
+
+/* SHOOT Crimson Lethal Action Framing */
+.olm-move-action--lethal {
+  border: 2px solid var(--olm-arterial, #C8102E);
+  border-left: 4px solid var(--olm-arterial, #C8102E);
+  color: var(--olm-arterial, #C8102E);
+}
+
+.olm-move-action--lethal .olm-move-action__title {
+  color: var(--olm-arterial, #C8102E);
+}
+
+.olm-move-action--lethal .olm-move-action__sub {
+  color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-move-action--lethal:hover:not(.olm-locked):not(:disabled),
+.olm-move-action--lethal:focus-visible:not(.olm-locked):not(:disabled) {
+  background-color: var(--olm-arterial, #C8102E);
+  color: var(--olm-stark, #FFFFFF);
+  border-color: var(--olm-arterial, #C8102E);
+  outline: 1px solid var(--olm-abyss, #000000);
+  outline-offset: -4px;
+}
+
+.olm-move-action--lethal:hover:not(.olm-locked):not(:disabled) .olm-move-action__title,
+.olm-move-action--lethal:hover:not(.olm-locked):not(:disabled) .olm-move-action__sub,
+.olm-move-action--lethal:focus-visible:not(.olm-locked):not(:disabled) .olm-move-action__title,
+.olm-move-action--lethal:focus-visible:not(.olm-locked):not(:disabled) .olm-move-action__sub {
+  color: var(--olm-stark, #FFFFFF);
+}
+
+/* Recessed PASS Action */
+.olm-move-action--recessed {
+  border: 1px solid var(--olm-ash-light, #888888);
+  border-left: 3px solid var(--olm-ash-light, #888888);
+}
+
+.olm-move-action__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.olm-move-action__title {
+  font-family: var(--olm-font-display, var(--ol-font-display));
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1.05;
+}
+
+.olm-move-action__sub {
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light, #888888);
+  line-height: 1.3;
+}
+
+.olm-move-action__badge {
+  font-family: var(--olm-font-mono, var(--ol-font-mono));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 3px 7px;
+  border: 1px solid currentColor;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.olm-move-venom-pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  background-color: var(--olm-arterial, #C8102E);
+  color: var(--olm-stark, #FFFFFF);
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  letter-spacing: 0.16em;
+  vertical-align: middle;
+}
+
+/* --- SHOOT SELF Hero Card (BONUS TURN ON BLANK Distinction) --- */
+
+.olm-forced-self-banner {
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border: 1px solid var(--olm-arterial, #C8102E);
+  border-left: 3px solid var(--olm-arterial, #C8102E);
+  background-color: var(--olm-abyss, #000000);
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--olm-arterial, #C8102E);
+}
+
+.olm-shoot-self-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background-color: var(--olm-abyss, #000000);
+  border: 2px solid var(--olm-arterial, #C8102E);
+  border-left: 4px solid var(--olm-arterial, #C8102E);
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.olm-shoot-self-card:hover,
+.olm-shoot-self-card:focus-visible {
+  background-color: var(--olm-arterial, #C8102E);
+  outline: 1px solid var(--olm-abyss, #000000);
+  outline-offset: -4px;
+}
+
+.olm-shoot-self-card:hover .olm-shoot-self-card__risk,
+.olm-shoot-self-card:focus-visible .olm-shoot-self-card__risk {
+  color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-shoot-self-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.olm-shoot-self-card__title {
+  font-family: var(--olm-font-display, var(--ol-font-display));
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-shoot-self-card__bonus {
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-shoot-self-card__risk {
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--olm-arterial, #C8102E);
+}
+
+.olm-shoot-self-card__cta {
+  padding: 6px 10px;
+  background-color: var(--olm-arterial, #C8102E);
+  color: var(--olm-stark, #FFFFFF);
+  border: 1px solid var(--olm-arterial, #C8102E);
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+/* --- Shared Mini JJ99 Target Reliquaries Grid --- */
+
+.olm-target-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+@media (min-width: 900px) {
+  .olm-target-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+.olm-target-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 86px;
+  padding: 8px;
+  background-color: var(--olm-abyss, #000000);
+  color: var(--olm-stark, #FFFFFF);
+  border: 1px solid var(--olm-stark, #FFFFFF);
+  border-left: 3px solid var(--olm-stark, #FFFFFF);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.olm-target-card--lethal {
+  border-left: 3px solid var(--olm-arterial, #C8102E);
+}
+
+.olm-target-card:hover:not(.olm-locked):not(:disabled),
+.olm-target-card:focus-visible:not(.olm-locked):not(:disabled) {
+  border-width: 2px;
+  padding: 7px;
+  outline: 1px solid var(--olm-stark, #FFFFFF);
+  outline-offset: -4px;
+}
+
+.olm-target-card--lethal:hover:not(.olm-locked):not(:disabled),
+.olm-target-card--lethal:focus-visible:not(.olm-locked):not(:disabled) {
+  border-color: var(--olm-arterial, #C8102E);
+  outline-color: var(--olm-arterial, #C8102E);
+}
+
+.olm-target-card__top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.olm-target-card__identity {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.olm-target-card__name {
+  font-family: var(--olm-font-display, var(--ol-font-display));
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--olm-stark, #FFFFFF);
+  line-height: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.olm-target-card__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.olm-status-badge {
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border: 1px solid var(--olm-stark, #FFFFFF);
+  color: var(--olm-stark, #FFFFFF);
+  background-color: var(--olm-abyss, #000000);
+  white-space: nowrap;
+}
+
+.olm-status-badge--sworn {
+  border-color: var(--olm-ash-light, #888888);
+  color: var(--olm-ash-light, #888888);
+}
+
+.olm-status-badge--taxed {
+  border-color: var(--olm-stark, #FFFFFF);
+  color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-status-badge--bleeding {
+  border-color: var(--olm-arterial, #C8102E);
+  color: var(--olm-arterial, #C8102E);
+}
+
+.olm-status-badge--discount {
+  background-color: var(--olm-stark, #FFFFFF);
+  color: var(--olm-abyss, #000000);
+  border-color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-status-badge--reason {
+  margin-left: auto;
+  border: 1px dotted var(--olm-ash-mid, #666666) !important;
+  color: var(--olm-ash-mid, #666666) !important;
+  background-color: var(--olm-abyss, #000000) !important;
+}
+
+/* Illegal Target Lockout: 1px dotted #666666, uniform #666666 ink, 0% #FFFFFF */
+.olm-target-card.olm-locked,
+.olm-target-card[data-locked="true"] {
+  border: 1px dotted var(--olm-ash-mid, #666666) !important;
+  background-color: var(--olm-abyss, #000000) !important;
+  color: var(--olm-ash-mid, #666666) !important;
+  cursor: not-allowed !important;
+}
+
+.olm-target-card.olm-locked *,
+.olm-target-card[data-locked="true"] * {
+  color: var(--olm-ash-mid, #666666) !important;
+  border-color: var(--olm-ash-mid, #666666) !important;
+}
+
+.olm-target-card.olm-locked .olm-plate-saint,
+.olm-target-card.olm-locked .olm-mini-plate--saint,
+.olm-target-card[data-locked="true"] .olm-plate-saint,
+.olm-target-card[data-locked="true"] .olm-mini-plate--saint {
+  background-color: var(--olm-abyss, #000000) !important;
+  border: 1px dotted var(--olm-ash-mid, #666666) !important;
+}
+
+/* ==========================================================================
+   3. MENU 5 — VISION & INQUEST PRIVATE DOSSIERS
+   ========================================================================== */
+
+.olm-vision {
+  max-width: 760px;
+  margin-inline: auto;
+  min-width: 0;
+}
+
+.olm-inquest {
+  max-width: 640px;
+  margin-inline: auto;
+  min-width: 0;
+}
+
+/* --- 3A. VISION (Open Editorial Soul Dossiers; 0% crimson on frame/headers/chips; crimson strictly on BLEEDING & <=2 Grace pips per GAP-09) --- */
+
+.olm-vision .olm-status-badge:not(.olm-status-badge--bleeding) {
+  border-color: var(--olm-ash-dark, #444444);
+  color: var(--olm-ash-light, #888888);
+}
+
+.olm-vision-head {
+  display: none;
+}
+
+.olm-vision-list {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Mobile (< 600px): Open stacked 2-band Soul Dossier (0% 4-sided boxes, 1px solid #444444 dividers) */
+.olm-vision-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 0;
+  background-color: var(--olm-abyss, #000000);
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 1px solid var(--olm-ash-dark, #444444);
+}
+
+.olm-vision-row:last-child {
+  border-bottom: 0;
+}
+
+.olm-vision-soul {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.olm-vision-soul__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.olm-vision-soul__top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.olm-vision-soul__name {
+  font-family: var(--olm-font-display, var(--ol-font-display));
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-vision-relics,
+.olm-vision-rites {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Mobile sub-rail hairline (Binding Fix 3: 1px solid #444444, NEVER dotted) */
+.olm-vision-rites {
+  padding-top: 8px;
+  border-top: 1px solid var(--olm-ash-dark, #444444);
+}
+
+.olm-vision-sublabel {
+  width: 100%;
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light, #888888);
+  margin-bottom: 2px;
+}
+
+/* Structured RELIC Icon-Chip (Toned 1px #444444 border so Sacred Rites outrank Relics per GAP-09) */
+.olm-dossier-chip--relic {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border: 1px solid var(--olm-ash-dark, #444444);
+  background-color: var(--olm-abyss, #000000);
+}
+
+.olm-dossier-chip__name {
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--olm-stark, #FFFFFF);
+  white-space: nowrap;
+}
+
+.olm-dossier-chip__qty {
+  font-family: var(--olm-font-mono, var(--ol-font-mono));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 0 2px;
+  background-color: transparent;
+  color: var(--olm-ash-light, #888888);
+}
+
+/* Structured RITE Icon-Chip (Sacred double vertical beams outrank Relics per GAP-09) */
+.olm-dossier-chip--rite {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 7px;
+  border-left: 3px solid var(--olm-stark, #FFFFFF);
+  border-right: 3px solid var(--olm-stark, #FFFFFF);
+  border-top: 1px solid var(--olm-stark, #FFFFFF);
+  border-bottom: 1px solid var(--olm-stark, #FFFFFF);
+  background-color: var(--olm-abyss, #000000);
+}
+
+.olm-dossier-empty {
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--olm-ash-mid, #666666);
+  padding: 4px 0;
+}
+
+/* Desktop 3-Column Vision Table (>= 600px) */
+@media (min-width: 600px) {
+  .olm-vision-head {
+    display: grid;
+    grid-template-columns: 184px minmax(0, 1fr) 176px;
+    border-bottom: 1px solid var(--olm-ash-dark, #444444);
+    padding-bottom: 6px;
+    font-family: var(--olm-font-micro, var(--ol-font-micro));
+    font-size: var(--olm-fs-micro, 10px);
+    font-weight: 700;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--olm-ash-light, #888888);
+  }
+
+  .olm-vision-head > span:nth-child(2),
+  .olm-vision-head > span:nth-child(3) {
+    padding-left: 12px;
+  }
+
+  .olm-vision-row {
+    display: grid;
+    grid-template-columns: 184px minmax(0, 1fr) 176px;
+    gap: 0;
+    padding: 0;
+    align-items: stretch;
+  }
+
+  .olm-vision-soul {
+    padding: 12px 12px 12px 0;
+  }
+
+  .olm-vision-relics {
+    padding: 12px;
+    border-left: 0;
+  }
+
+  .olm-vision-rites {
+    padding: 12px 0 12px 12px;
+    border-top: 0;
+    border-left: 0;
+  }
+
+  .olm-vision-sublabel {
+    display: none;
+  }
+}
+
+/* --- 3B. INQUEST (RELICS ONLY — Steal Cards + Carved 0-Relic Monument) --- */
+
+.olm-inquest-plinth {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--olm-ash-dark, #444444);
+  flex-wrap: wrap;
+}
+
+.olm-inquest-plinth__target {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.olm-inquest-plinth__vault {
+  text-align: right;
+  font-family: var(--olm-font-mono, var(--ol-font-mono));
+  font-size: var(--olm-fs-micro, 10px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light, #888888);
+}
+
+.olm-inquest-notice {
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border: 1px solid var(--olm-ash-dark, #444444);
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light, #888888);
+}
+
+.olm-inquest-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 520px) {
+  .olm-inquest-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.olm-inquest-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background-color: var(--olm-abyss, #000000);
+  color: var(--olm-stark, #FFFFFF);
+  border: 2px solid var(--olm-stark, #FFFFFF);
+  border-left: 4px solid var(--olm-stark, #FFFFFF);
+  text-align: left;
+  cursor: pointer;
+  min-height: 92px;
+  box-sizing: border-box;
+}
+
+.olm-inquest-card:hover:not(.olm-locked):not(:disabled),
+.olm-inquest-card:focus-visible:not(.olm-locked):not(:disabled) {
+  background-color: var(--olm-stark, #FFFFFF);
+  color: var(--olm-abyss, #000000);
+  outline: 1px solid var(--olm-abyss, #000000);
+  outline-offset: -4px;
+}
+
+.olm-inquest-card:hover:not(.olm-locked):not(:disabled) .olm-inquest-card__blurb,
+.olm-inquest-card:focus-visible:not(.olm-locked):not(:disabled) .olm-inquest-card__blurb {
+  color: var(--olm-abyss, #000000);
+}
+
+.olm-inquest-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.olm-inquest-card__title {
+  font-family: var(--olm-font-display, var(--ol-font-display));
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  flex: 1 1 auto;
+}
+
+.olm-inquest-card__qty {
+  font-family: var(--olm-font-mono, var(--ol-font-mono));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 6px;
+  background-color: var(--olm-stark, #FFFFFF);
+  color: var(--olm-abyss, #000000);
+}
+
+.olm-inquest-card__blurb {
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light, #888888);
+  line-height: 1.35;
+}
+
+.olm-inquest-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px solid var(--olm-ash-dark, #444444);
+  font-family: var(--olm-font-mono, var(--ol-font-mono));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+/* Carved Empty-State Monument: NO RELICS HELD — INQUEST CONSUMED (0% #FFFFFF) */
+.olm-inquest-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 28px 20px;
+  margin: 12px auto;
+  max-width: 480px;
+  text-align: center;
+  background-color: var(--olm-abyss, #000000) !important;
+  border: 1px dotted var(--olm-ash-mid, #666666) !important;
+  color: var(--olm-ash-mid, #666666) !important;
+}
+
+.olm-inquest-empty__sigil {
+  width: 18px;
+  height: 22px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: block;
+}
+
+.olm-inquest-empty__title {
+  font-family: var(--olm-font-display, var(--ol-font-display));
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--olm-ash-mid, #666666) !important;
+}
+
+.olm-inquest-empty__copy {
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  letter-spacing: 0.18em;
+  line-height: 1.5;
+  text-transform: uppercase;
+  color: var(--olm-ash-mid, #666666) !important;
+  max-width: 36ch;
+}
+
+/* ==========================================================================
+   4. MENU 6 — TOLL PAYMENT & OMEN CARVED PLAQUE
+   ========================================================================== */
+
+.olm-toll {
+  max-width: 640px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Tier Selector (PAY 6 FULL TURN vs PAY 4 SHOOT ONLY) */
+.olm-toll-tiers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.olm-toll-tier {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  min-height: 58px;
+  background-color: var(--olm-abyss, #000000);
+  color: var(--olm-ash-light, #888888);
+  border: 1px solid var(--olm-ash-dark, #444444);
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.olm-toll-tier.is-active {
+  border: 2px solid var(--olm-stark, #FFFFFF);
+  border-left: 4px solid var(--olm-stark, #FFFFFF);
+  color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-toll-tier__title {
+  font-family: var(--olm-font-display, var(--ol-font-display));
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.olm-toll-tier__sub {
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light, #888888);
+  line-height: 1.3;
+}
+
+/* Live SELECTED X / Y PTS Progress Rail */
+.olm-toll-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--olm-ash-dark, #444444);
+  border-bottom: 1px solid var(--olm-ash-dark, #444444);
+  background-color: var(--olm-abyss, #000000);
+}
+
+.olm-toll-rail__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.olm-toll-rail__total {
+  font-family: var(--olm-font-mono, var(--ol-font-mono));
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+  color: var(--olm-ash-light, #888888);
+}
+
+.olm-toll-rail__total.is-ready {
+  color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-toll-rail__pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.olm-toll-pip {
+  width: 8px;
+  height: 10px;
+  background-color: var(--olm-ash-dark, #444444);
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+}
+
+.olm-toll-pip--filled {
+  background-color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-toll-rail__status {
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border: 1px solid var(--olm-ash-light, #888888);
+  color: var(--olm-ash-light, #888888);
+}
+
+.olm-toll-rail__status.is-exact {
+  background-color: var(--olm-stark, #FFFFFF);
+  color: var(--olm-abyss, #000000);
+  border-color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-toll-rail__epigraph {
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light, #888888);
+}
+
+/* Interactive Relic Selector Grid (Binding Fix 4: 2x3 < 600px, 3x2 >= 600px) */
+.olm-toll-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 600px) {
+  .olm-toll-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+.olm-toll-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  background-color: var(--olm-abyss, #000000);
+  color: var(--olm-stark, #FFFFFF);
+  border: 1px solid var(--olm-stark, #FFFFFF);
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.olm-toll-card.is-selected {
+  border: 2px solid var(--olm-stark, #FFFFFF);
+  border-left: 4px solid var(--olm-stark, #FFFFFF);
+  padding: 7px;
+}
+
+.olm-toll-card__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.olm-toll-card__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.olm-toll-card__name {
+  font-family: var(--olm-font-display, var(--ol-font-display));
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.olm-toll-card__meta {
+  font-family: var(--olm-font-mono, var(--ol-font-mono));
+  font-size: var(--olm-fs-micro, 10px);
+  font-variant-numeric: tabular-nums;
+  color: var(--olm-ash-light, #888888);
+}
+
+.olm-toll-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: auto;
+}
+
+.olm-toll-stepper__btn {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--olm-abyss, #000000);
+  color: var(--olm-stark, #FFFFFF);
+  border: 1px solid var(--olm-stark, #FFFFFF);
+  font-family: var(--olm-font-mono, var(--ol-font-mono));
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.olm-toll-stepper__btn:hover:not(:disabled),
+.olm-toll-stepper__btn:focus-visible:not(:disabled) {
+  background-color: var(--olm-stark, #FFFFFF);
+  color: var(--olm-abyss, #000000);
+}
+
+.olm-toll-stepper__val {
+  flex: 1 1 auto;
+  text-align: center;
+  font-family: var(--olm-font-mono, var(--ol-font-mono));
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-toll-card__locktag {
+  margin-top: auto;
+  padding: 6px 4px;
+  text-align: center;
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--olm-ash-mid, #666666);
+}
+
+/* --- 4B. OMEN Carved Plaque (Centered Ceremonial Tablet) --- */
+
+.olm-omen {
+  max-width: 560px;
+  margin: 8px auto;
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+  background-color: var(--olm-abyss, #000000);
+  border-left: 2px solid var(--olm-stark, #FFFFFF);
+  border-right: 2px solid var(--olm-stark, #FFFFFF);
+  border-top: 1px solid var(--olm-ash-dark, #444444);
+  border-bottom: 1px solid var(--olm-ash-dark, #444444);
+}
+
+.olm-omen--lethal {
+  border-left-color: var(--olm-arterial, #C8102E);
+  border-right-color: var(--olm-arterial, #C8102E);
+  border-top-color: var(--olm-arterial, #C8102E);
+  border-bottom-color: var(--olm-arterial, #C8102E);
+}
+
+.olm-omen__medallion {
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--olm-stark, #FFFFFF);
+  outline: 1px solid var(--olm-ash-dark, #444444);
+  outline-offset: 3px;
+  background-color: var(--olm-abyss, #000000);
+}
+
+.olm-omen--lethal .olm-omen__medallion {
+  border-color: var(--olm-arterial, #C8102E);
+  outline-color: var(--olm-arterial, #C8102E);
+}
+
+.olm-omen__headline {
+  font-family: var(--olm-font-display, var(--ol-font-display));
+  font-size: var(--ol-fs-sanctum, 30px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--olm-stark, #FFFFFF);
+  line-height: 1.05;
+}
+
+.olm-omen--lethal .olm-omen__headline {
+  color: var(--olm-arterial, #C8102E);
+}
+
+/* Exactly scan.of (1 or 2) census diamonds — NEVER total remaining shells */
+.olm-omen__diamonds {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 4px 0;
+}
+
+.olm-omen-diamond {
+  width: 16px;
+  height: 20px;
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+  background-color: var(--olm-ash-dark, #444444);
+}
+
+.olm-omen-diamond--live {
+  background-color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-omen--lethal .olm-omen-diamond--live {
+  background-color: var(--olm-arterial, #C8102E);
+}
+
+.olm-omen__decree {
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-omen--lethal .olm-omen__decree {
+  color: var(--olm-arterial, #C8102E);
+}
+
+.olm-omen__note {
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  letter-spacing: 0.16em;
+  line-height: 1.5;
+  text-transform: uppercase;
+  color: var(--olm-ash-light, #888888);
+  max-width: 38ch;
+}
+
+/* ==========================================================================
+   5. MENU 7 — CODEX (5-TAB COMPENDIUM — STRICT 0% CRIMSON, 38CH PROSE)
+   ========================================================================== */
+
+.olm-codex {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 680px;
+  margin-inline: auto;
+  padding-bottom: 24px;
+  min-width: 0;
+}
+
+/* Responsive 5-Tab Bar (Binding Fix 6: 2-row wrap < 520px; 5-col 520-899px; 180px left rail >= 900px) */
+.olm-codex-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--olm-ash-dark, #444444);
+}
+
+.olm-codex-tab {
+  flex: 1 0 30%;
+  min-height: 44px;
+  padding: 6px 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--olm-abyss, #000000);
+  color: var(--olm-ash-light, #888888);
+  border: 1px solid var(--olm-ash-dark, #444444);
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.olm-codex-tab:hover:not(.is-active),
+.olm-codex-tab:focus-visible:not(.is-active) {
+  border-color: var(--olm-stark, #FFFFFF);
+  color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-codex-tab.is-active {
+  background-color: var(--olm-stark, #FFFFFF);
+  color: var(--olm-abyss, #000000);
+  border-color: var(--olm-stark, #FFFFFF);
+}
+
+@media (min-width: 520px) {
+  .olm-codex-tabs {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .olm-codex-tab {
+    flex: initial;
+  }
+}
+
+@media (min-width: 900px) {
+  .olm-codex {
+    display: grid;
+    grid-template-columns: 168px minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+
+  .olm-codex-tabs {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-bottom: 0;
+    padding-right: 16px;
+    border-bottom: 0;
+    border-right: 1px solid var(--olm-ash-dark, #444444);
+  }
+
+  .olm-codex-tab {
+    width: 100%;
+    min-height: 40px;
+    justify-content: flex-start;
+    padding: 8px 12px;
+    letter-spacing: 0.2em;
+  }
+}
+
+/* Codex Prose Chamber: Strictly var(--ol-font-prose), 13px, 1.55 lh, max-width 38ch, sentence case */
+.olm-codex-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 24px;
+  min-width: 0;
+}
+
+.olm-codex-heading {
+  font-family: var(--olm-font-display, var(--ol-font-display));
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--olm-stark, #FFFFFF);
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--olm-ash-dark, #444444);
+  margin: 0;
+}
+
+.olm-codex-prose {
+  font-family: var(--ol-font-prose);
+  font-size: 13px;
+  line-height: 1.55;
+  letter-spacing: 0.01em;
+  max-width: 38ch;
+  text-transform: none;
+  color: var(--olm-stark, #FFFFFF);
+  margin: 0;
+}
+
+.olm-codex-prose strong {
+  color: var(--olm-stark, #FFFFFF);
+  font-weight: 700;
+}
+
+/* Open Editorial Compendium Rows (Relics, Rites, Phases — zero 4-sided row boxes) */
+.olm-codex-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.olm-codex-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 1px solid var(--olm-ash-dark, #444444);
+}
+
+.olm-codex-row:last-child {
+  border-bottom: 0;
+}
+
+.olm-codex-row__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.olm-codex-row__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.olm-codex-row__name {
+  font-family: var(--olm-font-display, var(--ol-font-display));
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-codex-row__meta {
+  font-family: var(--olm-font-mono, var(--ol-font-mono));
+  font-size: var(--olm-fs-micro, 10px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light, #888888);
+}
+
+/* ==========================================================================
+   6. UNIFIED LOCKED-CARD & 10PX-FLOOR CONSTITUTION GUARDS (FIX-P1 & FIX-A3)
+   ========================================================================== */
+
+:is(#olm-sheets-root, .olm-sheets-root, .ol-sheet-shell, .olm-shell)
+  :is(.olm-locked, .ol-locked, [data-locked="true"], [data-state="locked"],
+      [aria-disabled="true"], button:disabled, .is-sealed, .is-empty, .rite-untradable) {
+  border: 1px dotted var(--olm-ash-mid, #666666) !important;
+  color: var(--olm-ash-mid, #666666) !important;
+  background-color: var(--olm-abyss, #000000) !important;
+  background-image: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  cursor: not-allowed !important;
+  opacity: 1 !important;
+}
+
+:is(#olm-sheets-root, .olm-sheets-root, .ol-sheet-shell, .olm-shell)
+  :is(.olm-locked, .ol-locked, [data-locked="true"], [data-state="locked"],
+      [aria-disabled="true"], button:disabled, .is-sealed, .is-empty, .rite-untradable) * {
+  color: var(--olm-ash-mid, #666666) !important;
+  border-color: var(--olm-ash-mid, #666666) !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+:is(#olm-sheets-root, .olm-sheets-root, .ol-sheet-shell, .olm-shell)
+  :is(.olm-locked, .ol-locked, [data-locked="true"], [data-state="locked"],
+      [aria-disabled="true"], button:disabled, .is-sealed, .is-empty, .rite-untradable)
+  *:not(.olm-icon--locked):not([data-icon-variant="locked"]):not(.olm-grace-pip):not(.ol-grace-pip):not(canvas) {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+:is(#olm-sheets-root, .olm-sheets-root, .ol-sheet-shell, .olm-shell)
+  :is(.ol-lock-tag, .ol-sheet-plinth__sub, .ol-chamber-banner__meta,
+      .ol-pts-badge, .ol-relic-card__blurb, .ol-rite-plaque__blurb,
+      .ol-ledger-head, .ol-dock-podium__sub) {
+  font-size: 10px;
+}
+
+/* ==========================================================================
+   7. WAVE 9 POLISH — MOBILE TOLL/LEDGER FOOTER & LOCKED PSEUDO/PIP GUARDS
+   ========================================================================== */
+
+/* GAP-05: Prevent SKIP TURN / PAY TOLL footer overlap on 375x667 & 390x844 */
+@media (max-width: 520px) {
+  .olm-shell[data-sheet="toll"] .olm-footer {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+    padding: 8px 18px;
+  }
+
+  .olm-shell[data-sheet="toll"] .olm-footer__meta,
+  .olm-shell[data-sheet="toll"] .olm-footer__actions {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+  }
+
+  .olm-shell[data-sheet="toll"] .olm-footer__actions {
+    justify-content: flex-end;
+  }
+
+  .olm-shell[data-sheet="toll"] .olm-footer .olm-btn {
+    padding: 0 10px;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* GAP-08: Keep mobile Ledger footer summary clear of bottom-left ziggurat finial */
+  .olm-shell[data-sheet="ledger"] .olm-footer__meta {
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    line-height: 1.25;
+    min-width: 0;
+  }
+}
+
+/* GAP-07 Hazard L1: Strip all descendant ::before / ::after inside locked subtrees (0% #FFFFFF) */
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, .olm-btn--locked, [data-locked="true"],
+      [data-state="locked"], [aria-disabled="true"], button:disabled,
+      .is-sealed, .is-empty, .rite-untradable) *::before,
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, .olm-btn--locked, [data-locked="true"],
+      [data-state="locked"], [aria-disabled="true"], button:disabled,
+      .is-sealed, .is-empty, .rite-untradable) *::after {
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: var(--olm-ash-mid, #666666) !important;
+  color: var(--olm-ash-mid, #666666) !important;
+}
+
+/* GAP-07 Hazard L2: Final cascade re-assertion for locked Grace pips (0% #FFFFFF & 0% #C8102E) */
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, .olm-btn--locked, [data-locked="true"],
+      [data-state="locked"], [aria-disabled="true"], button:disabled,
+      .is-sealed, .is-empty, .rite-untradable)
+  :is(.olm-grace-pip, .ol-grace-pip, .olm-grace-pip--critical, .ol-grace-pip--critical) {
+  background-color: var(--olm-ash-mid, #666666) !important;
+}
+
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, .olm-btn--locked, [data-locked="true"],
+      [data-state="locked"], [aria-disabled="true"], button:disabled,
+      .is-sealed, .is-empty, .rite-untradable)
+  :is(.olm-grace-pip--spent, .ol-grace-pip--spent) {
+  background-color: var(--olm-ash-dark, #444444) !important;
+}
+
+/* ============================================================================
+ * 9. PHASE 2B MODULE CLASS ALIAS & BRIDGE LAYER (100% JS CLASS COVERAGE)
+ * ============================================================================ */
+
+.olm-sheet--sanctum,
+.olm-sheet--exchange,
+.olm-sheet--vision,
+.olm-sheet--inquest,
+.olm-sheet--move,
+.olm-sheet--shoot,
+.olm-sheet--convert,
+.olm-sheet--convert-pay,
+.olm-sheet--seize {
+  min-width: 0;
+}
+
+.olm-codex-panel-host,
+.olm-yourmove-host {
+  min-width: 0;
+  width: 100%;
+}
+
+.olm-sheet-title {
+  margin: 0;
+  font-family: var(--olm-font-display);
+  font-size: var(--olm-fs-title);
+  font-weight: 700;
+  letter-spacing: var(--olm-track-title);
+  text-transform: uppercase;
+  color: var(--olm-stark);
+}
+
+.olm-ledger-ornament-canvas,
+.olm-rite-altar-canvas,
+.olm-trade-divider-canvas,
+.olm-lock-sigil-canvas,
+.olm-pts-pips {
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.olm-plate {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.olm-plate--mini {
+  padding: 1px 5px;
+  font-size: var(--olm-fs-micro);
+  letter-spacing: 0.10em;
+}
+
+.olm-portrait--locked {
+  border-color: var(--olm-ash-mid) !important;
+  background-color: var(--olm-abyss) !important;
+}
+
+.olm-portrait--claimed {
+  border-color: var(--olm-ash-dark);
+}
+
+/* --- Sanctum JS Alias Bridge (sheets_sanctum.js) --- */
+.olm-sanctum-zone,
+.olm-sanctum-zone--relics,
+.olm-sanctum-zone--rites {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.olm-sanctum-banner {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--olm-ash-dark);
+}
+
+.olm-sanctum-banner--rites {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+
+.olm-sanctum-banner__title {
+  font-family: var(--olm-font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.20em;
+  text-transform: uppercase;
+  color: var(--olm-stark);
+}
+
+.olm-sanctum-banner__meta {
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light);
+}
+
+.olm-sanctum-banner--rites.is-lethal .olm-sanctum-banner__title,
+.olm-sanctum-banner--rites.is-lethal .olm-sanctum-banner__meta {
+  color: var(--olm-arterial, #C8102E);
+}
+
+.olm-sanctum-relic-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .olm-sanctum-relic-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+.olm-sanctum-relic {
+  position: relative;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 6px 10px;
+  background-color: var(--olm-abyss);
+  color: var(--olm-stark);
+  border: 2px solid var(--olm-stark);
+  border-left: 4px solid var(--olm-stark);
+  text-align: left;
+  cursor: pointer;
+}
+
+.olm-sanctum-relic:hover:not(.olm-locked):not([data-locked="true"]):not(:disabled),
+.olm-sanctum-relic:focus-visible:not(.olm-locked):not([data-locked="true"]):not(:disabled) {
+  outline: 1px solid var(--olm-stark);
+  outline-offset: -4px;
+}
+
+.olm-sanctum-relic__well {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--olm-ash-dark);
+  background-color: var(--olm-abyss);
+  flex: 0 0 36px;
+}
+
+.olm-sanctum-relic__main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.olm-sanctum-relic__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.olm-sanctum-relic__name {
+  font-family: var(--olm-font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--olm-stark);
+  line-height: 1.05;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.olm-sanctum-relic__left {
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--olm-ash-light);
+  white-space: nowrap;
+}
+
+.olm-sanctum-relic__blurb {
+  font-family: var(--olm-font-micro);
+  font-size: var(--olm-fs-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light);
+  line-height: 1.25;
+}
+
+.olm-sanctum-relic__plaque {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.olm-sanctum-qty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  background-color: var(--olm-stark);
+  color: var(--olm-abyss);
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.olm-sanctum-pts {
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--olm-ash-light);
+  white-space: nowrap;
+}
+
+.olm-sanctum-pips {
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.olm-sanctum-lock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--olm-ash-mid);
+}
+
+.olm-sanctum-lock-sigil {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.olm-obelisk-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.olm-sanctum-rite-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+}
+
+.olm-rite-altar--crimson {
+  border-color: var(--olm-arterial);
+  color: var(--olm-arterial);
+}
+
+.olm-rite-altar--crimson .olm-rite-altar__name,
+.olm-rite-altar--crimson .olm-rite-altar__blurb {
+  color: var(--olm-arterial);
+}
+
+.olm-rite-altar__blurb {
+  font-family: var(--olm-font-micro);
+  font-size: var(--olm-fs-micro);
+  letter-spacing: 0.05em;
+  line-height: 1.15;
+  text-transform: uppercase;
+  color: var(--olm-ash-light);
+  text-align: center;
+}
+
+/* --- Exchange Desk JS Alias Bridge (sheets_trade.js) --- */
+.olm-exchange-desk,
+.olm-exchange-mount {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+}
+
+.olm-cp-party--self {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.olm-cp-portrait-img {
+  width: 36px;
+  height: 36px;
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.olm-partner-pill__portrait {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.olm-partner-pill__name {
+  font-family: var(--olm-font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.olm-exchange-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 6px;
+  min-height: 32px;
+  border: 0;
+  border-bottom: 1px solid var(--olm-ash-dark);
+  background-color: var(--olm-abyss);
+  min-width: 0;
+}
+
+.olm-exchange-chip:last-child {
+  border-bottom: 0;
+}
+
+.olm-exchange-chip__top,
+.olm-exchange-chip__bot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.olm-exchange-chip__name {
+  font-family: var(--olm-font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--olm-stark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.olm-exchange-chip__pts,
+.olm-exchange-chip__qty {
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--olm-ash-light);
+  white-space: nowrap;
+}
+
+.olm-exchange-chip__tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.olm-exchange-chip__warn {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border: 1px dotted var(--olm-ash-mid);
+  background-color: var(--olm-abyss);
+  color: var(--olm-ash-mid);
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.olm-icon-socket {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--olm-ash-dark);
+  background-color: var(--olm-abyss);
+}
+
+.olm-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  min-width: 0;
+}
+
+.olm-picker-cell__top,
+.olm-picker-cell__bot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.olm-picker-cell__name {
+  font-family: var(--olm-font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--olm-stark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.olm-picker-cell__pts,
+.olm-picker-cell__qty {
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--olm-ash-light);
+  white-space: nowrap;
+}
+
+.olm-dock-cell--bluffable {
+  border-style: dotted;
+  border-width: 1px;
+  border-color: var(--olm-ash-mid);
+}
+
+.olm-rites-segregation-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px dotted var(--olm-ash-mid);
+  background-color: var(--olm-abyss);
+  color: var(--olm-ash-mid);
+}
+
+.olm-rites-segregation-bar__text {
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--olm-ash-mid);
+}
+
+.olm-exchange-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.olm-exchange-advisory,
+.olm-exchange-sealed-plaque {
+  padding: 8px 10px;
+  border: 1px solid var(--olm-ash-dark);
+  background-color: var(--olm-abyss);
+  text-align: center;
+}
+
+.olm-exchange-sealed-plaque__text,
+.olm-exchange-status-plaque__label {
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light);
+}
+
+.olm-cta-stepped {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--olm-tap-min);
+  padding: 0 14px;
+  background-color: var(--olm-stark);
+  color: var(--olm-abyss);
+  border: var(--olm-beam) solid var(--olm-stark);
+  outline: var(--olm-hair) solid var(--olm-abyss);
+  outline-offset: -4px;
+  font-family: var(--olm-font-micro);
+  font-size: var(--olm-fs-cta);
+  font-weight: 700;
+  letter-spacing: var(--olm-track-cta);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+/* Wave 9 JS Footer & Sheet Modifiers (100% Class Coverage) */
+.olm-sheet--codex,
+.olm-sheet--ledger,
+.olm-sheet--omen,
+.olm-sheet--toll {
+  min-width: 0;
+}
+
+.olm-exchange-footer-meta {
+  min-width: 0;
+  flex: 1 1 auto;
+  font-family: var(--olm-font-mono);
+  font-size: var(--olm-fs-micro);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light);
+}
+
+.olm-exchange-footer-btns {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.olm-toll-btn {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* Wave 13 Desktop Compactness Final Guard (ensures 0px footer overlap above Section 10) */
+@media (min-width: 900px) {
+  .olm-sanctum-relic { min-height: 46px; padding: 4px 9px; }
+  .olm-sanctum-relic-grid { gap: 6px; }
+  .olm-sanctum-zone, .olm-sanctum-zone--relics, .olm-sanctum-zone--rites { gap: 5px; }
+  .olm-exchange-desk, .olm-exchange-mount { gap: 4px; }
+  .olm-exchange-chip { min-height: 28px; padding: 3px 6px; }
+  .olm-picker-grid { gap: 4px; }
+  .olm-rites-segregation-bar { min-height: 24px; padding: 3px 8px; }
+}
+
+/* ============================================================================
+ * 10. AUTHORITATIVE FINAL-CASCADE .olm-locked / [data-locked="true"] LOCKDOWN
+ *     Guarantees 0% #FFFFFF pixels inside ANY locked card, row, or button.
+ * ============================================================================ */
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, .olm-btn--locked, [data-locked="true"],
+      [data-state="locked"], [aria-disabled="true"], button:disabled,
+      .is-sealed, .is-empty, .rite-untradable) {
+  border-style: dotted !important;
+  border-width: 1px !important;
+  border-color: var(--olm-ash-mid, #666666) !important;
+  color: var(--olm-ash-mid, #666666) !important;
+  background-color: var(--olm-abyss, #000000) !important;
+  background-image: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  cursor: not-allowed !important;
+  animation: none !important;
+  opacity: 1 !important;
+}
+
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, .olm-btn--locked, [data-locked="true"],
+      [data-state="locked"], [aria-disabled="true"], button:disabled,
+      .is-sealed, .is-empty, .rite-untradable) * {
+  color: var(--olm-ash-mid, #666666) !important;
+  border-color: var(--olm-ash-mid, #666666) !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, .olm-btn--locked, [data-locked="true"],
+      [data-state="locked"], [aria-disabled="true"], button:disabled,
+      .is-sealed, .is-empty, .rite-untradable) *::before,
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, .olm-btn--locked, [data-locked="true"],
+      [data-state="locked"], [aria-disabled="true"], button:disabled,
+      .is-sealed, .is-empty, .rite-untradable) *::after {
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: var(--olm-ash-mid, #666666) !important;
+  color: var(--olm-ash-mid, #666666) !important;
+}
+
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, .olm-btn--locked, [data-locked="true"],
+      [data-state="locked"], [aria-disabled="true"], button:disabled,
+      .is-sealed, .is-empty, .rite-untradable)
+  *:not(.olm-icon--locked):not([data-icon-variant="locked"]):not([data-portrait-variant="locked"]):not(.ol-grace-pip):not(.olm-grace-pip):not(canvas) {
+  background-color: var(--olm-abyss, #000000) !important;
+  background-image: none !important;
+}
+
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, [data-locked="true"])
+  :is(.olm-grace-pip, .ol-grace-pip, .olm-grace-pip--critical, .ol-grace-pip--critical) {
+  background-color: var(--olm-ash-mid, #666666) !important;
+}
+
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, [data-locked="true"])
+  :is(.olm-grace-pip--spent, .ol-grace-pip--spent) {
+  background-color: var(--olm-ash-dark, #444444) !important;
+}
+
+:is(.olm-locked, .ol-locked, [data-locked="true"]) .olm-sanctum-qty,
+:is(.olm-locked, .ol-locked, [data-locked="true"]) .olm-qty-pill {
+  background-color: var(--olm-abyss, #000000) !important;
+  color: var(--olm-ash-mid, #666666) !important;
+  border: 1px dotted var(--olm-ash-mid, #666666) !important;
+}
+
+:is(.olm-locked, .ol-locked, [data-locked="true"]) :is(.olm-rite-altar__copy, .olm-rite-altar__copy *) {
+  background-color: transparent !important;
+}
+
+/* ============================================================================
+ * WAVE 8 POLISH (HIGH-1): PRESERVE #666666 MUTED ICONS INSIDE LOCKED WELLS
+ * Overrides tokens.css .ol-locked * { background-image: none !important }
+ * with the sanitized 0% #FFFFFF / 100% #666666 DecoArt locked icon sprite.
+ * ============================================================================ */
+:is(#olm-sheets-root, .olm-sheets-root, .olm-sheet, .olm-shell, .ol-sheet-shell)
+  :is(.olm-locked, .ol-locked, .olm-btn--locked, [data-locked="true"],
+      [data-state="locked"], [aria-disabled="true"], button:disabled,
+      .is-sealed, .is-empty, .rite-untradable)
+  :is(.olm-icon--locked, [data-icon-variant="locked"]) {
+  background-image: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAABgCAYAAADVenpJAAAHz0lEQVR42u1dW24kIQyctDhrH6ovm/3JSIjFYFeV6UkapJU2SZun3zbm6/XTzvP8fgXadV1f9c8b/l54qv0MHvpXT3jD3wu//PDrSUTh6++98NZ3M/hZ38j8Z/CRPqPr743Fnv/xWtjO84Rgrut6XdcFw9/VFGPXfVzXJZ9jmU3a2vjoZNjNeMO/EeLTmxrx6jUr9+BYQS0sFr/hGU6wuimRtD38VA7QTpzFNmbC77HrOUT6u5tTqMav9yFNBGQM0hMn6OFHuIi1Bu/4KHwNp2DTbX8ZiF2U1K5Q+Frdo+UAXspjkA+FVx5MtvJnWgG1soVyA0RprLV9i/1H2e8bbiU8s2+rD7+LAPWiUYWthYtuoEWF0Y1VHoSKfUeQZ4UOUzwHuMJUqw+8hrV+/xuapbz21tF+u2qtR8Zi0clb5g7CjRAKVMD/NiQtqomrLAiW4q05ePtk4a1vZnC3crodjHluMOirmUSEUnc49oPgZUrgbr+zUQi0WfCD4TPi4bP/vwLx/Lv+XsfgZ99kze9F5BN4+j7P81ueD9BqsyPHTsQbh85FZUlE5v526NTRy5URzEgORckanHVuML58Bn60YbM1jMy4mZmHEIdnjjN3esngALP/r/AHrLare5vcjj8jBhZJe57HmhP0+i8RTPRMkIW/u43YpteJZG34jMo9XDJ6+DNOUFQsTgFvLTJKySj8SHZ6RJmVtNKOP0KwUf/enA0rfazXf4gDeCeZBR+lkHbDvfCW8uiV0yNKzOJAvcypHvtvfw7rAIoUsU8XBUqNHdVfGPHVHvyI6I7IwDOzioXPkOVINtFf0WF6ivBUBLBp4Ko0crU5uoJqPTqS5+8qJGgJzqUEzuxUVMlbHepEnFBeJcwr+yNrV++LpRMMzcCZ18ob02aychkzzJpDNJbPZhXXm36nzuP2hexgynPhdz7Aw+GP1267bRb6YBFwnuc3mwbOmj0ey8Jyc86sjpECx1om2fCK/ZuNXyIu1RXet9lNWDRgcpc2Ht3HUS4CExJfFg7O3DiPT18RC4hym4hZyDiCmNR2C/a/+gA9O351RovFulGXLhtFVF0y8brC2+8iLnQvEnUR4M7mcdsqL6ve4ZBh5zFDhB736t3Wqr8rkUNY6c4dJVNEXKqq6iTq9SCcyLP2lmv1uFjdx6/wA6CHGIVbXQMA6TuSDOL5+0chgCdjJpv6PmEPGB3A+t7qoyix6y80NhjEiBy1iPUU2Ciew0bloCobZjXloyVierJboXcwyu9s/FQRgGq+vXCuop9s85OpjOJl9RFz0PNt8XT+BNafycGyHEeyeexgys4H2PH0nQ+w22PbZqE7H4Dy0Knho1Gv7Exldp6Wdp6dzzDr4zxPrQjwRKIi0SpVoUemghkzn3q9kQzhOqcfqZBu7XPvdyl1AmeLQjeSPcRopNG6a+9F9N4VLXQfvftmXcqxxj5QjFZ7pEYbjlJCuwFsJlHkAFpkWRmSjlxLP7yUNmOn1u/bK80WMrR/74U2vZTQslvvraDeWAgiWa7kbCQYVWudXg4dUZpV6SI6oQgnUMlsFAlqJFK4k1FOENmLkSvalRPIJCS2hzv7OUvXULBP9FoZKz56hMIUkPY8OFGyWRF7aFaWS/Sen+L1Dva9IxQJEa7rLbRRENYyY5/I4VuHhZaeZ+x0i32jhxddh1VfKMqFPfM6vKwIMbfQ4gytDG7/7s2LYwpSjNLLI1aHV3Hs7WGrlEetEA8xFwXbUbJM9hYM+9DS6M0C1iGWHVb3Xs83dQDlmwEqhQ+Zm/XcDJN0yb43sEKBhQl5B1N2PsCOpz8Ufr8X8Eca9YDEZqEPfjLGkw8QvTHr1YKjXsaej4GxHBDFTnVjWAXPPh1TnIO4NVmmzJrn8JHIouItRE/hSaSWr9eayLIeSsStOCs7OvJ9z2BVSJDx+KT1iDXjz8gyQ+UcAHGioK5MRAx4uRXLDVaFc2fIo/YlpL8YwriWESSw3NJMIAdxSKHvHM/uJqqR4Mj0qLX5BUhuG8pJmNdKeoe+qtB1y7XafIpbdQBkM9kwagTe0hMQBTJb+RohbE/3ynIjF48sUt53uwOOKSqxsrqYJQZ6CKFqByu7IsoTIj5UyhpSIeyOhM7VrahZ312ZNxlIy3AA5k0ASwQs8wMoNHXvkyUZh++tlT8yY1UOJLU1lYoA6s2PXopQUj4jM1HKV+lMVnZvGiLsYMyDg0HNJCJYuuPpHwSf4gja7SFts+CdD+DSYJF4vuolMstjNut7pGAidwCQfACkvoA34irPBxhNlnkCHoVVXZBQmaHIOpBI5OwByDRPoDVIdNHI69keT2CWUwS5wRQ5SNSsjJrSMAL0qllYt1OiBxlBAoUzyPKlK5w30YSOaIWR0ZsF6dFARazbqgfAiAPUCxcdk32+3ZO55O0fgacRYJbS5Tl8z0ZlUj+rw6DFoke1EDx1EmbwPZEg1wHau2W13PEmRPbk+Ko7hyNFyVOKvhcGV6WUKRB6SUJIe+DeQ+tl/XzCK+If5Gu55bIt7AmMXm32hE8Z9ruC+rLGZzR4ZVJOCAHQzbOQIIpEqPy2OI/XjkYTSmaK76wfC56tuRBWAtVIEDXB2DzE0R15xAkTge3V94n0M4PP4IBFLZuRFDBr8UpWjuYEIAjIjrtcZ9rBmJ0PsOPxD80H+Af1clM0dbfxHgAAAABJRU5ErkJggg==) !important;
+  background-repeat: no-repeat !important;
+  background-color: transparent !important;
+  image-rendering: pixelated !important;
+}

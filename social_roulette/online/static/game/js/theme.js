@@ -7,10 +7,10 @@
 
   // Pure 1-Bit Minimal Art Deco x Dark Macabre Palette
   // EXACT 3-COLOR INVARIANT: #000000 (ABYSS), #FFFFFF (STARK), #C8102E (ARTERIAL lethal-only).
-  // ZERO gold, ZERO brass, ZERO beige/cream/parchment, ZERO gray.
+  // ZERO warm/gold/brass/beige/cream hues.
   // Note: Legacy aliases below are retained strictly for backward-compatible imports;
   // all draw code MUST express hierarchy via 1-bit structural grammar (polarity inversion,
-  // stepped hairlines, dashed borders, and Bayer/woodcut pixel dithering), never gray/brass tints.
+  // stepped hairlines, 1px dotted neutral-gray locks, and Bayer pixel dithering).
   const PALETTE = {
     // === CANONICAL 3-COLOR TOKENS ===
     ABYSS:        0x000000,

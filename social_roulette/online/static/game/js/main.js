@@ -1,1339 +1,1754 @@
-/* ONE LAST MERCY Controller — Zero-Friction Soul Mark Auth, Incognito Seat Reclaim,
- * 1-Bit Art Deco Overlays, All-Seeing Eye Choreography Drain & Flipped VISION/INQUEST Sheets. */
+/* ============================================================================
+ * ONE LAST MERCY — PHASE 3 PRODUCTION APP CONTROLLER
+ * File: social_roulette/online/static/game/js/main.js
+ *
+ * Zero-build classic IIFE bootstrapper wiring:
+ *   OLMLayout (6-viewport solver + 3-layer zero-zoom guards)
+ *   DecoArt (sanitized 1-bit PNG atlases & primitives)
+ *   OLMShellViews (Landing + Incognito Reclaim, Dashboard, 5p/12p Lobby,
+ *                  Live Chrome, Winner Monument)
+ *   OLMSheetsV2 + OLMLedger.ChronicleStore (all 7 ceremonial menus)
+ *   SCENE (unified Canvas2D BoardController) + CHOREO + OLMPacing
+ *   NET (FastAPI HTTP + WebSocket protocol, Incognito reclaim & reconnect)
+ *
+ * Hard Invariants:
+ *   - 0 audio chrome / 0 AUDIO.* calls
+ *   - 0 Rite Eye VFX (VISION / INQUEST / SEIZE 100% silent on Eye & board)
+ *   - 0 persistent chamber hints
+ *   - Reactive SEIZE · RE-AIM strictly on living non-shooter's own dock
+ *   - Single-sender OLMSheetsV2 (onDispatch ONLY; never send)
+ * ============================================================================ */
 (function () {
   "use strict";
-  const $ = (id) => document.getElementById(id);
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ("&#" + c.charCodeAt(0) + ";"));
-  const C = (k, fb) => (THEME.COPY && THEME.COPY[k]) || fb;
 
-  // Canonical flipped Rite blurbs & missing engine/reclaim error translations (W3-07 BF-06)
-  const RITE_BLURB = {
-    DRAGNET: "SEE ALL SOULS' RELICS & RITES — ONCE",
-    WARRANT: "SEARCH ONE SOUL'S RELICS — TAKE ONE",
-    HANDLER: "RE-AIM SHOT (NO SELF IN 1V1) — SECRET",
+  var $ = function (id) { return document.getElementById(id); };
+
+  var CODE_ERR = {
+    SEAT_ACTIVE: "THAT SEAT IS ALREADY CONNECTED",
+    SEAT_RECONNECTING: "SEAT JUST DISCONNECTED — WAIT 8 SECONDS OR USE YOUR SOUL MARK",
+    RECLAIM_AMBIGUOUS: "MULTIPLE DISCONNECTED SEATS MATCH — RESTORE WITH YOUR SOUL MARK",
+    SEAT_ELIMINATED: "THAT SOUL HAS ALREADY FALLEN",
+    MARK_NOT_FOUND: "SOUL MARK NOT FOUND — RE-REGISTERING",
+    RATE_LIMITED: "TOO MANY RECLAIM ATTEMPTS — WAIT A MINUTE"
   };
-  const EXTRA_ERR = {
-    "no warrant left": "no inquest left",
-    "no dragnet left": "no vision left",
-    "no handler left": "no seize left",
-    "warrant already pending": "an inquest is already open",
-    "warrant needs another player": "inquest needs another soul",
-    "no matching pending warrant": "no inquest of yours is open",
-    "cannot search the dead": "cannot search the claimed",
-    "no room in your kit": "no room in your relics",
-    "unknown special": "unknown rite",
-    "rites cannot be stolen": "rites cannot be stolen",
-    "the line has ended": "the wager has ended",
-    "can only trade with a living teammate": "can only trade with a living ally",
-  };
-  const CODE_ERR = {
-    SEAT_ACTIVE: "THAT SEAT IS ALREADY ACTIVE",
-    SEAT_RECONNECTING: "SEAT DISCONNECTED — RETRY IN A FEW SECONDS",
-    RECLAIM_AMBIGUOUS: "MULTIPLE SEATS MATCH — RESTORE YOUR SOUL MARK",
-    SEAT_ELIMINATED: "THAT SEAT HAS ALREADY BEEN CLAIMED",
-  };
-  function fmtErr(m, code) {
+
+  function fmtErr(msg, code) {
     if (code && CODE_ERR[code]) return CODE_ERR[code];
-    const raw = String(m || "").trim();
-    const low = raw.toLowerCase();
-    if (EXTRA_ERR[low]) return EXTRA_ERR[low];
-    return THEME.formatError ? THEME.formatError(raw) : raw;
-  }
-
-  // One-time transparent migration from legacy meridian_* localStorage keys
-  if (!localStorage.mercy_pid && localStorage.meridian_pid) {
-    localStorage.mercy_pid = localStorage.meridian_pid;
-    if (localStorage.meridian_profile) localStorage.mercy_profile = localStorage.meridian_profile;
-    if (localStorage.meridian_car) localStorage.mercy_table = localStorage.meridian_car;
-  }
-
-  let net = null, host = false, intentionalClose = false;
-  let pid = localStorage.mercy_pid || null, profile = null;
-  try { profile = JSON.parse(localStorage.mercy_profile || "null"); } catch (e) { /* stale */ }
-  let pendingCode = null, pendingCreate = true, joining = false, retryingMark = false;
-  let myReady = false, myTutorialVote = false, lobbySeats = 5, lobbyAllReady = false;
-  let game = null, scene = null, sceneCode = "", pingTimer = null;
-  let queue = [], busy = false, ended = false, endWinner = null;
-  let curView = null, roster = null, portraits = null;
-  let accept = NET.genGate();
-  let bannerT = null;
-  let seizeInFlight = false;
-  let pendingEmptyInquest = null;
-
-  function syncMuteUI() {
-    const muted = !!(window.AUDIO && window.AUDIO.isMuted && window.AUDIO.isMuted());
-    const gm = $("global-mute");
-    if (gm) {
-      gm.textContent = muted ? "✕" : "♪";
-      gm.classList.toggle("muted", muted);
-      gm.setAttribute("aria-pressed", muted ? "true" : "false");
+    if (window.THEME && typeof window.THEME.formatError === "function") {
+      return window.THEME.formatError(msg || "CONNECTION ERROR");
     }
-    const tm = $("tut-mute");
-    if (tm) {
-      tm.textContent = muted ? "✕" : "♪";
-      tm.classList.toggle("muted", muted);
-      tm.setAttribute("aria-pressed", muted ? "true" : "false");
-    }
-    if (scene && scene._paintMuteBtn) scene._paintMuteBtn();
-  }
-  window.addEventListener("mercy:mutechange", syncMuteUI);
-
-  function banner(text, holdMs) {
-    const b = $("banner");
-    if (!b) return;
-    b.textContent = String(text || "").replace(/^⚠\s*/, "");
-    b.style.display = "block";
-    clearTimeout(bannerT);
-    bannerT = setTimeout(() => { b.style.display = "none"; }, holdMs || 2600);
-  }
-  function show(id) {
-    document.querySelectorAll(".overlay").forEach((s) => s.classList.remove("on"));
-    if (id && $(id)) $(id).classList.add("on");
-    const gm = $("global-mute");
-    if (gm) gm.style.display = id ? "" : "none";
-  }
-  let _lastTutStep = 0;
-  function renderTutorial(tut) {
-    if (window.TUTORIAL_COACH) {
-      if (window.TUTORIAL_COACH.setBusy) window.TUTORIAL_COACH.setBusy(busy);
-      window.TUTORIAL_COACH.update(tut, scene);
-    }
-    _lastTutStep = (tut && tut.active) ? (tut.step || 0) : 0;
+    return String(msg || "CONNECTION ERROR").toUpperCase();
   }
 
-  /* ---- [SOUL MARK] Zero-friction auth + transparent Render-redeploy recovery ---- */
-  const api = (path, opts) => fetch(path, opts).then(async (r) => {
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      const err = new Error(fmtErr(j.msg || "connection lost", j.code));
-      err.status = r.status;
-      err.code = j.code || null;
-      throw err;
-    }
-    return j;
-  });
-  const faceCSS = (el, frame, px) => {
-    if (!el) return;
-    const sz = px || 64;
-    el.style.backgroundPosition = (-(frame % 4) * sz) + "px " + (-Math.floor(frame / 4) * sz) + "px";
-  };
-  function parseInitials(initials) {
-    const letters = String(initials || "").replace(/[^A-Za-z]/g, "").toUpperCase();
-    return [letters[0] || "S", letters[1] || "K"];
+  function normTeam(t) {
+    var u = String(t || "").toUpperCase();
+    if (u === "RED" || u === "SAINT" || u === "SAINTS") return "RED";
+    if (u === "BLUE" || u === "SINNER" || u === "SINNERS") return "BLUE";
+    return u;
   }
+
+  function parseInitials(str) {
+    var letters = String(str || "").toUpperCase().replace(/[^A-Z]/g, "");
+    return { fi: letters.charAt(0) || "", li: letters.charAt(1) || "" };
+  }
+
+  function validPortrait(p) {
+    return Number.isInteger(p) && p >= 0 && p < 12;
+  }
+
+  var MAX_PER_TYPE = 3;
+  var MAX_TOTAL = 8;
+
+  function countHand(hand) {
+    if (!hand || typeof hand !== "object") return 0;
+    var sum = 0;
+    var keys = Object.keys(hand);
+    for (var i = 0; i < keys.length; i++) sum += (hand[keys[i]] | 0);
+    return sum;
+  }
+
+  function handCapStatus(hand) {
+    var total = countHand(hand);
+    return {
+      total: total,
+      maxTotal: MAX_TOTAL,
+      maxPerType: MAX_PER_TYPE,
+      isFull: total >= MAX_TOTAL,
+      label: total >= MAX_TOTAL ? "FULL" : (total + "/" + MAX_TOTAL)
+    };
+  }
+
+  /* --------------------------------------------------------------------------
+   * LOCAL STORAGE PERSISTENCE (WITH ONE-TIME MERIDIAN -> MERCY MIGRATION)
+   * -------------------------------------------------------------------------- */
+  (function migrateStorage() {
+    try {
+      var pairs = [
+        ["meridian_pid", "mercy_pid"],
+        ["meridian_profile", "mercy_profile"],
+        ["meridian_car", "mercy_table"]
+      ];
+      for (var i = 0; i < pairs.length; i++) {
+        var oldK = pairs[i][0], newK = pairs[i][1];
+        if (!localStorage.getItem(newK) && localStorage.getItem(oldK)) {
+          localStorage.setItem(newK, localStorage.getItem(oldK));
+        }
+      }
+    } catch (_) {}
+  })();
+
+  function loadProfile() {
+    try {
+      var raw = localStorage.getItem("mercy_profile");
+      if (!raw) return null;
+      var p = JSON.parse(raw);
+      if (p && p.pid && p.initials) return p;
+    } catch (_) {}
+    return null;
+  }
+
   function saveProfile(p) {
-    profile = p; pid = p.pid;
-    localStorage.mercy_pid = pid;
-    localStorage.mercy_profile = JSON.stringify(p);
+    profile = p;
+    pid = p ? p.pid : null;
+    try {
+      if (p) {
+        localStorage.setItem("mercy_pid", p.pid);
+        localStorage.setItem("mercy_profile", JSON.stringify(p));
+      } else {
+        localStorage.removeItem("mercy_pid");
+        localStorage.removeItem("mercy_profile");
+      }
+    } catch (_) {}
   }
-  async function reRegisterSavedMark() {
-    if (!profile) return false;
-    const [fi, li] = parseInitials(profile.initials);
-    const p = await api("/mark", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fi, li, portrait: profile.portrait || 0, pid: profile.pid }),
+
+  function saveTableCode(code) {
+    try {
+      if (code) localStorage.setItem("mercy_table", code);
+      else localStorage.removeItem("mercy_table");
+    } catch (_) {}
+  }
+
+  function getSavedTableCode() {
+    try { return localStorage.getItem("mercy_table") || ""; } catch (_) { return ""; }
+  }
+
+  /* --------------------------------------------------------------------------
+   * HTTP CLIENT
+   * -------------------------------------------------------------------------- */
+  function api(method, url, body) {
+    var opts = { method: method, headers: {} };
+    if (body !== undefined) {
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(body);
+    }
+    return fetch(url, opts).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        if (!r.ok) {
+          var err = new Error(fmtErr(data.msg || ("HTTP " + r.status), data.code));
+          err.status = r.status;
+          err.code = data.code || null;
+          err.rawMsg = data.msg || "";
+          throw err;
+        }
+        return data;
+      });
     });
-    saveProfile(p);
+  }
+
+  /* --------------------------------------------------------------------------
+   * APPLICATION STATE
+   * -------------------------------------------------------------------------- */
+  var appRoot = null;
+  var sheetsMount = null;
+  var bannerEl = null;
+  var bannerTimer = null;
+
+  var viewportSolver = null;
+  var lastGeom = null;
+  var lastSolvedSeatCount = 5;
+  var lastSolvedScreen = "";
+  var dismissedOfferKey = "";
+
+  var activeScreen = "landing";
+  var activeShell = null;      // OLMShellViews controller
+  var liveChrome = null;       // OLMShellViews renderLiveChrome controller
+  var boardCtrl = null;        // SCENE.create() controller
+  var pacingQueue = null;      // OLMPacing.createPacingQueue()
+
+  var pid = null;
+  var profile = loadProfile();
+  if (profile) pid = profile.pid;
+
+  // Pending Incognito reclaim profile cache (prevents burning 10/hr POST /mark on retries)
+  var pendingReclaimProfile = null;
+  var pendingReclaimPromise = null; // { resolve, reject }
+
+  // Connection & Lobby state
+  var net = null;
+  var host = false;
+  var intentionalClose = false;
+  var sceneCode = "";
+  var joining = false;
+  var retryingMark = false;
+  var pingTimer = null;
+  var reconnectTimer = null;
+  var reconnectAttempts = 0;
+
+  var lastLobbyMsg = null;
+  var lobbySeats = 5;
+  var lobbyMembers = [];
+  var myReady = false;
+  var lobbyAllReady = false;
+
+  // Live Match & Choreography state (latestView decoupled from visual queue)
+  var latestView = null;
+  var curView = null;
+  var roster = {};
+  var portraits = {};
+  var acceptGate = null;
+  var firstView = true;
+  var queue = [];
+  var busy = false;
+  var ended = false;
+  var endWinner = null;
+  var roundsSurvived = 0;
+  var leftFn = null;
+  var holdLeftFn = null;
+  var wasHeld = false;
+  var coldReady = false;
+  var lastChatLine = "";
+  var seenDragnetSeq = 0;
+  var pendingEmptyInquest = null;
+  var lastSheetGen = -1;
+  var seizeInFlight = false;
+  var seizeInFlightTimer = null;
+  var seizeDismissedGen = -1;
+  var lastTickHiddenAt = null;
+
+  // Auxiliary 1-bit monochrome modal element (Edit Profile / Leave Match / Hold Choice)
+  var auxModalEl = null;
+
+  /* --------------------------------------------------------------------------
+   * GLOBAL BANNER TOAST (0 AUDIO, 1-BIT MONOCHROME)
+   * -------------------------------------------------------------------------- */
+  function banner(text, holdMs) {
+    if (!bannerEl) bannerEl = $("banner");
+    if (!bannerEl || !text) return;
+    bannerEl.textContent = String(text).toUpperCase();
+    bannerEl.style.display = "block";
+    if (bannerTimer) clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(function () {
+      if (bannerEl) bannerEl.style.display = "none";
+      bannerTimer = null;
+    }, holdMs || 2600);
+  }
+
+  /* --------------------------------------------------------------------------
+   * AUXILIARY 1-BIT MONOCHROME MODAL (EDIT PROFILE / LEAVE MATCH / HOLD)
+   * Strictly #000/#FFF/#666/#888, 0 gradients, 0 blur, 0 dashed, 0 audio
+   * -------------------------------------------------------------------------- */
+  function closeAuxModal() {
+    if (auxModalEl && auxModalEl.parentNode) {
+      auxModalEl.parentNode.removeChild(auxModalEl);
+    }
+    auxModalEl = null;
+  }
+
+  function openAuxModal(title, bodyEl, actions) {
+    closeAuxModal();
+    var backdrop = document.createElement("div");
+    backdrop.className = "olm-aux-backdrop";
+    backdrop.style.cssText =
+      "position:fixed;inset:0;z-index:75;background:#000000;display:flex;" +
+      "align-items:center;justify-content:center;padding:16px;";
+
+    var card = document.createElement("div");
+    card.className = "ol-sanctum-frame olm-aux-card";
+    card.style.cssText =
+      "width:min(360px,100%);background:#000000;color:#FFFFFF;border:2px solid #FFFFFF;" +
+      "padding:20px;display:flex;flex-direction:column;gap:14px;";
+
+    var hdr = document.createElement("div");
+    hdr.className = "ol-type-title";
+    hdr.style.cssText =
+      "font-size:16px;letter-spacing:0.2em;text-transform:uppercase;text-align:center;" +
+      "border-bottom:1px solid #444444;padding-bottom:10px;color:#FFFFFF;";
+    hdr.textContent = title;
+    card.appendChild(hdr);
+
+    if (bodyEl) card.appendChild(bodyEl);
+
+    var footer = document.createElement("div");
+    footer.style.cssText = "display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:4px;";
+    (actions || []).forEach(function (act) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = act.primary ? "ol-cta-stepped ol-cta-stepped--inverted" : "ol-cta-stepped";
+      if (act.locked) {
+        btn.className += " ol-locked";
+        btn.disabled = true;
+        btn.setAttribute("data-locked", "true");
+      }
+      btn.style.cssText = "min-height:44px;padding:8px 16px;font-size:12px;letter-spacing:0.2em;flex:1;";
+      btn.textContent = act.label;
+      btn.addEventListener("click", function () {
+        if (typeof act.onClick === "function") act.onClick();
+      });
+      footer.appendChild(btn);
+    });
+    card.appendChild(footer);
+    backdrop.appendChild(card);
+    document.body.appendChild(backdrop);
+    auxModalEl = backdrop;
+    return backdrop;
+  }
+
+  /* --------------------------------------------------------------------------
+   * STRICT REACTIVE SEIZE · RE-AIM ELIGIBILITY (w2_09 CRITICAL-6)
+   * -------------------------------------------------------------------------- */
+  function findSeat(v, seatId) {
+    if (!v || !Array.isArray(v.players)) return null;
+    for (var i = 0; i < v.players.length; i++) {
+      if (v.players[i].id === seatId) return v.players[i];
+    }
+    return null;
+  }
+
+  function meAlive(v) {
+    var me = findSeat(v, v ? v.you : null);
+    return Boolean(me && me.alive);
+  }
+
+  function canReactiveSeize(v) {
+    if (!v || v.winner != null) return false;
+    if (v.phase !== "decision" && v.phase !== "aiming") return false;
+    if (v.current === v.you) return false; // Explicit non-shooter check (never !myTurn())
+    if (!meAlive(v)) return false;
+    if (!v.your_specials || (v.your_specials.HANDLER | 0) < 1) return false;
+    if (!v.handler_available || !Array.isArray(v.seize_ids) || v.seize_ids.length === 0) return false;
+    if (seizeDismissedGen === v.gen) return false;
     return true;
   }
 
-  function gotoTerminus() {
-    renderTutorial(null);
-    show("terminus");
-  }
-  function closeDrawers() {
-    if ($("markdrawer")) $("markdrawer").classList.remove("on");
-    if ($("editdrawer")) $("editdrawer").classList.remove("on");
-    if ($("marktoggle")) $("marktoggle").textContent = "SOUL MARK · REVEAL ▾";
-  }
-  function gotoDashboard() {
-    if (!profile) { gotoTerminus(); return; }
-    renderTutorial(null);
-    closeDrawers();
-    faceCSS($("dface"), profile.portrait, 56);
-    $("dmono").textContent = profile.initials;
-    $("dpid").textContent = "MARK NO. " + profile.pid;
-    show("dashboard");
-    api("/journeys?pid=" + encodeURIComponent(pid)).then((j) => {
-      const rows = (j.journeys || []).map((x) =>
-        `<div class="jrow"><span class="member">TABLE ${esc(x.code)} · ${x.seats || "?"} SOULS</span>` +
-        `<button data-code="${esc(x.code)}">REJOIN</button></div>`).join("");
-      $("journeys").innerHTML = rows || '<p class="hint">NO ACTIVE TABLES.</p>';
-      $("journeys").querySelectorAll("button").forEach((b) =>
-        b.addEventListener("click", () => connect(b.dataset.code, false)));
-    }).catch(() => {});
+  function seatLabel(id) {
+    if (id == null) return "—";
+    if (roster && roster[id]) return String(roster[id]).toUpperCase();
+    return "SEAT " + id;
   }
 
-  function teardownSocket() {
-    intentionalClose = true;
-    clearInterval(pingTimer); pingTimer = null;
+  /* --------------------------------------------------------------------------
+   * OLMSheetsV2 ENRICHMENT & SINGLE-SENDER DISPATCHER
+   * -------------------------------------------------------------------------- */
+  function buildSheetState(v, extra) {
+    var base = v || latestView || curView || {};
+    var chronicleEntries = (window.OLMLedger && window.OLMLedger.ChronicleStore && typeof window.OLMLedger.ChronicleStore.getEntries === "function")
+      ? window.OLMLedger.ChronicleStore.getEntries()
+      : [];
+    var poisonByMap = {};
+    if (Array.isArray(base.players)) {
+      for (var i = 0; i < base.players.length; i++) {
+        var pl = base.players[i];
+        if (pl && pl.poison_by != null) {
+          poisonByMap[pl.id] = seatLabel(pl.poison_by);
+        }
+      }
+    }
+    var sp = base.your_specials || {};
+    var riteTotal = (sp.WARRANT | 0) + (sp.DRAGNET | 0) + (sp.HANDLER | 0);
+    var out = Object.assign({}, base, {
+      view: base,
+      roster: roster,
+      portraits: portraits,
+      chronicle: chronicleEntries,
+      tableCode: sceneCode,
+      flipback_discount: Boolean(base.flipback_discount),
+      handCap: handCapStatus(base.your_hand),
+      poisonByMap: poisonByMap,
+      ritesLabel: "RITES (" + riteTotal + ")"
+    }, extra || {});
+    return out;
+  }
+
+  function dispatchWire(wire) {
+    if (!wire || typeof wire !== "object") return;
+    // Block invalid needsTarget fallback payloads (w2_04 P0 / w2_06 P0-3)
+    if (wire.needsTarget) {
+      if (wire.type === "special" && wire.kind === "WARRANT") {
+        handleTargetPicker({
+          mode: "inquest",
+          legalTargets: wire.legalTargets || [],
+          onSelect: function (tid) { dispatchWire({ type: "special", kind: "WARRANT", target: tid }); }
+        });
+      } else if (wire.type === "handler_seize") {
+        startReactiveSeizePick();
+      }
+      return;
+    }
+    if (!net) return;
+    // Strict bluff secrecy: never leak client-only hasBluff metadata over WS
+    var clean = Object.assign({}, wire);
+    delete clean.hasBluff;
+    delete clean.bluff;
+    delete clean.needsTarget;
+    delete clean.legalTargets;
+
+    // Normalize trade_offer / flip / tax / action / special / warrant_take / handler_seize
+    if (clean.type === "handler_seize") {
+      if (!canReactiveSeize(latestView)) return;
+      if (clean.gen == null && latestView) clean.gen = latestView.gen;
+      seizeInFlight = true;
+      if (seizeInFlightTimer) clearTimeout(seizeInFlightTimer);
+      seizeInFlightTimer = setTimeout(function () { seizeInFlight = false; }, 4000);
+    }
+
+    // ZERO Eye VFX on Rite casts (VISION / INQUEST / SEIZE) — send WS message ONLY!
+    net.send(clean);
+  }
+
+  function handleExchangeCounter(info) {
+    var text = info && info.suggestedText ? String(info.suggestedText) : "";
+    if (text && net && latestView && latestView.phase === "talk" && meAlive(latestView) && !latestView.hold) {
+      net.send({ type: "chat", text: text.slice(0, 200) });
+      banner("COUNTER SENT TO WHISPERS");
+    }
+    if (window.OLMSheetsV2) {
+      window.OLMSheetsV2.close("counter", true);
+    }
+  }
+
+  function handleTargetPicker(spec) {
+    if (!spec || !boardCtrl || typeof boardCtrl.pickSeat !== "function") return;
+    var mode = String(spec.mode || "item").toLowerCase();
+    var legal = Array.isArray(spec.legalTargets) ? spec.legalTargets : [];
+    // Close non-mandatory sheet while picking a seat on the live board
+    if (window.OLMSheetsV2 && window.OLMSheetsV2.isOpen()) {
+      var active = window.OLMSheetsV2.getActiveMenu();
+      if (active && !active.mandatory) window.OLMSheetsV2.close("pick_target");
+    }
+    // allowAimGaze is TRUE ONLY for "shoot" (strictly FALSE for inquest/seize/trade/item!)
+    var allowAimGaze = (mode === "shoot");
+    boardCtrl.pickSeat(mode, legal, {
+      allowAimGaze: allowAimGaze,
+      label: spec.label || spec.title || "SELECT A SOUL"
+    }).then(function (targetId) {
+      if (targetId != null && typeof spec.onSelect === "function") {
+        spec.onSelect(targetId);
+      }
+    });
+  }
+
+  function offerKeyFor(v) {
+    if (!v || !v.pending_offer) return "";
+    return String(v.pending_offer.from) + ":" + String(v.pending_offer.to) + ":" + String(v.gen);
+  }
+
+  function handleSheetClose(menuId, reason) {
+    // Note: VISION tutorial_ack is already emitted by sheets_v2.js handleCloseVision via onDispatch.
+    if (menuId === "exchange" && reason === "user" && latestView && latestView.pending_offer && latestView.pending_offer.to === latestView.you) {
+      dismissedOfferKey = offerKeyFor(latestView);
+    }
+  }
+
+  function openSheet(menuId, extraState, opts) {
+    if (!window.OLMSheetsV2) return;
+    // Strict absent-scan guard for OMEN (w2_03 H2)
+    if (menuId === "omen" && !(latestView && latestView.scan)) return;
+    if (latestView && typeof latestView.gen === "number") {
+      lastSheetGen = latestView.gen;
+    }
+    var st = buildSheetState(latestView || curView || {}, extraState);
+    window.OLMSheetsV2.open(menuId, st, opts || {});
+    syncSheetTimer();
+  }
+
+  function syncSheetTimer() {
+    if (!window.OLMSheetsV2 || !window.OLMSheetsV2.isOpen() || !latestView) return;
+    var secs = leftFn ? leftFn(Date.now()) : null;
+    window.OLMSheetsV2.updateTimer({
+      secs: secs,
+      phase: latestView.phase || "talk",
+      urgent: latestView.phase === "aiming" || latestView.phase === "decision" || latestView.phase === "tax" || (secs != null && secs < 10)
+    });
+  }
+
+  /* --------------------------------------------------------------------------
+   * REACTIVE SEIZE · RE-AIM TARGET PICKER (0 EYE VFX, 0 REDIRECT ARC)
+   * -------------------------------------------------------------------------- */
+  function startReactiveSeizePick() {
+    if (!canReactiveSeize(latestView) || !boardCtrl) return;
+    var targets = latestView.seize_ids.slice();
+    var capturedGen = latestView.gen;
+    boardCtrl.pickSeat("seize", targets, {
+      allowAimGaze: false,
+      label: "SEIZE · RE-AIM — SELECT TARGET"
+    }).then(function (targetId) {
+      if (targetId == null) return;
+      if (!canReactiveSeize(latestView)) return;
+      dispatchWire({
+        type: "handler_seize",
+        target: targetId,
+        gen: latestView ? latestView.gen : capturedGen
+      });
+    });
+  }
+
+  /* --------------------------------------------------------------------------
+   * LIVE CHROME SYNC (BAND 1..5)
+   * -------------------------------------------------------------------------- */
+  function buildLiveChromePatch(v) {
+    if (!v) return null;
+    var isMyTurn = (v.current === v.you && !busy && v.winner == null && !v.hold);
+    var secs = leftFn ? leftFn(Date.now()) : null;
+    var phaseKey = String(v.phase || "talk").toLowerCase();
+    var totalSecs = phaseKey === "talk" ? 60 : (phaseKey === "decision" ? 30 : (phaseKey === "aiming" ? 5 : 30));
+
+    var actionLabel = "YOUR MOVE";
+    var actionSub = "TAP TO ACT";
+    var actionEnabled = false;
+    var actionLockedTag = "WAIT TURN";
+
+    var po = v.pending_offer;
+    if (v.winner != null) {
+      actionEnabled = false;
+      actionLockedTag = "SETTLED";
+    } else if (v.hold) {
+      actionEnabled = false;
+      actionLockedTag = "HELD";
+    } else if (po && po.to === v.you) {
+      actionEnabled = true;
+      actionLabel = "OFFER";
+      actionSub = "RESPOND NOW";
+    } else if (v.warrant_pick) {
+      actionEnabled = true;
+      actionLabel = "INQUEST";
+      actionSub = "CLAIM RELIC";
+    } else if (v.phase === "tax" && v.current === v.you) {
+      actionEnabled = true;
+      actionLabel = "PAY TOLL";
+      actionSub = "REQUIRED";
+    } else if (isMyTurn && (v.phase === "talk" || v.phase === "decision")) {
+      actionEnabled = true;
+      actionLabel = "YOUR MOVE";
+      actionSub = v.phase === "talk" ? "TALK · TRADE · PROCEED" : "SHOOT · CONVERT";
+    } else if (v.phase === "aiming") {
+      actionEnabled = false;
+      actionLockedTag = "AIMING";
+    }
+
+    var canSeize = canReactiveSeize(v);
+    var shooterInit = seatLabel(v.current);
+
+    // Private OMEN scan telemetry (strictly caster-only when v.scan != null, zero persistent chamber hints)
+    var telemetryText = null;
+    var telemetryLethal = false;
+    if (v.scan && typeof v.scan.of === "number" && v.scan.of > 0) {
+      telemetryText = "OMEN · NEXT " + v.scan.of + " · " + v.scan.live + " LIVE";
+      telemetryLethal = v.scan.live >= v.scan.of;
+    } else if (v.poison_armed) {
+      telemetryText = "VENOM ARMED";
+      telemetryLethal = true;
+    }
+
+    var whispersLocked = !(v.phase === "talk" && meAlive(v) && v.winner == null && !v.hold);
+    var seatCount = Array.isArray(v.order) && v.order.length ? v.order.length : (Array.isArray(v.players) ? v.players.length : 5);
+
+    return {
+      stageMode: "live", // CRITICAL: never pass `seats` array to renderLiveChrome or canvasSlotEl hides!
+      seatCount: seatCount,
+      isMyTurn: v.current === v.you,
+      activeInitials: shooterInit,
+      tableCode: sceneCode,
+      phase: String(v.phase || "TALK").toUpperCase(),
+      isBonus: Boolean(v.bonus),
+      secsRemaining: secs != null ? Math.ceil(secs) : null,
+      totalSecs: totalSecs,
+      metaText: sceneCode ? ("TABLE " + sceneCode) : "",
+      telemetryText: telemetryText,
+      telemetryLethal: telemetryLethal,
+      whisperTicker: lastChatLine || (whispersLocked ? "TABLE WHISPERS · SILENCE DURING ACTION" : "TABLE WHISPERS · TAP TO SPEAK"),
+      whispersLocked: whispersLocked,
+      ledgerLocked: v.winner != null,
+      actionEnabled: actionEnabled,
+      actionLabel: actionLabel,
+      actionSubLabel: actionSub,
+      actionLockedTag: actionLockedTag,
+      relicCount: countHand(v.your_hand),
+      relicsLocked: v.winner != null,
+      seizeOverride: {
+        active: canSeize,
+        available: canSeize,
+        spent: false,
+        shooterInitials: shooterInit,
+        targetInitials: "",
+        targetGrace: null,
+        secsRemaining: secs != null ? Math.max(0, Math.ceil(secs)) : 5
+      }
+    };
+  }
+
+  function syncViewportSolver(screenName, seatCount) {
+    if (!viewportSolver) return;
+    var sc = Math.max(5, Math.min(12, (seatCount | 0) || lastSolvedSeatCount || 5));
+    var scr = screenName || activeScreen || "landing";
+    if (typeof viewportSolver.update === "function") {
+      if (sc !== lastSolvedSeatCount || scr !== lastSolvedScreen) {
+        lastSolvedSeatCount = sc;
+        lastSolvedScreen = scr;
+        viewportSolver.update({ seatCount: sc, screen: scr });
+        return;
+      }
+    }
+    if (typeof viewportSolver.forceSolve === "function") {
+      viewportSolver.forceSolve();
+    }
+  }
+
+  function syncLiveChrome() {
+    if (!liveChrome || activeScreen !== "live" || !latestView) return;
+    var patch = buildLiveChromePatch(latestView);
+    if (patch) {
+      liveChrome.update(patch);
+      if (patch.seatCount && patch.seatCount !== lastSolvedSeatCount) {
+        syncViewportSolver("live", patch.seatCount);
+      }
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+   * SCREEN NAVIGATION (ALL 5 OLMShellViews SCREENS)
+   * -------------------------------------------------------------------------- */
+  function destroyBoard() {
+    if (boardCtrl && typeof boardCtrl.destroy === "function") {
+      try { boardCtrl.destroy(); } catch (_) {}
+    }
+    boardCtrl = null;
+    window.__scene = null;
+    if (pacingQueue && typeof pacingQueue.reset === "function") pacingQueue.reset();
+    liveChrome = null;
+  }
+
+  function mountShell(screenName, state, callbacks) {
+    closeAuxModal();
+    if (window.OLMSheetsV2 && window.OLMSheetsV2.isOpen()) {
+      window.OLMSheetsV2.close("screen_change", true);
+    }
+    if (screenName !== "live") {
+      destroyBoard();
+    }
+    activeScreen = screenName;
+    if (window.OLMShellViews && typeof window.OLMShellViews.mount === "function") {
+      activeShell = window.OLMShellViews.mount(appRoot, screenName, state || {}, callbacks || {});
+    }
+    if (screenName !== "live") {
+      syncViewportSolver(screenName, lastSolvedSeatCount);
+    }
+    return activeShell;
+  }
+
+  /* --- Screen 1: Landing Monument + Incognito Restore Soul Mark --- */
+  function gotoLanding(opts) {
+    var o = opts || {};
+    var init = profile ? parseInitials(profile.initials) : { fi: "", li: "" };
+    var defaultPortrait = profile && validPortrait(profile.portrait) ? profile.portrait : 0;
+
+    mountShell("landing", {
+      initials: init.fi + init.li,
+      portraitIdx: defaultPortrait,
+      drawerOpen: Boolean(o.drawerOpen),
+      restoreMode: o.restoreMode || "reclaim"
+    }, {
+      onEnterSanctum: function (payload) {
+        return api("POST", "/mark", {
+          fi: payload.fi,
+          li: payload.li,
+          portrait: payload.portrait
+        }).then(function (prof) {
+          saveProfile(prof);
+          gotoDashboard();
+          return prof;
+        });
+      },
+      onReclaimSeat: function (payload) {
+        var code = String(payload.code || "").trim().toUpperCase();
+        var fi = payload.fi;
+        var li = payload.li;
+        var portrait = payload.portrait;
+
+        // Reuse cached pending profile to avoid burning 10/hr POST /mark quota on retries (w2_04 P0)
+        var ensurePid;
+        if (profile && profile.pid && parseInitials(profile.initials).fi === fi && parseInitials(profile.initials).li === li && profile.portrait === portrait) {
+          ensurePid = Promise.resolve(profile);
+        } else if (pendingReclaimProfile && pendingReclaimProfile.pid) {
+          var prev = parseInitials(pendingReclaimProfile.initials);
+          if (prev.fi === fi && prev.li === li && pendingReclaimProfile.portrait === portrait) {
+            ensurePid = Promise.resolve(pendingReclaimProfile);
+          } else {
+            ensurePid = api("PATCH", "/mark", {
+              pid: pendingReclaimProfile.pid,
+              fi: fi,
+              li: li,
+              portrait: portrait
+            }).then(function (updated) {
+              pendingReclaimProfile = updated;
+              return updated;
+            });
+          }
+        } else {
+          ensurePid = api("POST", "/mark", { fi: fi, li: li, portrait: portrait }).then(function (created) {
+            pendingReclaimProfile = created;
+            return created;
+          });
+        }
+
+        return ensurePid.then(function (prof) {
+          return new Promise(function (resolve, reject) {
+            pendingReclaimPromise = { resolve: resolve, reject: reject, profile: prof };
+            connect(code, false, prof.pid, true);
+          });
+        });
+      },
+      onRestoreMark: function (payload) {
+        var q = "?fi=" + encodeURIComponent(payload.fi) +
+                "&li=" + encodeURIComponent(payload.li) +
+                "&pid=" + encodeURIComponent(String(payload.pid || "").trim().toUpperCase());
+        return api("GET", "/mark" + q).then(function (prof) {
+          saveProfile(prof);
+          gotoDashboard();
+          return prof;
+        });
+      }
+    });
+  }
+
+  /* --- Screen 2: Dashboard / Sanctum Hall --- */
+  function openEditProfileModal() {
+    if (!profile) return;
+    var curInit = parseInitials(profile.initials);
+    var editPortrait = validPortrait(profile.portrait) ? profile.portrait : 0;
+
+    var wrap = document.createElement("div");
+    wrap.style.cssText = "display:flex;flex-direction:column;gap:12px;";
+
+    var row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:8px;align-items:center;justify-content:center;";
+    var fiIn = document.createElement("input");
+    fiIn.type = "text"; fiIn.maxLength = 1; fiIn.value = curInit.fi;
+    fiIn.style.cssText = "width:52px;height:44px;background:#000;color:#FFF;border:2px solid #FFF;text-align:center;font-size:20px;text-transform:uppercase;";
+    var liIn = document.createElement("input");
+    liIn.type = "text"; liIn.maxLength = 1; liIn.value = curInit.li;
+    liIn.style.cssText = "width:52px;height:44px;background:#000;color:#FFF;border:2px solid #FFF;text-align:center;font-size:20px;text-transform:uppercase;";
+    row.appendChild(fiIn);
+    row.appendChild(liIn);
+    wrap.appendChild(row);
+
+    var grid = document.createElement("div");
+    grid.style.cssText = "display:grid;grid-template-columns:repeat(4,1fr);gap:6px;";
+    if (window.DecoArt && window.DecoArt.Entry && typeof window.DecoArt.Entry.mountPortraitSelector === "function") {
+      window.DecoArt.Entry.mountPortraitSelector(grid, {
+        selectedIdx: editPortrait,
+        cellSize: 36,
+        onSelect: function (idx) { editPortrait = idx; }
+      });
+    }
+    wrap.appendChild(grid);
+
+    var errEl = document.createElement("div");
+    errEl.style.cssText = "font-size:11px;color:#C8102E;text-align:center;min-height:14px;";
+    wrap.appendChild(errEl);
+
+    openAuxModal("EDIT SOUL MARK", wrap, [
+      { label: "CANCEL", onClick: closeAuxModal },
+      {
+        label: "SAVE MARK",
+        primary: true,
+        onClick: function () {
+          var fi = fiIn.value.toUpperCase().replace(/[^A-Z]/g, "").charAt(0);
+          var li = liIn.value.toUpperCase().replace(/[^A-Z]/g, "").charAt(0);
+          if (!fi || !li) { errEl.textContent = "ENTER TWO INITIALS"; return; }
+          api("PATCH", "/mark", { pid: profile.pid, fi: fi, li: li, portrait: editPortrait })
+            .catch(function (e) {
+              if (e && (e.status === 404 || e.code === "MARK_NOT_FOUND")) {
+                return api("POST", "/mark", { pid: profile.pid, fi: fi, li: li, portrait: editPortrait });
+              }
+              throw e;
+            })
+            .then(function (updated) {
+              saveProfile(updated);
+              closeAuxModal();
+              if (activeScreen === "dashboard" && activeShell && activeShell.update) {
+                activeShell.update({ profile: { initials: updated.initials, portrait: updated.portrait, pid: updated.pid } });
+              }
+              banner("SOUL MARK UPDATED");
+            })
+            .catch(function (e) {
+              errEl.textContent = fmtErr(e && e.message);
+            });
+        }
+      }
+    ]);
+  }
+
+  function gotoDashboard(notice) {
+    if (!profile) { gotoLanding(); return; }
+    if (notice) banner(notice);
+
+    var dashCtrl = mountShell("dashboard", {
+      profile: {
+        initials: profile.initials,
+        portrait: validPortrait(profile.portrait) ? profile.portrait : 0,
+        pid: profile.pid
+      },
+      joinCode: "",
+      activeTables: [],
+      pendingAction: null,
+      errorMessage: "",
+      allowThreeCharCode: true
+    }, {
+      onCreateTable: function () {
+        if (dashCtrl && dashCtrl.update) dashCtrl.update({ pendingAction: "create", errorMessage: "" });
+        connect("", true);
+      },
+      onJoinCodeChange: function () {},
+      onJoinTable: function (code) {
+        var c = String(code || "").trim().toUpperCase();
+        if (c.length < 3) return;
+        if (dashCtrl && dashCtrl.update) dashCtrl.update({ pendingAction: "join", errorMessage: "" });
+        connect(c, false);
+      },
+      onRejoinTable: function (code) {
+        var c = String(code || "").trim().toUpperCase();
+        if (!c) return;
+        if (dashCtrl && dashCtrl.update) dashCtrl.update({ pendingAction: "join", errorMessage: "" });
+        connect(c, false);
+      },
+      onEditProfile: openEditProfileModal,
+      onReturnToEntry: function () { gotoLanding(); },
+      onOpenCodex: function () { openSheet("codex", {}); }
+    });
+
+    api("GET", "/journeys?pid=" + encodeURIComponent(profile.pid))
+      .then(function (res) {
+        if (activeScreen !== "dashboard" || !dashCtrl || !dashCtrl.update) return;
+        var list = Array.isArray(res.journeys) ? res.journeys : [];
+        var tables = list.map(function (x) {
+          var seated = x.seated != null ? x.seated : (x.humans != null ? x.humans : (x.players != null ? x.players : null));
+          return {
+            code: x.code,
+            phase: "live",
+            seatsSeated: seated,
+            seatsTotal: x.seats || 5,
+            locked: false
+          };
+        });
+        dashCtrl.update({ activeTables: tables });
+      })
+      .catch(function () {});
+  }
+
+  /* --- Screen 3: 5p–12p Lobby --- */
+  function buildLobbyViewState(m) {
+    var total = Math.max(5, Math.min(12, (m && m.seats) || lobbySeats || 5));
+    var members = (m && Array.isArray(m.members)) ? m.members : [];
+    var youIdx = (m && typeof m.you === "number") ? m.you : -1;
+    var seats = [];
+    for (var i = 0; i < total; i++) {
+      if (i < members.length) {
+        var mem = members[i];
+        seats.push({
+          type: "human",
+          initials: mem.name || "A.K.",
+          name: mem.name || "A.K.",
+          portrait: validPortrait(mem.portrait) ? mem.portrait : (i % 12),
+          isHost: Boolean(mem.host),
+          host: Boolean(mem.host),
+          isSelf: i === youIdx,
+          ready: Boolean(mem.ready)
+        });
+      } else {
+        // Auto-fill Shade slot so emptyCount === 0 and + SHADE expands 5p -> 12p via { type: "seats", n }
+        seats.push({
+          type: "shade",
+          initials: "SHADE",
+          portrait: i % 12
+        });
+      }
+    }
+    var myMem = (youIdx >= 0 && youIdx < members.length) ? members[youIdx] : null;
+    myReady = myMem ? Boolean(myMem.ready) : myReady;
+    lobbyAllReady = Boolean(m && m.all_ready);
+    lobbySeats = total;
+    lobbyMembers = members;
+
+    return {
+      code: (m && m.code) || sceneCode || "",
+      totalSeats: total,
+      seats: seats,
+      isHost: Boolean(m ? m.host : host),
+      myReady: myReady,
+      allReady: lobbyAllReady,
+      serverAutoShade: true,
+      showHostReady: true
+    };
+  }
+
+  function gotoLobby(m) {
+    lastLobbyMsg = m || lastLobbyMsg;
+    var st = buildLobbyViewState(lastLobbyMsg);
+    if (activeScreen === "lobby" && activeShell && activeShell.update) {
+      activeShell.update(st);
+      return;
+    }
+    mountShell("lobby", st, {
+      onAddShade: function () {
+        if (!net || !host) return;
+        if (lobbySeats < 12) net.send({ type: "seats", n: lobbySeats + 1 });
+      },
+      onSetSeatCount: function (n) {
+        if (!net || !host) return;
+        var clamped = Math.max(Math.max(5, lobbyMembers.length), Math.min(12, n | 0));
+        net.send({ type: "seats", n: clamped });
+      },
+      onKickSeat: function (idx) {
+        if (!net || !host) return;
+        if (idx > 0 && idx < lobbyMembers.length) {
+          net.send({ type: "kick", idx: idx });
+        } else if (idx >= lobbyMembers.length && lobbySeats > Math.max(5, lobbyMembers.length)) {
+          // Clicking ✕ on a Shade slot shrinks seat count down to min(5, humans) — NEVER sends kick for Shade!
+          net.send({ type: "seats", n: lobbySeats - 1 });
+        }
+      },
+      onToggleReady: function (on) {
+        if (!net) return;
+        net.send({ type: "ready", on: Boolean(on) });
+      },
+      onBeginRitual: function () {
+        if (!net || !host) return;
+        if (!lobbyAllReady) {
+          banner("NOT EVERYONE IS READY");
+          return;
+        }
+        net.send({ type: "start" });
+      },
+      onDisband: function () {
+        if (!net || !host) return;
+        net.send({ type: "disband" });
+      },
+      onLeaveTable: function () {
+        if (net) net.send({ type: "leave" });
+        else returnToDashboard();
+      },
+      onCopyCode: function () { banner("TABLE CODE COPIED"); },
+      onOpenCodex: function () { openSheet("codex", {}); }
+    });
+  }
+
+  /* --- Screen 4: Live Match Chrome + Unified Canvas2D Board --- */
+  function openLeaveMatchModal() {
+    var msg = document.createElement("div");
+    msg.style.cssText = "font-size:12px;color:#888888;text-align:center;line-height:1.5;";
+    msg.textContent = "A SHADE WILL TAKE YOUR SEAT. YOU MAY RECLAIM YOUR SEAT LATER WITH YOUR TABLE CODE, INITIALS & FACE.";
+    openAuxModal("LEAVE MATCH", msg, [
+      { label: "STAY", onClick: closeAuxModal },
+      {
+        label: "LEAVE TO SHADE",
+        primary: true,
+        onClick: function () {
+          closeAuxModal();
+          if (net) net.send({ type: "leave_match" });
+          else returnToDashboard();
+        }
+      }
+    ]);
+  }
+
+  function handleLiveActionClick() {
+    if (!latestView || latestView.winner != null || latestView.hold) return;
+    var po = latestView.pending_offer;
+    if (po && po.to === latestView.you) {
+      openSheet("exchange", { mode: "incoming" });
+      return;
+    }
+    if (latestView.warrant_pick) {
+      openSheet("inquest", {}, { mandatory: true });
+      return;
+    }
+    if (latestView.phase === "tax" && latestView.current === latestView.you) {
+      openSheet("toll", {}, { mandatory: true });
+      return;
+    }
+    if (latestView.current === latestView.you && !busy) {
+      openSheet("yourMove", {});
+    }
+  }
+
+  function ensureLiveMatchMounted(initialView) {
+    if (activeScreen === "live" && liveChrome && boardCtrl) return;
+
+    var patch = buildLiveChromePatch(initialView || { phase: "talk", players: [], order: [0, 1, 2, 3, 4], you: 0, current: 0 });
+    liveChrome = mountShell("live", patch, {
+      onExit: openLeaveMatchModal,
+      onCodex: function () { openSheet("codex", {}); },
+      onLedger: function () { openSheet("ledger", {}); },
+      onAction: handleLiveActionClick,
+      onRelics: function () { openSheet("sanctum", {}); },
+      onSeize: startReactiveSeizePick,
+      onSeizePass: function () {
+        if (latestView) seizeDismissedGen = latestView.gen;
+        syncLiveChrome();
+      },
+      onWhisperSend: function (text) {
+        if (!net || !text) return;
+        net.send({ type: "chat", text: String(text).slice(0, 200) });
+      },
+      onWhispersToggle: function () {},
+      onStageResize: function (geom) {
+        lastGeom = geom;
+        if (boardCtrl && geom && geom.stage && typeof boardCtrl.resize === "function") {
+          boardCtrl.resize(geom.stage.w, geom.stage.h, geom);
+        }
+      }
+    });
+
+    var mountEl = liveChrome && typeof liveChrome.getStageMountEl === "function" ? liveChrome.getStageMountEl() : null;
+    if (mountEl && window.SCENE && typeof window.SCENE.create === "function") {
+      boardCtrl = window.SCENE.create(mountEl, {
+        onSeatClick: function () {}
+      });
+      window.__scene = boardCtrl;
+    }
+
+    if (window.OLMPacing && typeof window.OLMPacing.createPacingQueue === "function") {
+      pacingQueue = window.OLMPacing.createPacingQueue({
+        viewerSeat: initialView && Number.isInteger(initialView.you) ? initialView.you : null
+      });
+    }
+
+    if (window.CHOREO && typeof window.CHOREO.bind === "function" && boardCtrl) {
+      window.CHOREO.bind(boardCtrl, pacingQueue, {
+        onBanner: function (text, ms) { banner(text, ms); }
+      });
+    }
+
+    syncViewportSolver("live", patch && patch.seatCount ? patch.seatCount : 5);
+  }
+
+  /* --- Screen 5: Winner Monument --- */
+  function gotoWinner(winnerSeatId) {
+    ended = true;
+    endWinner = winnerSeatId;
+    saveTableCode("");
+    if (window.TUTORIAL_COACH && typeof window.TUTORIAL_COACH.update === "function") {
+      window.TUTORIAL_COACH.update(null, null);
+    }
+
+    var v = latestView || curView || {};
+    var players = Array.isArray(v.players) ? v.players : [];
+    var hasWinner = typeof winnerSeatId === "number" && Number.isInteger(winnerSeatId);
+    var winnerPlayer = hasWinner ? findSeat(v, winnerSeatId) : null;
+    var winnerName = hasWinner ? seatLabel(winnerSeatId) : null;
+    var rawPort = hasWinner && portraits && portraits[winnerSeatId] != null ? portraits[winnerSeatId] : null;
+    var winnerPortraitIdx = validPortrait(rawPort) ? rawPort : (hasWinner ? (winnerSeatId % 12) : null);
+    var soulsClaimed = 0;
+    for (var i = 0; i < players.length; i++) {
+      if (!players[i].alive) soulsClaimed += 1;
+    }
+    var finalAllegiance = "NONE";
+    if (hasWinner && winnerPlayer) {
+      var nt = normTeam(winnerPlayer.team);
+      finalAllegiance = v.teams_active === false ? "LONE SOUL" : (nt === "RED" ? "SAINT" : (nt === "BLUE" ? "SINNER" : "LONE SOUL"));
+    }
+
+    mountShell("winner", {
+      winnerName: winnerName,
+      winnerPortraitIdx: winnerPortraitIdx,
+      isLocalWinner: hasWinner && winnerSeatId === v.you,
+      roundsSurvived: roundsSurvived > 0 ? roundsSurvived : "—",
+      soulsClaimed: soulsClaimed || Math.max(0, players.length - (hasWinner ? 1 : 0)),
+      seats: players.length || 5,
+      finalAllegiance: finalAllegiance,
+      recordUrl: sceneCode ? ("/session/" + encodeURIComponent(sceneCode) + "/record") : null,
+      tableCode: sceneCode
+    }, {
+      onReturnToSanctum: function () { returnToDashboard(); }
+    });
+  }
+
+  /* --------------------------------------------------------------------------
+   * IN-MATCH HOLD / COLD-BOOT VOTE / HOLD EXPIRY CHOICE OVERLAYS
+   * -------------------------------------------------------------------------- */
+  function syncHoldOverlay(v) {
+    if (!v || !v.hold) {
+      if (wasHeld) {
+        wasHeld = false;
+        closeAuxModal();
+        if (boardCtrl && typeof boardCtrl.setHold === "function") boardCtrl.setHold(null, false);
+        if (boardCtrl && typeof boardCtrl.resumeBeat === "function") boardCtrl.resumeBeat();
+      }
+      return;
+    }
+
+    wasHeld = true;
+    var h = v.hold;
+    var hv = v.hold_vote || null;
+    if (boardCtrl && typeof boardCtrl.setHold === "function") {
+      boardCtrl.setHold(h, Boolean(hv && hv.cold));
+    }
+
+    if (hv && hv.cold) {
+      coldReady = Boolean(hv.ready && hv.ready[v.you]);
+      var body = document.createElement("div");
+      body.style.cssText = "font-size:12px;color:#888888;text-align:center;line-height:1.5;";
+      body.textContent = "THE SANCTUM WAS RESTORED. ALL SEATED SOULS MUST CONFIRM READY TO RESUME.";
+      openAuxModal("SANCTUM PAUSED", body, [
+        {
+          label: coldReady ? "READY ✓ (TAP TO CANCEL)" : "I AM READY",
+          primary: !coldReady,
+          onClick: function () {
+            if (net) net.send({ type: "ready", on: !coldReady });
+          }
+        }
+      ]);
+      return;
+    }
+
+    if (h.expired && h.chooser === v.you) {
+      var expBody = document.createElement("div");
+      expBody.style.cssText = "font-size:12px;color:#888888;text-align:center;line-height:1.5;";
+      expBody.textContent = "DISCONNECT HOLD EXPIRED. SUMMON SHADES FOR MISSING SOULS OR END THE WAGER.";
+      openAuxModal("HOLD EXPIRED", expBody, [
+        {
+          label: "SUMMON SHADES",
+          primary: true,
+          onClick: function () {
+            closeAuxModal();
+            if (net) net.send({ type: "hold_choice", kind: "bot" });
+          }
+        },
+        {
+          label: "END WAGER",
+          onClick: function () {
+            closeAuxModal();
+            if (net) net.send({ type: "hold_choice", kind: "end" });
+          }
+        }
+      ]);
+      return;
+    }
+
+    // Standard disconnect wait scrim
+    var missingNames = (Array.isArray(h.missing) ? h.missing : []).map(seatLabel).join(", ") || "A SOUL";
+    var waitBody = document.createElement("div");
+    waitBody.style.cssText = "font-size:12px;color:#888888;text-align:center;line-height:1.5;";
+    waitBody.textContent = "AWAITING " + missingNames + " TO RECONNECT.";
+    openAuxModal("MATCH HELD", waitBody, []);
+  }
+
+  /* --------------------------------------------------------------------------
+   * CHRONICLE INGESTION & STALE VISION GUARD
+   * -------------------------------------------------------------------------- */
+  function ingestChronicle(v) {
+    if (!window.OLMLedger || !window.OLMLedger.ChronicleStore || typeof window.OLMLedger.ChronicleStore.ingest !== "function") return;
+    var evs = Array.isArray(v.events) ? v.events : [];
+    if (evs.length === 0) return;
+
+    // Enrich flip events with post-flip normalized to_team ("RED"|"BLUE") per w2_06 P1-4
+    var enrichedEvents = evs.map(function (ev) {
+      if (ev && ev.type === "flip" && ev.target != null && !ev.to_team) {
+        var pl = findSeat(v, ev.target);
+        if (pl && pl.team) {
+          return Object.assign({}, ev, { to_team: normTeam(pl.team) });
+        }
+      }
+      return ev;
+    });
+
+    for (var i = 0; i < enrichedEvents.length; i++) {
+      var t = enrichedEvents[i] && enrichedEvents[i].type;
+      if (t === "announce" || t === "reload") roundsSurvived += 1;
+    }
+
+    window.OLMLedger.ChronicleStore.ingest(Object.assign({}, v, { events: enrichedEvents }), roster);
+  }
+
+  function shouldOpenVision(v) {
+    if (!v || !v.dragnet_report) return false;
+    if (typeof v.dragnet_gen === "number" && typeof v.gen === "number" && v.gen > v.dragnet_gen) return false;
+    if (typeof v.dragnet_seq === "number" && v.dragnet_seq <= seenDragnetSeq) return false;
+    return true;
+  }
+
+  /* --------------------------------------------------------------------------
+   * DRAIN LOOP (TRY/FINALLY PROTECTED — w2_09 CRITICAL-2 & CRITICAL-4)
+   * -------------------------------------------------------------------------- */
+  function afterSettle() {
+    var v = latestView || curView;
+    if (!v) return;
+
+    if (boardCtrl && typeof boardCtrl.cancelPick === "function") boardCtrl.cancelPick();
+    if (boardCtrl && typeof boardCtrl.render === "function") boardCtrl.render(v, roster, portraits);
+    syncLiveChrome();
+    syncHoldOverlay(v);
+
+    if (ended && endWinner != null && v.winner != null) {
+      gotoWinner(endWinner);
+      return;
+    }
+    if (v.winner != null) {
+      gotoWinner(v.winner);
+      return;
+    }
+
+    // Force-close mandatory sheets when server clears their mandatory state
+    if (window.OLMSheetsV2 && window.OLMSheetsV2.isOpen()) {
+      var active = window.OLMSheetsV2.getActiveMenu();
+      if (active) {
+        if (active.menuId === "toll" && (v.phase !== "tax" || v.current !== v.you)) {
+          window.OLMSheetsV2.close("phase_change", true);
+        } else if (active.menuId === "inquest" && active.mandatory && !v.warrant_pick) {
+          window.OLMSheetsV2.close("resolved", true);
+        } else if (active.menuId === "exchange" && v.pending_offer == null && active.mandatory) {
+          window.OLMSheetsV2.close("resolved", true);
+        } else if (active.menuId === "omen" && !v.scan) {
+          window.OLMSheetsV2.close("scan_cleared", true);
+        } else if (typeof v.gen === "number" && v.gen !== lastSheetGen) {
+          // Only rebuild open sheet when view.gen strictly changes (preserves Trade/Convert/Toll drafts!)
+          lastSheetGen = v.gen;
+          window.OLMSheetsV2.update(buildSheetState(v));
+        }
+      }
+    }
+
+    // Auto-open mandatory / server-pushed sheets (skip if already open to preserve user drafts)
+    if (!v.hold) {
+      var curActive = (window.OLMSheetsV2 && window.OLMSheetsV2.isOpen()) ? window.OLMSheetsV2.getActiveMenu() : null;
+      var curMenuId = curActive ? curActive.menuId : null;
+      if (v.phase === "tax" && v.current === v.you) {
+        if (curMenuId !== "toll") openSheet("toll", {}, { mandatory: true });
+      } else if (v.warrant_pick) {
+        pendingEmptyInquest = null;
+        if (curMenuId !== "inquest") openSheet("inquest", {}, { mandatory: true });
+      } else if (pendingEmptyInquest) {
+        var emp = pendingEmptyInquest;
+        pendingEmptyInquest = null;
+        openSheet("inquest", { emptyInquest: emp }, { mandatory: false });
+      } else if (shouldOpenVision(v)) {
+        seenDragnetSeq = v.dragnet_seq || (seenDragnetSeq + 1);
+        openSheet("vision", {});
+      } else if (v.pending_offer && v.pending_offer.to === v.you) {
+        var oKey = offerKeyFor(v);
+        if (curMenuId !== "exchange" && dismissedOfferKey !== oKey) {
+          openSheet("exchange", { mode: "incoming" });
+        }
+      }
+    }
+
+    if (window.TUTORIAL_COACH && typeof window.TUTORIAL_COACH.update === "function") {
+      window.TUTORIAL_COACH.update(v.tutorial || null, boardCtrl);
+    }
+  }
+
+  function drain() {
+    if (busy || !boardCtrl) return;
+    if (queue.length === 0) {
+      afterSettle();
+      return;
+    }
+
+    busy = true;
+    window.__busy = true;
+    if (window.TUTORIAL_COACH && typeof window.TUTORIAL_COACH.setBusy === "function") {
+      window.TUTORIAL_COACH.setBusy(true);
+    }
+
+    (function runNext() {
+      Promise.resolve()
+        .then(function () {
+          var stepLoop = function () {
+            if (queue.length === 0) return;
+            var item = queue.shift();
+            var prev = curView;
+            curView = item.view;
+            var evs = item.events || [];
+
+            // Separate private toast-only events & empty inquest
+            var playEvs = [];
+            var announceEv = null;
+            for (var i = 0; i < evs.length; i++) {
+              var e = evs[i];
+              if (!e) continue;
+              if (e.type === "tutorial_done") {
+                if (window.NET && typeof window.NET.genGate === "function") acceptGate = window.NET.genGate();
+                continue;
+              }
+              if (e.type === "inquest_empty") {
+                pendingEmptyInquest = { target: e.target, message: e.message || "NO RELICS HELD" };
+                continue;
+              }
+              if (e.type === "searched") {
+                banner(e.taken ? ("A RELIC WAS TAKEN: " + e.taken) : "YOU WERE SEARCHED — NOTHING TAKEN");
+                continue;
+              }
+              if (e.type === "trade_private") {
+                banner(e.kind === "cancelled" ? "OFFER CANCELLED" : "OFFER DECLINED");
+                continue;
+              }
+              if (e.type === "announce") announceEv = e;
+              playEvs.push(e);
+            }
+
+            if (playEvs.length > 0 && window.OLMSheetsV2 && window.OLMSheetsV2.isOpen()) {
+              var activeM = window.OLMSheetsV2.getActiveMenu();
+              if (activeM && !activeM.mandatory) window.OLMSheetsV2.close("events");
+            }
+
+            var p;
+            if (firstView && announceEv && window.CHOREO && typeof window.CHOREO.setup === "function") {
+              firstView = false;
+              p = window.CHOREO.setup(boardCtrl, curView, roster, announceEv);
+            } else if (playEvs.length > 0 && window.CHOREO && typeof window.CHOREO.play === "function") {
+              firstView = false;
+              p = window.CHOREO.play(boardCtrl, playEvs, prev || curView, curView, roster);
+            } else {
+              firstView = false;
+              if (boardCtrl && typeof boardCtrl.render === "function") {
+                boardCtrl.render(curView, roster, portraits);
+              }
+              p = Promise.resolve();
+            }
+
+            return Promise.resolve(p).then(stepLoop);
+          };
+          return stepLoop();
+        })
+        .catch(function (err) {
+          if (typeof console !== "undefined" && console.error) console.error("[OLM drain]", err);
+        })
+        .then(function () {
+          busy = false;
+          window.__busy = false;
+          if (window.TUTORIAL_COACH && typeof window.TUTORIAL_COACH.setBusy === "function") {
+            window.TUTORIAL_COACH.setBusy(false);
+          }
+          afterSettle();
+          if (queue.length > 0) drain();
+        });
+    })();
+  }
+
+  /* --------------------------------------------------------------------------
+   * WEBSOCKET LIFECYCLE, RECONNECT & REDEPLOY RECOVERY
+   * -------------------------------------------------------------------------- */
+  function teardownSocket(isIntentional) {
+    intentionalClose = Boolean(isIntentional);
+    if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     if (net && net.ws) {
-      try { net.ws.onclose = null; net.ws.close(); } catch (_) {}
+      try { net.ws.close(); } catch (_) {}
     }
     net = null;
   }
-  function returnToDashboard(notice) {
-    teardownSocket();
-    delete localStorage.mercy_table;
-    renderTutorial(null);
-    if (scene) {
-      if (scene.clearEyeFx) scene.clearEyeFx();
-      scene.setHold(null);
-      scene.setLeaveHandler(null);
-      closeTh();
+
+  function resetMatchState() {
+    latestView = null;
+    curView = null;
+    roster = {};
+    portraits = {};
+    acceptGate = window.NET && window.NET.genGate ? window.NET.genGate() : null;
+    firstView = true;
+    queue = [];
+    busy = false;
+    window.__busy = false;
+    ended = false;
+    endWinner = null;
+    roundsSurvived = 0;
+    leftFn = null;
+    holdLeftFn = null;
+    wasHeld = false;
+    coldReady = false;
+    lastChatLine = "";
+    seenDragnetSeq = 0;
+    pendingEmptyInquest = null;
+    lastSheetGen = -1;
+    seizeInFlight = false;
+    seizeDismissedGen = -1;
+    dismissedOfferKey = "";
+    if (window.OLMLedger && window.OLMLedger.ChronicleStore && typeof window.OLMLedger.ChronicleStore.reset === "function") {
+      window.OLMLedger.ChronicleStore.reset();
     }
-    if ($("chatsheet")) $("chatsheet").classList.remove("on");
-    if (game) { try { game.destroy(true); } catch (_) {} game = null; scene = null; }
-    queue = []; busy = false; window.__busy = false; firstView = true; curView = null; ended = false;
-    endWinner = null; recordArmed = false; wasHeld = false; pendingEmptyInquest = null; seenDragnetSeq = 0;
-    myTutorialVote = false; accept = NET.genGate();
-    gotoDashboard();
-    if (notice) banner(notice);
   }
 
-  /* ---- [NET-GLUE] ---- */
-  function connect(code, allowCreate) {
-    teardownSocket();
-    intentionalClose = false;
-    pendingCode = String(code == null ? $("code").value : code).trim().toUpperCase();
-    pendingCreate = allowCreate !== false;
-    joining = true;
-    const proto = location.protocol === "https:" ? "wss" : "ws";
-    net = NET.connect(() => new WebSocket(proto + "://" + location.host + "/ws"), handle);
-    net.ws.onopen = () => net.send({ type: "join", code: pendingCode, pid, create: pendingCreate });
-    net.ws.onclose = () => {
-      if (!intentionalClose) banner("DISCONNECTED — RELOAD TO RECONNECT", 60000);
-    };
-    pingTimer = setInterval(() => { if (net) net.send({ type: "ping" }); }, 20000);
+  function returnToDashboard(notice) {
+    if (window.TUTORIAL_COACH && typeof window.TUTORIAL_COACH.update === "function") {
+      window.TUTORIAL_COACH.update(null, null);
+    }
+    teardownSocket(true);
+    saveTableCode("");
+    resetMatchState();
+    destroyBoard();
+    gotoDashboard(notice);
   }
 
-  function handle(m) {
+  function reRegisterSavedMark() {
+    if (!profile) return Promise.reject(new Error("NO PROFILE"));
+    var parsed = parseInitials(profile.initials);
+    return api("POST", "/mark", {
+      fi: parsed.fi,
+      li: parsed.li,
+      portrait: validPortrait(profile.portrait) ? profile.portrait : 0,
+      pid: profile.pid
+    }).then(function (prof) {
+      saveProfile(prof);
+      return prof;
+    });
+  }
+
+  function handleMessage(m) {
+    if (!m || typeof m !== "object") return;
+
+    if (m.type === "pong") return;
+
     if (m.type === "joined") {
-      joining = false; retryingMark = false; host = m.host;
-      const joinedCode = m.code || pendingCode;
-      if (joinedCode) {
-        sceneCode = joinedCode;
-        localStorage.mercy_table = joinedCode;
+      joining = false;
+      retryingMark = false;
+      reconnectAttempts = 0;
+      host = Boolean(m.host);
+      sceneCode = m.code || sceneCode;
+      saveTableCode(sceneCode);
+
+      if (pendingReclaimPromise) {
+        var pr = pendingReclaimPromise;
+        pendingReclaimPromise = null;
+        if (pr.profile) saveProfile(pr.profile);
+        pendingReclaimProfile = null;
+        pr.resolve(m);
       }
-      renderTutorial(null);
+
       if (m.reclaimed) {
-        banner(m.from_shade ? "SEAT RECLAIMED FROM SHADE" : "SEAT RECLAIMED", 2800);
+        banner(m.from_shade ? "SEAT RECLAIMED FROM SHADE" : "SEAT RECLAIMED");
       }
-      // If reclaiming directly into a live match (seat assigned), wait for imminent view without flashing lobby
       if (!(m.reclaimed && m.seat != null)) {
-        show("lobby");
-        $("startbtn").style.display = host ? "" : "none";
-        $("disbandbtn").style.display = host ? "" : "none";
+        // Pre-start lobby unless jumping straight into reclaimed live seat
+        if (activeScreen !== "live") gotoLobby({ code: sceneCode, host: host, seats: 5, members: [] });
       }
-    } else if (m.type === "lobby") {
-      sceneCode = m.code;
-      localStorage.mercy_table = m.code;
-      host = m.host; lobbySeats = m.seats; lobbyAllReady = m.all_ready;
-      $("lcode").textContent = m.code;
-      $("lsub").textContent = C("wager", "THE WAGER") + " · " + m.seats + " SOULS";
-      $("seatsn").textContent = m.seats + " SOULS";
-      const dense = m.members.length >= 7;
-      const fsz = dense ? 28 : 36;
-      const box = $("members");
-      box.classList.toggle("dense", dense);
-      box.innerHTML = m.members.map((x, idx) =>
-        `<div class="mrow"><span class="mface" style="background-position:${-(x.portrait % 4) * fsz}px ${-Math.floor(x.portrait / 4) * fsz}px"></span>` +
-        `<span class="member">${esc(x.name)}${x.host ? " · HOST" : ""}</span>` +
-        (m.host && idx > 0 ? `<button class="mkick" data-idx="${idx}" title="Kick">✕</button>` : "") +
-        `<span class="mready${x.ready ? " on" : ""}">${x.ready ? "✓" : "○"}</span></div>`).join("");
-      if (m.host) {
-        box.querySelectorAll(".mkick").forEach((btn) =>
-          btn.addEventListener("click", () => net && net.send({ type: "kick", idx: +btn.dataset.idx })));
-      }
-      renderTutorial(null);
-      const members = m.members || [];
-      const me = (m.you != null && members[m.you])
-        || members.find((x) => (pid && x.pid === pid) || (profile && (x.initials === profile.initials || x.name === profile.initials)))
-        || {};
-      myReady = !!me.ready;
-      $("readybtn").textContent = myReady ? "READY ✓" : "I AM READY";
-      $("readybtn").classList.toggle("ghost", !myReady);
-      myTutorialVote = !!me.tutorial_vote;
-      const votes = members.filter((x) => x.tutorial_vote).length;
-      if ($("tutbtn")) {
-        $("tutbtn").textContent = myTutorialVote
-          ? C("tutOn", "GUIDED TUTORIAL · ON")
-          : C("tutOff", "GUIDED TUTORIAL · OFF");
-        $("tutbtn").classList.toggle("on", myTutorialVote);
-      }
-      if ($("tutcount")) {
-        $("tutcount").textContent = votes === 0
-          ? C("tutSkipped", "SKIPPED — REAL WAGER STARTS IMMEDIATELY")
-          : members.length === 1
-            ? C("tutSolo", "HANDS-ON GUIDED TUTORIAL BEFORE REAL WAGER")
-            : `${votes}/${members.length} OPTED IN — TUTORIAL RUNS FIRST`;
-      }
-      $("dial").style.display = m.host ? "flex" : "none";
-      $("startbtn").style.display = m.host ? "" : "none";
-      $("disbandbtn").style.display = m.host ? "" : "none";
-      $("startbtn").classList.toggle("locked", !m.all_ready);
-    } else if (m.type === "left") {
+      return;
+    }
+
+    if (m.type === "lobby") {
+      host = Boolean(m.host);
+      sceneCode = m.code || sceneCode;
+      gotoLobby(m);
+      return;
+    }
+
+    if (m.type === "left") {
       returnToDashboard();
-    } else if (m.type === "kicked") {
+      return;
+    }
+    if (m.type === "kicked") {
       returnToDashboard("REMOVED FROM TABLE");
-    } else if (m.type === "disbanded") {
+      return;
+    }
+    if (m.type === "disbanded") {
       returnToDashboard("TABLE DISBANDED BY HOST");
-    } else if (m.type === "view") {
-      roster = m.roster || roster;
-      portraits = m.portraits || portraits;
+      return;
+    }
+
+    if (m.type === "chat") {
+      lastChatLine = String(m.from || "").toUpperCase() + ": " + String(m.text || "");
+      syncLiveChrome();
+      return;
+    }
+
+    if (m.type === "end") {
+      ended = true;
+      endWinner = m.winner;
+      saveTableCode("");
+      if (m.winner == null) {
+        gotoWinner(null);
+      } else {
+        drain();
+      }
+      return;
+    }
+
+    if (m.type === "view") {
+      if (m.roster) roster = m.roster;
+      if (m.portraits) portraits = m.portraits;
       seizeInFlight = false;
-      const tutDone = (m.events || []).some((e) => e.type === "tutorial_done");
-      if (tutDone) accept = NET.genGate();
-      queue.push({ events: accept(m) ? (m.events || []) : [], view: m, tutDone, left: NET.countdown(m),
-        holdLeft: m.hold ? NET.countdown({ phase_ends_at: m.hold.deadline,
-                                           server_now: m.server_now }) : null });
-      bootGame(); drain();
-    } else if (m.type === "chat") {
-      const log = $("chatlog");
-      log.innerHTML += `<div><b>${esc(m.from)}</b> ${esc(m.text)}</div>`;
-      log.scrollTop = log.scrollHeight;
-      if (scene) scene.setTicker(m.from + ": " + m.text);
-    } else if (m.type === "error") {
-      // Transparent client-side re-registration on Render redeploy / server restart!
-      if (m.code === "MARK_NOT_FOUND" && joining && profile && !retryingMark) {
+      if (seizeInFlightTimer) { clearTimeout(seizeInFlightTimer); seizeInFlightTimer = null; }
+
+      // Always update latestView immediately (decoupled from beat playback & handles gen-unchanged unicast handler_seize!)
+      latestView = m;
+      if (window.NET && typeof window.NET.countdown === "function") {
+        leftFn = window.NET.countdown(m, Date.now());
+      }
+      if (m.hold && m.hold.deadline != null && m.server_now != null) {
+        var hOff = m.server_now - Date.now() / 1000;
+        holdLeftFn = function (tMs) { return Math.max(0, m.hold.deadline - (tMs / 1000 + hOff)); };
+      } else {
+        holdLeftFn = null;
+      }
+
+      ensureLiveMatchMounted(m);
+      syncLiveChrome();
+
+      var isNewGen = !acceptGate || acceptGate(m);
+      var evs = (isNewGen && Array.isArray(m.events)) ? m.events : [];
+      if (evs.length > 0) ingestChronicle(m);
+
+      // Coalesce consecutive event-less snapshots in queue (w2_09 CRITICAL-4)
+      if (evs.length === 0 && queue.length > 0 && queue[queue.length - 1].events.length === 0) {
+        queue[queue.length - 1].view = m;
+      } else {
+        queue.push({ view: m, events: evs });
+      }
+      drain();
+      return;
+    }
+
+    if (m.type === "error") {
+      var errText = fmtErr(m.msg, m.code);
+
+      if (m.code === "MARK_NOT_FOUND" && joining && profile && !retryingMark && !pendingReclaimPromise) {
         retryingMark = true;
-        reRegisterSavedMark().then(() => {
-          connect(pendingCode, pendingCreate);
-        }).catch(() => {
-          retryingMark = false; joining = false;
-          delete localStorage.mercy_table;
-          banner("COULD NOT RESTORE MARK");
-          gotoDashboard();
-        });
+        reRegisterSavedMark()
+          .then(function () { connect(sceneCode, false); })
+          .catch(function () {
+            retryingMark = false;
+            banner(errText);
+            returnToDashboard();
+          });
         return;
       }
+
+      if (pendingReclaimPromise) {
+        var rej = pendingReclaimPromise.reject;
+        pendingReclaimPromise = null;
+        joining = false;
+        teardownSocket(true);
+        rej(new Error(errText));
+        return;
+      }
+
       if (joining) {
-        joining = false; retryingMark = false;
-        delete localStorage.mercy_table;
-        teardownSocket();
-        if (m.code !== "TABLE_NOT_FOUND" || pendingCode) banner(fmtErr(m.msg, m.code).toUpperCase(), 3600);
-        if (profile) gotoDashboard(); else gotoTerminus();
-      } else if (seizeInFlight && scene) {
+        joining = false;
+        teardownSocket(true);
+        saveTableCode("");
+        if (activeScreen === "dashboard" && activeShell && activeShell.update) {
+          activeShell.update({ pendingAction: null, errorMessage: errText });
+        } else {
+          banner(errText);
+          gotoDashboard();
+        }
+        return;
+      }
+
+      if (seizeInFlight) {
         seizeInFlight = false;
-        scene.toast(fmtErr(m.msg || "the hand is already seized", m.code).toUpperCase(), 1600);
+        banner(errText);
       } else {
-        banner(fmtErr(m.msg, m.code).toUpperCase());
-      }
-      if (curView) cancelSel();
-    } else if (m.type === "end") {
-      ended = true; endWinner = m.winner;
-      renderTutorial(null);
-      delete localStorage.mercy_table;
-      if (m.winner == null) showRecord();
-      else recordArmed = true;
-      drain();
-    }
-  }
-
-  function showRecord() {
-    renderTutorial(null);
-    if (scene) {
-      if (scene.clearEyeFx) scene.clearEyeFx();
-      scene.setHold(null);
-      scene.setLeaveHandler(null);
-    }
-    closeTh();
-    $("rline").textContent = endWinner != null
-      ? C("title", "ONE LAST MERCY") + " · " + THEME.seatName(endWinner, roster)
-      : C("noMercy", "NO MERCY");
-    $("dlbtn").href = "/session/" + encodeURIComponent(sceneCode) + "/record";
-    $("dlbtn").download = "mercy-" + sceneCode + ".jsonl";
-    show("record");
-  }
-
-  function bootGame() {
-    if (game) return;
-    show(null);
-    const q = new URLSearchParams(location.search);
-    const DPR = Math.max(1, parseInt(q.get("dpr") || "3", 10) || 3);
-    const origRes = Phaser.GameObjects.Text.prototype.setResolution;
-    Phaser.GameObjects.Text.prototype.setResolution = function (r) {
-      return origRes.call(this, Math.max(r || 1, DPR));
-    };
-    SCENE.ready = (s) => {
-      scene = s; window.__scene = s; s.setCode(sceneCode);
-      s.setLeaveHandler(() => { if (!busy && curView && curView.winner == null) leaveMatchThread(); });
-      s.onRules = () => { if ($("rulesmodal")) $("rulesmodal").classList.add("on"); };
-      if (DPR !== 1) { s.cameras.main.setZoom(DPR); s.cameras.main.centerOn(SCENE.W / 2, SCENE.H / 2); }
-      syncMuteUI();
-      drain();
-    };
-    game = new Phaser.Game({
-      type: q.get("webgl") ? Phaser.AUTO : Phaser.CANVAS,
-      parent: "stage", width: SCENE.W * DPR, height: SCENE.H * DPR,
-      backgroundColor: "#000000", pixelArt: true, antialias: false, roundPixels: true,
-      scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-      scene: SCENE.TableScene,
-    });
-    window.__game = game;
-  }
-
-  /* ---- [DRAIN] queue → choreography → settle ---- */
-  let firstView = true, leftFn = null, noteOverride = null;
-  let wasHeld = false, curHoldLeft = null, coldReady = false;
-  let recordArmed = false;
-
-  async function drain() {
-    if (busy || !scene) return;
-    busy = true; window.__busy = true;
-    if (window.TUTORIAL_COACH && window.TUTORIAL_COACH.setBusy) window.TUTORIAL_COACH.setBusy(true);
-    if (queue.some((it) => it.events && it.events.length)) {
-      closeTh();
-      scene.setBand({ phase: null });
-    }
-    while (queue.length) {
-      const it = queue.shift();
-      const prev = curView;
-      curView = it.view;
-      leftFn = it.left || NET.countdown(curView);
-      if (scene.setPortraits) scene.setPortraits(portraits);
-
-      // Capture one-shot empty INQUEST private note (W3-07 BF-07)
-      const emptyEvt = (it.events || []).find((e) => e.type === "inquest_empty");
-      if (emptyEvt) {
-        pendingEmptyInquest = {
-          target: emptyEvt.target,
-          hand: {},
-          empty: true,
-          autoConsumed: true,
-          message: emptyEvt.message || "No Relics held",
-        };
-      }
-
-      const playEvents = (it.events || []).filter((e) => e.type !== "tutorial_done" && e.type !== "inquest_empty");
-      if (it.tutDone) {
-        renderTutorial(null);
-        closeTh();
-        scene.render(curView, roster);
-        await scene.toast(C("tutDoneToast", "TUTORIAL COMPLETE — REAL WAGER BEGINS"), 2200);
-      }
-      if (firstView) {
-        firstView = false;
-        const ann = playEvents.find((e) => e.type === "announce");
-        if (ann) await CHOREO.setup(scene, curView, roster, ann);
-        else {
-          scene.render(curView, roster);
-          await scene.dialTo(curView.current, false);
-        }
-      } else if (playEvents.length) {
-        await CHOREO.play(scene, playEvents, it.tutDone ? null : prev, curView, roster);
-      } else {
-        scene.render(curView, roster);
-        if (it.tutDone) await scene.dialTo(curView.current, false);
-      }
-      if (curView.hold) {
-        const hv = curView.hold_vote;
-        coldReady = !!(hv && hv.ready && hv.ready[curView.you]);
-        scene.setHold(hv ? Object.assign({}, curView.hold, hv) : curView.hold, roster,
-          () => net.send({ type: "ready", on: !coldReady }));
-        wasHeld = true; curHoldLeft = it.holdLeft;
-      } else if (wasHeld) {
-        wasHeld = false; curHoldLeft = null;
-        scene.setHold(null);
-        await scene.resumeBeat();
+        banner(errText);
       }
     }
-    busy = false; window.__busy = false;
-    noteOverride = null;
-    afterSettle();
-    tick();
   }
 
-  /* ---- [ACT] interaction grammar ---- */
-  function myTurn() {
-    return curView && curView.winner == null && curView.current === curView.you && !busy;
-  }
-  function meAlive() {
-    const p = curView && curView.players.find((q) => q.id === curView.you);
-    return !!(p && p.alive);
-  }
-  function teammates() {
-    if (!curView.teams_active) return [];
-    const me = curView.players.find((p) => p.id === curView.you);
-    return curView.players.filter((p) => p.alive && p.id !== curView.you && p.team === me.team)
-      .map((p) => p.id);
-  }
+  function connect(code, create, overridePid, isReclaimAttempt) {
+    teardownSocket(true);
+    intentionalClose = false;
+    joining = true;
+    sceneCode = String(code || "").trim().toUpperCase();
+    if (create || !curView) resetMatchState();
 
-  const ORDER = ["MAGNET", "SHAKEDOWN", "GEIGER", "POISON", "PASSPORT", "TERMS"];
+    var usePid = overridePid || pid;
+    var proto = location.protocol === "https:" ? "wss:" : "ws:";
+    var wsUrl = proto + "//" + location.host + "/ws";
 
-  function afterSettle() {
-    noteOverride = null;
-    const tut = curView && curView.tutorial;
-    scene.clearTargets(); scene.seatGlow([], false);
-    closeTh();
-    const over = curView.winner != null;
-    const canHubSeize = !over && !myTurn() && !!curView.handler_available;
-    scene.onKit = over ? null : () => { if (!busy) (myTurn() ? kitUseThread() : kitInfoThread()); };
-    scene.onLedger = over ? null : () => { if (!busy) ledgerThread(); };
-    scene.onAction = over ? null : () => {
-      if (busy) return;
-      const po = curView.pending_offer;
-      if (po && po.to === curView.you) respondThread(po);
-      else if (curView.phase === "tax" && myTurn()) taxThread();
-      else if (canHubSeize) seizeSheet();
-      else moveThread();
-    };
-    scene.onPhone = () => $("chatsheet").classList.toggle("on");
-    const h = curView.hold;
-    if (h && h.expired && h.chooser === curView.you) holdChoiceThread();
-    const chatOk = curView.phase === "talk" && meAlive() && curView.winner == null && !h;
-    $("chatin").disabled = !chatOk;
-    $("chatsend").disabled = !chatOk;
-    $("chatin").placeholder = chatOk ? "say something…" : "SILENCE.";
-    if ($("chattitle")) $("chattitle").textContent = chatOk ? "TABLE WHISPERS" : "TABLE WHISPERS · SILENCE";
-    buildFace();
-    scene.setSeize(!!curView.handler_available && !over && !canHubSeize, () => {
-      if (!busy && curView.handler_available) seizeSheet();
-    });
-    const po = curView.pending_offer;
-    if (po && po.to === curView.you) respondThread(po);
-    if (curView.phase === "tax" && myTurn()) taxThread();
-    if (tut && tut.active && tut.advance_mode === "handoff") {
-      closeTh();
-    } else if (curView.warrant_pick) {
-      warrantSheet(curView.warrant_pick);
-    } else if (pendingEmptyInquest) {
-      const emptyPick = pendingEmptyInquest;
-      pendingEmptyInquest = null;
-      warrantSheet(emptyPick);
-    } else if (shouldOpenVision(curView, tut)) {
-      dragnetSheet(curView.dragnet_report);
-    }
-    renderTutorial(tut);
-  }
-
-  function buildFace() {
-    if (curView.winner != null) { scene.setAction("", false, false); return; }
-    if (!myTurn() && curView.handler_available) {
-      scene.setAction("SEIZE", true, true);
-      return;
-    }
-    const tutLead = !!(curView && curView.tutorial && curView.tutorial.active && curView.tutorial.is_lead !== false && curView.current === curView.you);
-    scene.setAction((myTurn() || tutLead) ? "YOUR\nMOVE" : "· · ·", myTurn() || tutLead, false);
-  }
-
-  /* ---- the THREAD menus ---- */
-  let th = null;
-  const iname = (en) => THEME.itemName(en);
-
-  function openTh(title, abortLabel, extraOpts) {
-    const customAbort = extraOpts && extraOpts.onAbort;
-    const mergedOpts = Object.assign({
-      mode: "fade", anim: "decode", title,
-      abortLabel: abortLabel || C("cancel", "✕ CANCEL"),
-    }, extraOpts || {}, {
-      onAbort: () => {
-        th = null;
-        cancelSel();
-        if (customAbort) customAbort();
-      },
-    });
-    th = scene.openThread(mergedOpts);
-    th._hist = [];
-    th.alive = () => scene._thread === th;
-    th.show = (fn) => { th._hist.push(fn); fn(); };
-    th.onBack = () => {
-      if (th._pop) { const f = th._pop; th._pop = null; f(); return; }
-      if (th._hist.length < 2) return;
-      th.back(); th._hist.pop(); th._hist[th._hist.length - 1]();
-    };
-    th.homeTo = () => {
-      th._pop = null; th.home();
-      th._hist.length = 1; th._hist[0]();
-    };
-    return th;
-  }
-  function closeTh() { th = null; scene.closeThread(); }
-
-  function leaveMatchThread() {
-    openTh(C("leaveTitle", "LEAVE TABLE?"));
-    const t = th;
-    t.show(() => {
-      const rows = [
-        { info: true, label: "YOUR SEAT BECOMES A SHADE — THE WAGER CONTINUES" },
-        { dot: true },
-        { leave: true, label: C("leaveConfirm", "✓ LEAVE TO SHADE"), bright: true },
-        { stay: true, label: C("leaveStay", "✕ STAY") },
-      ];
-      t.list("LEAVE", "", rows);
-      t.onRow = async (i) => {
-        if (!t.alive()) return;
-        if (rows[i].stay) { closeTh(); return; }
-        if (rows[i].leave) {
-          await t.lock(i);
-          closeTh();
-          if (net) net.send({ type: "leave_match" });
-        }
-      };
-    });
-  }
-
-  function confirmStep(label, blurb, go) {
-    const t = th;
-    t.show(() => {
-      const rows = blurb ? [{ info: true, label: blurb }] : [];
-      rows.push({ dot: true },
-        { label: C("confirm", "✓ CONFIRM"), bright: true }, { label: C("cancel", "✕ CANCEL"), down: true });
-      t.list("GO", "CONFIRM — " + label, rows);
-      t.onRow = async (i) => {
-        if (!t.alive()) return;
-        if (rows[i].down) { t.homeTo(); return; }
-        await t.lock(i);
-        if (!t.alive()) return;
-        closeTh(); go();
-      };
-    });
-  }
-
-  function moveThread() {
-    if (!myTurn()) return;
-    const kinds = new Set((curView.legal || []).map((a) => a.kind));
-    const po = curView.pending_offer;
-    openTh("YOUR MOVE");
-    const me = th;
-    th.show(() => {
-      let rows;
-      if (curView.phase === "talk") {
-        const out = po && po.from === curView.you;
-        const canTrade = !out && teammates().length > 0;
-        rows = [
-          { label: "RELIC", kit: kinds.has("item"), dim: !kinds.has("item"), sub: "OPEN YOUR RELICS" },
-          out ? { label: "WITHDRAW", recall: true, sub: "PULL YOUR OFFER BACK" }
-              : { label: "OFFER", trade: canTrade, dim: !canTrade, sub: "PRIVATE OFFER TO AN ALLY" },
-          { label: "PROCEED", bright: true, go: true, sub: "GO SILENT — DECIDE" }];
-      } else {
-        const selfFlip = (curView.legal || []).find((a) => a.kind === "flip" && a.target === curView.you);
-        const hasReturnDisc = !!(curView.flipback_discount || (selfFlip && selfFlip.cost === 4));
-        rows = [
-          { label: "SHOOT", shoot: kinds.has("shoot"), bright: kinds.has("shoot"),
-            dim: !kinds.has("shoot"),
-            sub: "PICK A TARGET — OR YOURSELF" },
-          { label: "CONVERT", flip: kinds.has("flip"), dim: !kinds.has("flip"),
-            sub: hasReturnDisc ? "SWITCH A SOUL'S SIDE · SELF 4 PTS" : "SWITCH A SOUL'S SIDE" },
-          { label: "RELIC", kit: kinds.has("item"), dim: !kinds.has("item"), sub: "OPEN YOUR RELICS" }];
-      }
-      th.list("MOVE", "", rows);
-      th.onRow = async (i) => {
-        if (!me.alive()) return;
-        const r = rows[i];
-        if (r.kit) { await th.lock(i); if (me.alive()) kitStep(); }
-        else if (r.recall) { await th.lock(i); closeTh(); net.send({ type: "trade_withdraw" }); }
-        else if (r.go) { await th.lock(i); closeTh(); wait(); net.send({ type: "proceed" }); }
-        else if (r.trade) {
-          const id = await th.pickSeat("trade", teammates(), "OFFER — TAP AN ALLY");
-          if (id == null || !me.alive()) return;
-          await th.lock(i); if (me.alive()) offerStep(id);
-        } else if (r.shoot) {
-          const entries = curView.legal.filter((a) => a.kind === "shoot");
-          const ids = entries.map((a) => a.target);
-          if (ids.length === 1 && ids[0] === curView.you) {
-            noteOverride = "NO LEGAL TARGETS — YOU FACE THE EYE (CONVERT SOMEONE TO CHANGE THAT)";
-            tick();
-          }
-          const id = await th.pickSeat("shoot", ids, "SHOOT — TAP A SOUL");
-          noteOverride = null;
-          if (id == null || !me.alive()) return;
-          const a = entries.find((x) => x.target === id);
-          await th.lock(i);
-          if (me.alive()) confirmStep("SHOOT " +
-            (id === curView.you ? "SELF" : THEME.seatName(id, roster)), null, () => sendAction(a.i));
-        } else if (r.flip) {
-          const entries = curView.legal.filter((a) => a.kind === "flip");
-          const selfEntry = entries.find((a) => a.target === curView.you);
-          const hasDisc = !!(curView.flipback_discount || (selfEntry && selfEntry.cost === 4));
-          const id = await th.pickSeat("flip", entries.map((a) => a.target),
-            hasDisc ? "CONVERT — TAP A SOUL (SELF 4 PTS)" : "CONVERT — TAP A SOUL");
-          if (id == null || !me.alive()) return;
-          const a = entries.find((x) => x.target === id);
-          const cost = (id === curView.you && curView.flipback_discount) ? 4 : a.cost;
-          await th.lock(i); if (me.alive()) payStep(id, cost);
-        }
-      };
-    });
-  }
-
-  function kitStep() {
-    const t = th;
-    t.show(() => {
-      const v = curView, me = v.players.find((p) => p.id === v.you) || {};
-      const usable = new Set((v.legal || []).filter((a) => a.kind === "item").map((a) => a.item));
-      const total = Object.values(v.your_hand || {}).reduce((a, b) => a + b, 0);
-      const rows = ORDER.map((en) => {
-        const n = (v.your_hand || {})[en] || 0;
-        const left = Math.max(0, (v.use_limit || 0) - ((v.use_counts || {})[en] || 0));
-        const ok = usable.has(en) && n > 0 && left > 0 &&
-          !(en === "PASSPORT" && (me.cover || 0) >= THEME.MAX_COVER);
-        return { en, label: iname(en), badge: "×" + n,
-          sub: THEME.ITEMS[en].blurb + (left > 0 ? "" : " · SEALED"),
-          bright: ok, dim: !ok };
+    var makeWS = function () {
+      var ws = new WebSocket(wsUrl);
+      ws.addEventListener("open", function () {
+        ws.send(JSON.stringify({
+          type: "join",
+          code: sceneCode,
+          pid: usePid,
+          create: Boolean(create)
+        }));
       });
-      const sp = curView.your_specials || {};
-      const spTotal = ["WARRANT", "DRAGNET", "HANDLER"].reduce((a, k) => a + (sp[k] || 0), 0);
-      const canSp = myTurn() && (curView.phase === "talk" || curView.phase === "decision");
-      rows.push({ dot: true },
-        { spmenu: true, label: C("rites", "RITES"), badge: "×" + spTotal,
-          sub: C("ritesSub", "ONE-SHOT POWERS — NOT CURRENCY, NEVER FINED"),
-          bright: spTotal > 0 && canSp, dim: spTotal === 0 });
-      t.list("RELICS", "YOUR RELICS · " + total + "/" + THEME.MAX_TOTAL, rows);
-      t.onRow = async (i) => {
-        if (!t.alive()) return;
-        if (rows[i].spmenu) {
-          if (rows[i].dim) return;
-          await t.lock(i);
-          if (t.alive()) specialsStep(canSp);
+      ws.addEventListener("close", function () {
+        if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+        if (pendingReclaimPromise) {
+          var rej = pendingReclaimPromise.reject;
+          pendingReclaimPromise = null;
+          joining = false;
+          rej(new Error("CONNECTION CLOSED"));
           return;
         }
-        const en = rows[i].en;
-        const entries = curView.legal.filter((a) => a.kind === "item" && a.item === en);
-        const nt = entries.find((a) => a.target == null);
-        if (nt) {
-          await t.lock(i);
-          if (t.alive()) confirmStep("USE " + iname(en), THEME.ITEMS[en].blurb, () => sendAction(nt.i));
-          return;
+        if (intentionalClose || ended || isReclaimAttempt) return;
+        // Auto-reconnect preserving sceneCode, pid, and genGate (never resetting genGate mid-match)
+        if (sceneCode && usePid && reconnectAttempts < 8) {
+          reconnectAttempts += 1;
+          var delay = Math.min(8000, 1000 * reconnectAttempts);
+          banner("RECONNECTING TO SANCTUM…", delay);
+          reconnectTimer = setTimeout(function () {
+            connect(sceneCode, false, usePid, false);
+          }, delay);
         }
-        const id = await t.pickSeat("item", entries.map((a) => a.target), iname(en) + " — TAP A SOUL");
-        if (id == null || !t.alive()) return;
-        const a = entries.find((x) => x.target === id);
-        await t.lock(i);
-        if (t.alive()) confirmStep(iname(en) + " → " + THEME.seatName(id, roster), THEME.ITEMS[en].blurb,
-          () => sendAction(a.i));
-      };
-    });
-  }
-
-  function specialsStep(canSp) {
-    const t = th, sp = curView.your_specials || {};
-    t.show(() => {
-      const rows = ["WARRANT", "DRAGNET", "HANDLER"].map((k) => {
-        const n = sp[k] || 0;
-        return { sp: k, label: THEME.SPECIALS[k].name, badge: "×" + n,
-          sub: RITE_BLURB[k] || THEME.SPECIALS[k].blurb,
-          bright: n > 0 && canSp && k !== "HANDLER", dim: n === 0 };
       });
-      t.list("RITES", C("ritesHeader", "RITES OF THE ANGEL"), rows);
-      t.onRow = async (i) => {
-        if (!t.alive()) return;
-        const k = rows[i].sp, n = sp[k] || 0;
-        if (k === "HANDLER" || n === 0 || !canSp) return;
-        if (k === "DRAGNET") {
-          await t.lock(i);
-          if (t.alive()) confirmStep("CALL A VISION", RITE_BLURB.DRAGNET, () => {
-            if (scene && scene.eyePulse) scene.eyePulse("neutral");
-            net.send({ type: "special", kind: "DRAGNET" });
-          });
-          return;
-        }
-        const others = curView.players.filter((p) => p.alive && p.id !== curView.you).map((p) => p.id);
-        const id = await t.pickSeat("item", others, "INQUEST — TAP A SOUL");
-        if (id == null || !t.alive()) return;
-        await t.lock(i);
-        if (t.alive()) confirmStep("INQUEST " + THEME.seatName(id, roster), RITE_BLURB.WARRANT, () => {
-          if (scene && scene.eyePulse) scene.eyePulse("neutral");
-          net.send({ type: "special", kind: "WARRANT", target: id });
-        });
-      };
-    });
-  }
-  function kitUseThread() { openTh("YOUR MOVE"); kitStep(); }
-
-  /* ---- offer builder ---- */
-  function offerStep(to) {
-    const t = th, bag = { GIVE: {}, WANT: {} };
-    const RITES = ["WARRANT", "DRAGNET", "HANDLER"];
-    const phaseStep = (phase) => t.show(() => renderPhase(phase));
-    function renderPhase(phase) {
-      const cur = bag[phase], last = phase === "WANT";
-      const hand = curView.your_hand || {};
-      const sp = curView.your_specials || {};
-      const rows = ORDER.map((en) => ({ en, label: iname(en),
-        badge: cur[en] ? "×" + cur[en] : "",
-        bright: phase === "GIVE" && (hand[en] || 0) > 0 }));
-      const ritesToShow = phase === "GIVE" ? RITES.filter((k) => (sp[k] || 0) > 0) : RITES;
-      if (ritesToShow.length) {
-        rows.push({ dot: true });
-        ritesToShow.forEach((k) => rows.push({ en: k, isRite: true, label: iname(k),
-          sub: "0 PTS · RITE",
-          badge: cur[k] ? "×" + cur[k] : "",
-          bright: phase === "GIVE" && (sp[k] || 0) > 0 }));
-      }
-      rows.push({ dot: true },
-        { go: true, label: last ? "SEND OFFER ▸" : "CONTINUE ▸", bright: true,
-          sub: last ? C("bluffNote", "OFFERS MAY BLUFF — THE ANGEL VERIFIES") : "NEXT — WHAT YOU WANT BACK" });
-      t.swap(phase, (last ? "WANT ← " : "GIVE → ") + THEME.seatName(to, roster), rows);
-      t.onRow = async (i) => {
-        if (!t.alive()) return;
-        if (rows[i].go) {
-          await t.lock(i);
-          if (!last) { if (t.alive()) phaseStep("WANT"); return; }
-          const expand = (b) => Object.entries(b).flatMap(([en, c]) => Array(c).fill(en));
-          closeTh();
-          net.send({ type: "trade_offer", to, give: expand(bag.GIVE), want: expand(bag.WANT) });
-          buildFace();
-          return;
-        }
-        const row = rows[i];
-        const en = row.en, own = row.isRite ? (sp[en] || 0) : (hand[en] || 0);
-        t._pop = () => renderPhase(phase);
-        const maxK = row.isRite ? Math.max(1, own) : 3;
-        const cnt = [];
-        for (let k = 0; k <= maxK; k++) {
-          cnt.push({ label: String(k), bright: phase === "GIVE" && k === own });
-        }
-        if (phase === "GIVE") cnt.push({ info: true, label: "YOU HOLD ×" + own });
-        t.swap("N", iname(en) + " — HOW MANY?", cnt);
-        t.onRow = (k) => { bag[phase][en] = k; t._pop = null; renderPhase(phase); };
-      };
-    }
-    phaseStep("GIVE");
-  }
-
-  /* ---- CONVERT payment ---- */
-  function payStep(target, cost) {
-    const t = th, chosen = {};
-    const render = () => {
-      const avail = curView.your_hand || {};
-      const total = ORDER.reduce((s, en) => s + (chosen[en] || 0) * THEME.ITEMS[en].pts, 0);
-      const rows = ORDER.map((en) => ({ en,
-        label: iname(en) + " · " + THEME.ITEMS[en].pts + " PTS",
-        badge: chosen[en] ? "PAY ×" + chosen[en] : "×" + (avail[en] || 0),
-        bright: !!chosen[en], dim: (avail[en] || 0) === 0 }));
-      rows.push({ dot: true },
-        { pay: true, label: "✓ PAY " + total + "/" + cost + " PTS",
-          bright: total >= cost, dim: total < cost, sub: C("overpay", "OVERPAY IS BURNED — NO CHANGE") },
-        { label: C("cancel", "✕ CANCEL"), down: true });
-      const isDisc = target === curView.you && (curView.flipback_discount || cost === 4);
-      t.swap("PAY", "CONVERT " + THEME.seatName(target, roster) + " · " + cost + " PTS" + (isDisc ? " (RETURN)" : ""), rows);
-      t.onRow = async (i) => {
-        if (!t.alive()) return;
-        if (rows[i].down) { t.homeTo(); return; }
-        if (rows[i].pay) {
-          await t.lock(i);
-          if (!t.alive()) return;
-          const items = ORDER.flatMap((en) => Array(chosen[en] || 0).fill(en));
-          closeTh(); wait();
-          net.send({ type: "flip", target, items });
-          return;
-        }
-        const en = rows[i].en;
-        chosen[en] = ((chosen[en] || 0) + 1) % (((curView.your_hand || {})[en] || 0) + 1);
-        render();
-      };
+      return ws;
     };
-    t.show(render);
+
+    net = window.NET && typeof window.NET.connect === "function"
+      ? window.NET.connect(makeWS, handleMessage)
+      : null;
+
+    pingTimer = setInterval(function () {
+      if (net) net.send({ type: "ping" });
+    }, 20000);
   }
 
-  /* ---- info threads ---- */
-  function kitInfoThread() {
-    const v = curView, total = Object.values(v.your_hand || {}).reduce((a, b) => a + b, 0);
-    openTh("RELICS " + total + "/" + THEME.MAX_TOTAL, C("close", "✕ CLOSE"));
-    const rows = ORDER.map((en) => {
-      const n = (v.your_hand || {})[en] || 0;
-      const left = Math.max(0, (v.use_limit || 0) - ((v.use_counts || {})[en] || 0));
-      return { en, label: iname(en), badge: "×" + n, still: true,
-        sub: THEME.ITEMS[en].blurb + (left > 0 ? "" : " · SEALED"),
-        bright: n > 0 && left > 0, dim: n === 0 || left === 0 };
-    });
-    const sp = v.your_specials || {};
-    rows.push({ dot: true });
-    ["WARRANT", "DRAGNET", "HANDLER"].forEach((k) => {
-      const n = sp[k] || 0;
-      rows.push({ sp: k, label: THEME.SPECIALS[k].name, badge: "×" + n, still: true,
-        sub: RITE_BLURB[k] || THEME.SPECIALS[k].blurb,
-        bright: n > 0, dim: n === 0 });
-    });
-    const t = th;
-    t.show(() => { t.list("i", "", rows); t.onRow = null; });
-  }
-  function ledgerThread() {
-    openTh("LEDGER", C("close", "✕ CLOSE"));
-    const v = curView, rows = [];
-    ORDER.forEach((en) => {
-      const live = (v.item_counts || {})[en] || 0;
-      const use = Math.max(0, (v.use_limit || 0) - ((v.use_counts || {})[en] || 0));
-      rows.push({ split: [iname(en) + " ×" + live, use + " LEFT"] });
-    });
-    rows.push({ dot: true });
-    ["WARRANT", "DRAGNET", "HANDLER"].forEach((k) => {
-      const live = (v.special_counts || {})[k] || 0;
-      rows.push({ split: [THEME.SPECIALS[k].name + " ×" + live, "NO LIMIT"] });
-    });
-    const t = th;
-    t.show(() => { t.list("i", "", rows); t.onRow = null; });
-  }
-
-  function respondThread(po) {
-    openTh("INCOMING OFFER");
-    const list = (arr) => arr && arr.length
-      ? arr.map((en) => THEME.itemName(en)).join(" · ") : "NOTHING";
-    const t = th;
-    t.show(() => {
-      const rows = [
-        { info: true, label: "THEY GIVE: " + list(po.give) },
-        { info: true, label: "THEY WANT: " + list(po.want) },
-        { info: true, label: C("bluffNote", "OFFERS MAY BLUFF — THE ANGEL VERIFIES") },
-        { dot: true },
-        { label: "✓ ACCEPT", bright: true }, { label: "✕ DECLINE" }];
-      t.list("OFFER", THEME.seatName(po.from, roster) + " OFFERS · PRIVATE", rows);
-      t.onRow = async (i) => {
-        if (!t.alive()) return;
-        const ok = rows[i].label === "✓ ACCEPT";
-        await t.lock(i);
-        if (!t.alive()) return;
-        closeTh();
-        net.send({ type: "trade_respond", accept: ok });
-      };
-    });
-  }
-
-  /* ---- Flipped Rites sheets: INQUEST (Relics ONLY + No Relics held) & VISION (Relics + Rites) ---- */
-  let seenDragnetSeq = 0;
-  function shouldOpenVision(v, tut) {
-    if (!v || !v.dragnet_report) return false;
-    if (tut && tut.active && tut.awaiting_report_close) return true;
-    const seq = v.dragnet_seq;
-    if (seq != null) {
-      if (seq <= seenDragnetSeq) return false;
-      // Suppress stale VISION replay on page reload / Incognito reclaim if later turns elapsed
-      if (v.dragnet_gen != null && v.gen != null && v.gen > v.dragnet_gen) {
-        seenDragnetSeq = seq;
-        return false;
-      }
-      return true;
-    }
-    return seenDragnetSeq === 0;
-  }
-  function warrantSheet(pick) {
-    const autoConsumed = !!pick.autoConsumed;
-    openTh("INQUEST", autoConsumed ? C("close", "✕ CLOSE") : null, { mandatory: !autoConsumed });
-    const t = th;
-    t.show(() => {
-      const hand = (curView && curView.your_hand) || {};
-      const totalHeld = Object.values(hand).reduce((a, b) => a + b, 0);
-      const targetName = THEME.seatName(pick.target, roster);
-      const rows = [{ info: true, label: "SEARCHING " + targetName + " — RELICS ONLY" }, { dot: true }];
-      const relicEntries = Object.entries(pick.hand || {}).filter(([, c]) => c > 0);
-      if (relicEntries.length === 0 || pick.empty || autoConsumed) {
-        rows.push(
-          { info: true, label: "NO RELICS HELD" },
-          { info: true, label: targetName + " HOLDS NO RELICS — RITES STAY HIDDEN" },
-          { dot: true },
-          { nm: "", ack: true, label: "✓ ACKNOWLEDGE", bright: true, sub: C("inquestWalkAway", "WALK AWAY") }
-        );
-      } else {
-        relicEntries.forEach(([en, c]) => {
-          const atCap = totalHeld >= THEME.MAX_TOTAL || (hand[en] || 0) >= THEME.MAX_PER_TYPE;
-          rows.push({ en, nm: en, label: iname(en), badge: atCap ? "FULL" : ("×" + c),
-            bright: !atCap, dim: atCap, blocked: atCap,
-            sub: atCap ? ("RELIC CAP FULL (" + totalHeld + "/" + THEME.MAX_TOTAL + ")") : THEME.ITEMS[en].blurb });
-        });
-        rows.push({ dot: true }, { nm: "", label: C("inquestTakeNothing", "TAKE NOTHING"), down: true,
-          sub: C("inquestWalkAway", "WALK AWAY") });
-      }
-      t.list("TAKE", "", rows);
-      t.onRow = async (i) => {
-        if (!t.alive() || rows[i].nm == null || rows[i].blocked) return;
-        await t.lock(i);
-        if (!t.alive()) return;
-        closeTh();
-        if (autoConsumed) return;
-        net.send({ type: "warrant_take", name: rows[i].nm });
-      };
-    });
-  }
-  function dragnetSheet(report) {
-    seenDragnetSeq = (curView && curView.dragnet_seq != null) ? curView.dragnet_seq : (seenDragnetSeq + 1);
-    openTh("VISION", C("close", "✕ CLOSE"), {
-      onAbort: () => {
-        if (curView && curView.tutorial && curView.tutorial.active && curView.tutorial.awaiting_report_close && net) {
-          net.send({ type: "tutorial_ack", step_id: "cast_rite", step: curView.tutorial.step || 9 });
-        }
-      },
-    });
-    const t = th;
-    t.show(() => {
-      const rows = [{ info: true, label: "EVERY SOUL'S RELICS & RITES" }, { dot: true }];
-      Object.entries(report || {}).forEach(([pidKey, entry]) => {
-        // Support both W4-01 rich { hand, specials } and legacy flat { ITEM: c }
-        const isRich = entry && typeof entry === "object" && ("hand" in entry || "specials" in entry);
-        const handObj = isRich ? (entry.hand || {}) : (entry || {});
-        const specObj = isRich ? (entry.specials || {}) : {};
-        const ent = Object.entries(handObj).filter(([, c]) => c > 0);
-        let inv = ent.map(([en, c]) => iname(en) + "×" + c).join(" · ") || C("noRelics", "NO RELICS");
-        if (inv.length > 18) inv = ent.map(([en, c]) => THEME.itemShort(en) + (c > 1 ? "×" + c : "")).join("·");
-        const spEnt = Object.entries(specObj).filter(([, c]) => c > 0);
-        const riteCodes = spEnt.map(([k, c]) => THEME.itemShort(k) + (c > 1 ? "×" + c : "")).join("·");
-        let line = inv + (riteCodes ? " | " + riteCodes : " | NO RITES");
-        if (line.length > 30) {
-          const shortInv = ent.map(([en, c]) => THEME.itemShort(en) + (c > 1 ? "×" + c : "")).join("·") || "—";
-          line = shortInv + (riteCodes ? " | " + riteCodes : " | —");
-        }
-        rows.push({ split: [THEME.seatName(+pidKey, roster), line] });
-      });
-      t.list("i", "", rows);
-      t.onRow = null;
-    });
-  }
-  function seizeSheet() {
-    openTh("SEIZE");
-    const t = th;
-    t.show(async () => {
-      const id = await t.pickSeat("seize", curView.seize_ids || [], C("seizePrompt", "THEIR SHOT — TAP THE REAL TARGET"));
-      if (id == null || !t.alive()) { closeTh(); return; }
-      confirmStep("RE-AIM AT " + THEME.seatName(id, roster), RITE_BLURB.HANDLER,
-        () => { seizeInFlight = true;
-          setTimeout(() => { seizeInFlight = false; }, 4000);
-          net.send({ type: "handler_seize", target: id, gen: curView.gen }); });
-    });
-  }
-
-  function holdChoiceThread() {
-    if (scene._thread) return;
-    openTh(C("tablePaused", "TABLE PAUSED"), null, { mandatory: true });
-    const t = th;
-    t.show(() => {
-      const rows = [
-        { info: true, label: C("holdPrompt", "FIVE MINUTES PASSED — YOUR CALL, HOST") },
-        { dot: true },
-        { k: "bot", label: C("summonShades", "SUMMON SHADES"), bright: true,
-          sub: "MISSING SEATS PLAY ON AS SHADES" },
-        { k: "end", label: C("endWager", "END WAGER"), down: true,
-          sub: C("endWagerSub", "CLOSE THE RECORD — NO WINNER") }];
-      t.list("HOLD", "", rows);
-      t.onRow = async (i) => {
-        if (!t.alive() || !rows[i].k) return;
-        await t.lock(i);
-        if (!t.alive()) return;
-        closeTh();
-        net.send({ type: "hold_choice", kind: rows[i].k });
-      };
-    });
-  }
-
-  /* ---- TOLL sheet ---- */
-  function taxThread() {
-    const tiers = new Set((curView.legal || []).filter((a) => a.kind === "tax").map((a) => a.tier));
-    openTh(C("tollHeader", "TOLL"));
-    const t = th;
-    t.show(() => {
-      const rows = [
-        { info: true, label: C("tollTaxed", "YOU ARE TAXED") },
-        { dot: true },
-        { tier: 6, label: C("tollPay6", "PAY 6 — FULL TURN"), bright: tiers.has(6), dim: !tiers.has(6),
-          sub: "TALK, OFFERS, EVERYTHING" },
-        { tier: 4, label: C("tollPay4", "PAY 4 — SHOOT ONLY"), bright: tiers.has(4), dim: !tiers.has(4),
-          sub: "SHOOT ONLY — NO TALK, NO OFFERS, NO RELICS" },
-        { tier: 0, label: C("tollSkip", "SKIP TURN"), down: true, sub: C("tollSkipSub", "PAY NOTHING — SIT IT OUT") }];
-      t.list("TOLL", "", rows);
-      t.onRow = async (i) => {
-        if (!t.alive()) return;
-        const r = rows[i];
-        if (r.tier == null) return;
-        if (r.tier === 0) {
-          await t.lock(i);
-          if (!t.alive()) return;
-          closeTh(); wait();
-          net.send({ type: "tax", tier: 0, items: [] });
-          return;
-        }
-        if (!tiers.has(r.tier)) return;
-        await t.lock(i);
-        if (t.alive()) taxPayStep(r.tier);
-      };
-    });
-  }
-  function taxPayStep(tier) {
-    const t = th, chosen = {};
-    const render = () => {
-      const avail = curView.your_hand || {};
-      const total = ORDER.reduce((s2, en) => s2 + (chosen[en] || 0) * THEME.ITEMS[en].pts, 0);
-      const rows = ORDER.map((en) => ({ en,
-        label: iname(en) + " · " + THEME.ITEMS[en].pts + " PTS",
-        badge: chosen[en] ? "PAY ×" + chosen[en] : "×" + (avail[en] || 0),
-        bright: !!chosen[en], dim: (avail[en] || 0) === 0 }));
-      rows.push({ dot: true },
-        { pay: true, label: "✓ PAY " + total + "/" + tier + " PTS",
-          bright: total >= tier, dim: total < tier, sub: C("overpay", "OVERPAY IS BURNED — NO CHANGE") },
-        { label: C("back", "◂ BACK"), down: true });
-      t.swap("PAY", C("tollTap", "YOU ARE TAXED — TAP RELICS"), rows);
-      t.onRow = async (i) => {
-        if (!t.alive()) return;
-        if (rows[i].down) { t.homeTo(); return; }
-        if (rows[i].pay) {
-          if (rows[i].dim) return;
-          await t.lock(i);
-          if (!t.alive()) return;
-          const items = ORDER.flatMap((en) => Array(chosen[en] || 0).fill(en));
-          closeTh(); wait();
-          net.send({ type: "tax", tier, items });
-          return;
-        }
-        const en = rows[i].en;
-        chosen[en] = ((chosen[en] || 0) + 1) % (((curView.your_hand || {})[en] || 0) + 1);
-        render();
-      };
-    };
-    t.show(render);
-  }
-
-  function cancelSel() {
-    noteOverride = null;
-    if (scene) {
-      if (scene.clearEyeFx) scene.clearEyeFx();
-      scene.clearTargets(); scene.seatGlow([], false);
-    }
-    closeTh();
-    buildFace(); tick();
-  }
-  function wait() {
-    if (scene) { scene.clearTargets(); scene.seatGlow([], false); scene.setAction("· · ·", false, false); }
-  }
-  function sendAction(i) { wait(); net.send({ type: "action", i }); }
-
-  /* ---- band timer (ZERO persistent chamber/bullet counter) ---- */
-  function computeNote(v) {
-    if (!v || v.winner != null) return "";
-    if (noteOverride) return noteOverride;
-    const living = v.players.filter((p) => p.alive);
-    if (v.teams_active && living.length >= 3 && new Set(living.map((p) => p.team)).size === 1)
-      return "ONE SIDE REMAINS — CONVERT SOMEONE, OR FACE THE EYE";
-    if (v.phase === "tax" && v.current === v.you)
-      return C("tollBand", "TOLL — PAY FOR YOUR TURN, OR SKIP");
-    if (v.phase === "aiming")
-      return THEME.seatName(v.current, roster) + " IS TAKING AIM\u2026";
-    const me = v.players.find((p) => p.id === v.you);
-    if (me && me.alive && me.poison_by != null)
-      return "BLEEDING · VENOM FROM " + THEME.seatName(me.poison_by, roster);
-    return "";
-  }
+  /* --------------------------------------------------------------------------
+   * 250ms CLOCK TICK, TAB RESUME & SKIP LISTENER
+   * -------------------------------------------------------------------------- */
   function tick() {
-    if (!curView || !scene || !scene.built || busy) return;
-    if (curView.hold) {
-      scene.holdTick(curHoldLeft ? curHoldLeft() : null);
-      return;
+    if (activeScreen !== "live" || !latestView) return;
+    if (latestView.hold && holdLeftFn && boardCtrl && typeof boardCtrl.holdTick === "function") {
+      boardCtrl.holdTick(Math.ceil(holdLeftFn(Date.now())));
     }
-    const secs = leftFn ? leftFn() : null;
-    const mine = curView.current === curView.you;
-    scene.setBand({
-      phase: curView.winner != null ? null : curView.phase,
-      secs,
-      name: curView.winner != null ? "" :
-        (mine ? "YOUR TURN · " : "") + THEME.seatName(curView.current, roster),
-      bonus: curView.bonus,
-      invert: (curView.phase === "decision" || curView.phase === "tax" || curView.phase === "aiming") && curView.winner == null,
-      note: computeNote(curView),
-    });
+    syncLiveChrome();
+    syncSheetTimer();
   }
+
   setInterval(tick, 250);
-  document.addEventListener("pointerdown", () => {
-    if (busy) { CHOREO.skip(); return; }
-    if (recordArmed) { recordArmed = false; showRecord(); }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      lastTickHiddenAt = Date.now();
+    } else if (lastTickHiddenAt != null) {
+      var missed = Date.now() - lastTickHiddenAt;
+      lastTickHiddenAt = null;
+      if (missed > 100 && pacingQueue && typeof pacingQueue.stepExact === "function") {
+        pacingQueue.stepExact(missed);
+      }
+      tick();
+    }
+  });
+
+  document.addEventListener("pointerdown", function () {
+    if (busy && window.CHOREO && typeof window.CHOREO.skip === "function") {
+      window.CHOREO.skip();
+    }
   }, true);
 
-  /* ---- wiring ---- */
-  const mono = (a, b) => {
-    if (!$(a) || !$(b)) return;
-    $(a).addEventListener("input", () => { if ($(a).value.length) $(b).focus(); });
-  };
-  mono("pfi", "pli"); mono("sfi", "sli"); mono("efi", "eli");
+  /* --------------------------------------------------------------------------
+   * READ-ONLY E2E / DIAGNOSTIC HANDLE (window.__olmApp — Gap A2 / INV-51)
+   * Redacts secret pid token and returns frozen cloned snapshots (never live refs).
+   * -------------------------------------------------------------------------- */
+  function cloneReadOnly(obj) {
+    if (!obj || typeof obj !== "object") return obj == null ? null : obj;
+    try {
+      return Object.freeze(JSON.parse(JSON.stringify(obj)));
+    } catch (_) {
+      return Object.freeze(Object.assign({}, obj));
+    }
+  }
 
-  let pick = 0, editPick = 0;
-  function buildGrid(gridId, sz, getCur, setCur) {
-    const g = $(gridId); if (!g) return;
-    g.innerHTML = "";
-    for (let f = 0; f < 12; f++) {
-      const c = document.createElement("div");
-      c.className = "pcell" + (f === getCur() ? " on" : "");
-      faceCSS(c, f, sz);
-      c.addEventListener("click", () => {
-        setCur(f);
-        g.querySelectorAll(".pcell").forEach((el, k) => el.classList.toggle("on", k === f));
+  window.__olmApp = Object.freeze({
+    getScreen: function () { return activeScreen; },
+    getProfile: function () {
+      if (!profile) return null;
+      var parsed = parseInitials(profile.initials);
+      return Object.freeze({
+        fi: parsed.fi,
+        li: parsed.li,
+        initials: profile.initials || "",
+        portrait: validPortrait(profile.portrait) ? profile.portrait : 0,
+        hasPid: Boolean(profile.pid || pid)
       });
-      g.appendChild(c);
+    },
+    getTableCode: function () { return sceneCode; },
+    getLatestView: function () { return cloneReadOnly(latestView); },
+    getCurView: function () { return cloneReadOnly(curView); },
+    getRoster: function () { return Object.freeze(Object.assign({}, roster)); },
+    getPortraits: function () { return Object.freeze(Object.assign({}, portraits)); },
+    getLobbyState: function () { return cloneReadOnly(lastLobbyMsg); },
+    getActiveMenu: function () { return window.OLMSheetsV2 ? window.OLMSheetsV2.getActiveMenu() : null; },
+    getBoardCtrl: function () { return boardCtrl; },
+    getViewportGeometry: function () { return lastGeom; },
+    getChronicle: function () {
+      return (window.OLMLedger && window.OLMLedger.ChronicleStore) ? window.OLMLedger.ChronicleStore.getEntries() : [];
+    },
+    canReactiveSeize: function () { return canReactiveSeize(latestView); },
+    isBusy: function () { return busy; },
+    isConnected: function () { return Boolean(net && net.ws && net.ws.readyState === 1); }
+  });
+
+  /* --------------------------------------------------------------------------
+   * BOOTSTRAP
+   * -------------------------------------------------------------------------- */
+  function boot() {
+    appRoot = $("olm-app-root") || document.body;
+    sheetsMount = $("olm-sheets-mount") || document.body;
+    bannerEl = $("banner");
+
+    if (window.OLMLayout && typeof window.OLMLayout.installZeroZoomGuards === "function") {
+      window.OLMLayout.installZeroZoomGuards(document);
     }
-  }
-  buildGrid("pgrid", 64, () => pick, (f) => { pick = f; });
-  buildGrid("egrid", 54, () => editPick, (f) => { editPick = f; });
 
-  // 1-tap Mute & Codex DOM bindings (Overlays + Tutorial Header)
-  if ($("global-mute")) {
-    $("global-mute").addEventListener("click", () => {
-      if (window.AUDIO && window.AUDIO.toggleMute) window.AUDIO.toggleMute();
-      syncMuteUI();
-    });
-  }
-  if ($("tut-mute")) {
-    $("tut-mute").addEventListener("click", () => {
-      if (window.AUDIO && window.AUDIO.toggleMute) window.AUDIO.toggleMute();
-      syncMuteUI();
-    });
-  }
-  if ($("tut-codex")) {
-    $("tut-codex").addEventListener("click", () => {
-      if ($("rulesmodal")) $("rulesmodal").classList.add("on");
-    });
-  }
-  syncMuteUI();
-
-  // Zero-friction entry: 2 initials + portrait -> instant Soul Mark -> straight to #dashboard
-  $("issuebtn").addEventListener("click", async () => {
-    const fi = $("pfi").value.trim(), li = $("pli").value.trim();
-    if (!/^[a-z]$/i.test(fi) || !/^[a-z]$/i.test(li)) { banner("TWO LETTERS MAKE YOUR INITIALS"); return; }
-    try {
-      const p = await api("/mark", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fi, li, portrait: pick }) });
-      saveProfile(p);
-      gotoDashboard();
-    } catch (e) { banner(e.message.toUpperCase()); }
-  });
-  $("pli").addEventListener("keydown", (e) => { if (e.key === "Enter") $("issuebtn").click(); });
-
-  // Tucked-away Soul Mark restore flow
-  $("signinbtn").addEventListener("click", () => show("signin"));
-  $("signinback").addEventListener("click", () => { if (profile) gotoDashboard(); else gotoTerminus(); });
-  let found = null;
-  $("findbtn").addEventListener("click", async () => {
-    try {
-      found = await api("/mark?fi=" + encodeURIComponent($("sfi").value.trim())
-        + "&li=" + encodeURIComponent($("sli").value.trim())
-        + "&pid=" + encodeURIComponent($("spid").value.trim()));
-      faceCSS($("cface"), found.portrait, 64);
-      $("cmono").textContent = found.initials;
-      $("cpid").textContent = "MARK NO. " + found.pid;
-      show("confirm");
-    } catch (e) { banner(e.message.toUpperCase()); }
-  });
-  $("spid").addEventListener("keydown", (e) => { if (e.key === "Enter") $("findbtn").click(); });
-  $("confirmgo").addEventListener("click", () => { saveProfile(found); gotoDashboard(); });
-  $("confirmno").addEventListener("click", () => show("signin"));
-
-  // Dashboard Soul Mark reveal / copy / switch / inline edit
-  $("marktoggle").addEventListener("click", () => {
-    const on = $("markdrawer").classList.toggle("on");
-    $("editdrawer").classList.remove("on");
-    $("marktoggle").textContent = on ? "SOUL MARK · HIDE ▴" : "SOUL MARK · REVEAL ▾";
-  });
-  $("copybtn").addEventListener("click", () => {
-    if (!profile) return;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(profile.pid).catch(() => {});
+    if (window.OLMSheetsV2 && typeof window.OLMSheetsV2.mount === "function") {
+      // Pass null so OLMSheetsV2 creates #olm-sheets-root matching menus.css overlay selectors
+      // Single-sender rule: pass onDispatch ONLY (never pass send alongside onDispatch!)
+      window.OLMSheetsV2.mount(null, {
+        onDispatch: dispatchWire,
+        onCounter: handleExchangeCounter,
+        openTargetPicker: handleTargetPicker,
+        onClose: handleSheetClose
+      });
     }
-    $("copybtn").textContent = "COPIED";
-    setTimeout(() => { $("copybtn").textContent = "COPY"; }, 1400);
-  });
-  if ($("lcopybtn")) {
-    $("lcopybtn").addEventListener("click", () => {
-      const code = sceneCode || ($("lcode") && $("lcode").textContent) || "";
-      if (!code) return;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(code).catch(() => {});
+
+    if (window.TUTORIAL_COACH && typeof window.TUTORIAL_COACH.init === "function") {
+      window.TUTORIAL_COACH.init({
+        onAck: function (stepId, step) { dispatchWire({ type: "tutorial_ack", step_id: stepId, step: step }); },
+        onSkip: function () { dispatchWire({ type: "tutorial_skip" }); },
+        onExit: openLeaveMatchModal,
+        onComplete: function () { dispatchWire({ type: "tutorial_next" }); },
+        onCodex: function () { openSheet("codex", {}); }
+      });
+    }
+
+    if (window.OLMLayout && typeof window.OLMLayout.attachViewportSolver === "function") {
+      viewportSolver = window.OLMLayout.attachViewportSolver(appRoot, {
+        seatCount: 5,
+        installZoomGuards: true,
+        onLayout: function (geom) {
+          lastGeom = geom;
+          if (activeShell && typeof activeShell.relayout === "function" && geom && geom.viewport) {
+            // For live screen, activeShell.relayout() invokes onStageResize(geom) -> boardCtrl.resize() once
+            activeShell.relayout(geom.viewport.width, geom.viewport.height, geom);
+          } else if (boardCtrl && typeof boardCtrl.resize === "function" && geom && geom.stage) {
+            boardCtrl.resize(geom.stage.w, geom.stage.h, geom);
+          }
+        }
+      });
+    }
+
+    var readyPromise = (window.DecoArt && typeof window.DecoArt.ready === "function")
+      ? window.DecoArt.ready().catch(function () {})
+      : Promise.resolve();
+
+    readyPromise.then(function () {
+      var savedTable = getSavedTableCode();
+      if (pid && profile && savedTable) {
+        connect(savedTable, false);
+      } else if (pid && profile) {
+        gotoDashboard();
+      } else {
+        gotoLanding();
       }
-      $("lcopybtn").textContent = "COPIED";
-      setTimeout(() => { $("lcopybtn").textContent = "COPY"; }, 1400);
     });
   }
-  $("switchbtn").addEventListener("click", () => show("signin"));
 
-  $("editbtn").addEventListener("click", () => {
-    if (!profile) return;
-    const on = $("editdrawer").classList.toggle("on");
-    $("markdrawer").classList.remove("on");
-    if (on) {
-      const [fi, li] = parseInitials(profile.initials);
-      $("efi").value = fi; $("eli").value = li;
-      editPick = profile.portrait || 0;
-      $("egrid").querySelectorAll(".pcell").forEach((el, k) => el.classList.toggle("on", k === editPick));
-    }
-  });
-  $("editcancel").addEventListener("click", () => $("editdrawer").classList.remove("on"));
-  $("editsave").addEventListener("click", async () => {
-    const fi = $("efi").value.trim(), li = $("eli").value.trim();
-    if (!/^[a-z]$/i.test(fi) || !/^[a-z]$/i.test(li)) { banner("TWO LETTERS MAKE YOUR INITIALS"); return; }
-    try {
-      const p = await api("/mark", { method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pid, fi, li, portrait: editPick }) });
-      saveProfile(p);
-      gotoDashboard();
-      banner("SOUL MARK UPDATED");
-    } catch (e) {
-      if (e.code === "MARK_NOT_FOUND" || e.status === 404) {
-        try {
-          const p = await api("/mark", { method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ fi, li, portrait: editPick, pid }) });
-          saveProfile(p);
-          gotoDashboard();
-          banner("SOUL MARK UPDATED");
-          return;
-        } catch (e2) { banner(e2.message.toUpperCase()); return; }
-      }
-      banner(e.message.toUpperCase());
-    }
-  });
-
-  // Table open / join / lobby controls / leave / disband
-  $("nextbtn").addEventListener("click", () => returnToDashboard());
-  $("newcarbtn").addEventListener("click", () => connect("", true));
-  $("enterbtn").addEventListener("click", () => connect($("code").value, false));
-  $("code").addEventListener("keydown", (e) => { if (e.key === "Enter") connect($("code").value, false); });
-  $("readybtn").addEventListener("click", () => net && net.send({ type: "ready", on: !myReady }));
-  if ($("tutbtn")) {
-    $("tutbtn").addEventListener("click", () => net && net.send({ type: "tutorial_vote", want: !myTutorialVote }));
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
   }
-  if (window.TUTORIAL_COACH) {
-    window.TUTORIAL_COACH.init({
-      onAck: (step_id, step) => { if (net) net.send({ type: "tutorial_ack", step_id, step }); },
-      onSkip: () => { if (net) net.send({ type: "tutorial_skip" }); },
-      onExit: () => { if (!busy && curView && curView.winner == null) leaveMatchThread(); },
-      onComplete: () => { if (net) net.send({ type: "tutorial_next" }); },
-      onMute: () => { if (window.AUDIO && window.AUDIO.toggleMute) window.AUDIO.toggleMute(); syncMuteUI(); },
-      onCodex: () => { if ($("rulesmodal")) $("rulesmodal").classList.add("on"); },
-    });
-  }
-  if ($("rulesclose")) {
-    $("rulesclose").addEventListener("click", () => $("rulesmodal").classList.remove("on"));
-  }
-  document.addEventListener("click", (e) => {
-    if (e.target && e.target.closest && e.target.closest("button, .pcell") && window.AUDIO) {
-      if (e.target.closest("#global-mute, #tut-mute")) return;
-      window.AUDIO.click();
-    }
-  });
-  $("seatminus").addEventListener("click", () => net && net.send({ type: "seats", n: lobbySeats - 1 }));
-  $("seatplus").addEventListener("click", () => net && net.send({ type: "seats", n: lobbySeats + 1 }));
-  $("startbtn").addEventListener("click", () => {
-    if (!lobbyAllReady) { banner("NOT EVERYONE IS READY"); return; }
-    if (net) net.send({ type: "start" });
-  });
-  $("leavebtn").addEventListener("click", () => {
-    if (net) net.send({ type: "leave" });
-    else returnToDashboard();
-  });
-  $("disbandbtn").addEventListener("click", () => {
-    if (net) net.send({ type: "disband" });
-  });
-
-  // Chat sheet close & send
-  $("chatclose").addEventListener("click", () => $("chatsheet").classList.remove("on"));
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      if ($("chatsheet").classList.contains("on")) $("chatsheet").classList.remove("on");
-      if ($("rulesmodal") && $("rulesmodal").classList.contains("on")) $("rulesmodal").classList.remove("on");
-    }
-  });
-  const sendChat = () => {
-    const t = $("chatin").value.trim();
-    if (t && net) { net.send({ type: "chat", text: t }); $("chatin").value = ""; }
-  };
-  $("chatsend").addEventListener("click", sendChat);
-  $("chatin").addEventListener("keydown", (e) => { if (e.key === "Enter") sendChat(); });
-
-  // Zero-friction landing: active table auto-rejoins (create=false), returning soul lands on #dashboard
-  if (pid && profile && localStorage.mercy_table) connect(localStorage.mercy_table, false);
-  else if (pid && profile) gotoDashboard();
-  else gotoTerminus();
 })();
