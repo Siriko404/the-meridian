@@ -220,6 +220,8 @@
   var seenDragnetSeq = 0;
   var pendingEmptyInquest = null;
   var lastSheetGen = -1;
+  var lastSheetPhase = "";
+  var liveEventBarRows = [];
   var seizeInFlight = false;
   var seizeInFlightTimer = null;
   var seizeDismissedGen = -1;
@@ -231,16 +233,102 @@
   /* --------------------------------------------------------------------------
    * GLOBAL BANNER TOAST (0 AUDIO, 1-BIT MONOCHROME)
    * -------------------------------------------------------------------------- */
-  function banner(text, holdMs) {
+  function banner(text, holdMs, kind) {
     if (!bannerEl) bannerEl = $("banner");
     if (!bannerEl || !text) return;
+    var noticeKind = (kind === "private" || kind === "phase" || kind === "system") ? kind : "system";
+    bannerEl.setAttribute("data-notice-kind", noticeKind);
     bannerEl.textContent = String(text).toUpperCase();
+    bannerEl.classList.add("on");
     bannerEl.style.display = "block";
     if (bannerTimer) clearTimeout(bannerTimer);
     bannerTimer = setTimeout(function () {
-      if (bannerEl) bannerEl.style.display = "none";
+      if (bannerEl) {
+        bannerEl.classList.remove("on");
+        bannerEl.style.display = "none";
+      }
       bannerTimer = null;
-    }, holdMs || 2600);
+    }, holdMs || 2200);
+  }
+
+  function resolveRelicDisplayName(rawKey) {
+    var k = String(rawKey || "").trim();
+    if (!k) return "RELIC";
+    if (window.OLMCore && typeof window.OLMCore.resolveDisplayName === "function") {
+      try {
+        var resolved = window.OLMCore.resolveDisplayName(k);
+        if (resolved) return String(resolved).toUpperCase();
+      } catch (_) {}
+    }
+    var fallbackMap = {
+      MAGNET: "PURGE", SHAKEDOWN: "TOLL", GEIGER: "OMEN",
+      POISON: "VENOM", PASSPORT: "CHALICE", TERMS: "OATH",
+      WARRANT: "INQUEST", DRAGNET: "VISION", HANDLER: "SEIZE"
+    };
+    var up = k.toUpperCase();
+    return fallbackMap[up] || up;
+  }
+
+  var EVENT_BAR_BLOCKLIST = Object.freeze({
+    special: true, inquest_empty: true, searched: true,
+    trade_private: true, draw: true, tutorial_done: true,
+    self_blank_draw: true, reload: true, announce: true,
+    chamber_load: true, CHAMBER_LOAD: true,
+    VISION: true, INQUEST: true, SEIZE: true,
+    DRAGNET: true, WARRANT: true, HANDLER: true,
+    vision: true, inquest: true, seize: true,
+    dragnet: true, warrant: true, handler: true
+  });
+
+  function getEventBarLimit() {
+    var vw = (lastGeom && lastGeom.viewport && lastGeom.viewport.width) || (typeof window !== "undefined" ? window.innerWidth : 390);
+    return vw >= 768 ? 3 : 2;
+  }
+
+  function getLiveEventBarRows() {
+    var limit = getEventBarLimit();
+    if (liveEventBarRows.length > 0) {
+      return liveEventBarRows.slice(-limit);
+    }
+    if (!busy && window.OLMLedger && window.OLMLedger.ChronicleStore && typeof window.OLMLedger.ChronicleStore.getBarEntries === "function") {
+      try {
+        return window.OLMLedger.ChronicleStore.getBarEntries(limit) || [];
+      } catch (_) {}
+    }
+    return [];
+  }
+
+  function syncEventBarToChrome() {
+    if (!liveChrome || activeScreen !== "live" || typeof liveChrome.update !== "function") return;
+    liveChrome.update({ eventBarRows: getLiveEventBarRows() });
+  }
+
+  function commitPublicFeedItem(item, nextView) {
+    if (!item || typeof item !== "object") return;
+    var k = String(item.kind || item.type || "");
+    if (!k || EVENT_BAR_BLOCKLIST[k] || EVENT_BAR_BLOCKLIST[k.toLowerCase()]) return;
+    var actorStr = item.actor != null ? (typeof item.actor === "number" ? seatLabel(item.actor) : String(item.actor).toUpperCase()) : "";
+    var targetStr = item.target != null
+      ? (item.target === "SELF" ? "SELF" : (typeof item.target === "number" ? seatLabel(item.target) : String(item.target).toUpperCase()))
+      : "";
+    var v = nextView || curView || latestView;
+    var actorPl = (v && typeof item.actor === "number") ? findSeat(v, item.actor) : null;
+    var targetPl = (v && typeof item.target === "number") ? findSeat(v, item.target) : null;
+    var row = {
+      id: "ev-" + Date.now() + "-" + liveEventBarRows.length,
+      round: roundsSurvived || 1,
+      kind: k,
+      actor: actorStr,
+      actorTeam: actorPl ? normTeam(actorPl.team) : (item.actorTeam || null),
+      icon: item.icon || item.iconKey || k,
+      target: targetStr,
+      targetTeam: targetPl ? normTeam(targetPl.team) : (item.targetTeam || null),
+      delta: item.delta != null ? String(item.delta) : "",
+      lethal: Boolean(item.lethal)
+    };
+    liveEventBarRows.push(row);
+    if (liveEventBarRows.length > 24) liveEventBarRows.shift();
+    syncEventBarToChrome();
   }
 
   /* --------------------------------------------------------------------------
@@ -453,8 +541,9 @@
     if (!window.OLMSheetsV2) return;
     // Strict absent-scan guard for OMEN (w2_03 H2)
     if (menuId === "omen" && !(latestView && latestView.scan)) return;
-    if (latestView && typeof latestView.gen === "number") {
-      lastSheetGen = latestView.gen;
+    if (latestView) {
+      if (typeof latestView.gen === "number") lastSheetGen = latestView.gen;
+      lastSheetPhase = String(latestView.phase || "");
     }
     var st = buildSheetState(latestView || curView || {}, extraState);
     window.OLMSheetsV2.open(menuId, st, opts || {});
@@ -495,9 +584,42 @@
   /* --------------------------------------------------------------------------
    * LIVE CHROME SYNC (BAND 1..5)
    * -------------------------------------------------------------------------- */
+  function buildYouSeatState(v) {
+    if (!v || v.you == null) return null;
+    var pl = findSeat(v, v.you) || { id: v.you, team: "RED", cover: 3, alive: true };
+    var grace = pl.cover != null ? pl.cover : (pl.grace != null ? pl.grace : 3);
+    var isClaimed = Boolean(pl.alive === false || grace <= 0);
+    var nt = normTeam(pl.team);
+    var side = v.teams_active === false ? "ffa" : (nt === "BLUE" ? "sinner" : "saint");
+    var statuses = [];
+    if (!isClaimed) {
+      if (v.phase === "aiming" && v.current === v.you) statuses.push("AIMING");
+      if (pl.poisoned || pl.poison_by != null) statuses.push("BLEEDING");
+      if (Array.isArray(pl.immune_from) && pl.immune_from.length > 0) statuses.push("SWORN");
+      if (pl.shaken || pl.taxed) statuses.push("TAXED");
+    }
+    var rawPort = (portraits && portraits[v.you] != null) ? portraits[v.you] : (pl.portrait != null ? pl.portrait : (v.you % 12));
+    return {
+      id: v.you,
+      initials: seatLabel(v.you),
+      portrait: validPortrait(rawPort) ? rawPort : (v.you % 12),
+      side: side,
+      grace: isClaimed ? 0 : grace,
+      maxGrace: (window.THEME && window.THEME.MAX_COVER) || 5,
+      isActiveTurn: Boolean(v.current === v.you && v.winner == null && !isClaimed),
+      isClaimed: isClaimed,
+      isFading: Boolean(!isClaimed && grace >= 1 && grace <= 2),
+      isLethalTarget: false,
+      statuses: statuses,
+      pickLegal: false,
+      pickMode: null
+    };
+  }
+
   function buildLiveChromePatch(v) {
     if (!v) return null;
-    var isMyTurn = (v.current === v.you && !busy && v.winner == null && !v.hold);
+    var isYourMove = Boolean(v.you != null && v.current === v.you && v.winner == null);
+    var isMyTurn = (isYourMove && !busy && !v.hold);
     var secs = leftFn ? leftFn(Date.now()) : null;
     var phaseKey = String(v.phase || "talk").toLowerCase();
     var totalSecs = phaseKey === "talk" ? 60 : (phaseKey === "decision" ? 30 : (phaseKey === "aiming" ? 5 : 30));
@@ -526,11 +648,11 @@
       actionEnabled = true;
       actionLabel = "PAY TOLL";
       actionSub = "REQUIRED";
-    } else if (isMyTurn && (v.phase === "talk" || v.phase === "decision")) {
+    } else if (isMyTurn && (phaseKey === "talk" || phaseKey === "decision" || phaseKey === "aiming")) {
       actionEnabled = true;
       actionLabel = "YOUR MOVE";
-      actionSub = v.phase === "talk" ? "TALK · TRADE · PROCEED" : "SHOOT · CONVERT";
-    } else if (v.phase === "aiming") {
+      actionSub = phaseKey === "talk" ? "TALK · PASS TALK" : "SHOOT · CONVERT";
+    } else if (phaseKey === "aiming") {
       actionEnabled = false;
       actionLockedTag = "AIMING";
     }
@@ -555,7 +677,10 @@
     return {
       stageMode: "live", // CRITICAL: never pass `seats` array to renderLiveChrome or canvasSlotEl hides!
       seatCount: seatCount,
-      isMyTurn: v.current === v.you,
+      isMyTurn: isYourMove,
+      winner: v.winner != null ? v.winner : null,
+      youSeat: buildYouSeatState(v),
+      eventBarRows: getLiveEventBarRows(),
       activeInitials: shooterInit,
       tableCode: sceneCode,
       phase: String(v.phase || "TALK").toUpperCase(),
@@ -753,7 +878,7 @@
     wrap.appendChild(grid);
 
     var errEl = document.createElement("div");
-    errEl.style.cssText = "font-size:11px;color:#C8102E;text-align:center;min-height:14px;";
+    errEl.style.cssText = "font-size:11px;color:#FFFFFF;text-align:center;min-height:14px;";
     wrap.appendChild(errEl);
 
     openAuxModal("EDIT SOUL MARK", wrap, [
@@ -1001,6 +1126,7 @@
         net.send({ type: "chat", text: String(text).slice(0, 200) });
       },
       onWhispersToggle: function () {},
+      onEventBarClick: function () { openSheet("ledger", {}); },
       onStageResize: function (geom) {
         lastGeom = geom;
         if (boardCtrl && geom && geom.stage && typeof boardCtrl.resize === "function") {
@@ -1014,6 +1140,16 @@
       boardCtrl = window.SCENE.create(mountEl, {
         onSeatClick: function () {}
       });
+      if (typeof boardCtrl.setDockSelfRefs === "function" && liveChrome) {
+        boardCtrl.setDockSelfRefs({
+          reliquaryEl: typeof liveChrome.getYouReliquaryEl === "function" ? liveChrome.getYouReliquaryEl() : null,
+          portraitEl: typeof liveChrome.getYouPortraitEl === "function" ? liveChrome.getYouPortraitEl() : null,
+          pipsEl: typeof liveChrome.getYouPipsEl === "function" ? liveChrome.getYouPipsEl() : null,
+          badgesEl: typeof liveChrome.getYouBadgesEl === "function" ? liveChrome.getYouBadgesEl() : null,
+          fxOverlayCanvas: typeof liveChrome.getFxOverlayCanvas === "function" ? liveChrome.getFxOverlayCanvas() : null,
+          shellEl: liveChrome.el || liveChrome.root || null
+        });
+      }
       window.__scene = boardCtrl;
     }
 
@@ -1025,7 +1161,9 @@
 
     if (window.CHOREO && typeof window.CHOREO.bind === "function" && boardCtrl) {
       window.CHOREO.bind(boardCtrl, pacingQueue, {
-        onBanner: function (text, ms) { banner(text, ms); }
+        onBanner: function (text, ms, kind) { banner(text, ms, kind || "system"); },
+        onFeedItem: function (item, beat, nextView) { commitPublicFeedItem(item, nextView); },
+        onBeatStart: function () { syncEventBarToChrome(); }
       });
     }
 
@@ -1210,9 +1348,12 @@
           window.OLMSheetsV2.close("resolved", true);
         } else if (active.menuId === "omen" && !v.scan) {
           window.OLMSheetsV2.close("scan_cleared", true);
-        } else if (typeof v.gen === "number" && v.gen !== lastSheetGen) {
-          // Only rebuild open sheet when view.gen strictly changes (preserves Trade/Convert/Toll drafts!)
-          lastSheetGen = v.gen;
+        } else if (active.menuId === "yourMove" && v.current !== v.you && !canReactiveSeize(v)) {
+          window.OLMSheetsV2.close("turn_passed", true);
+        } else if ((typeof v.gen === "number" && v.gen !== lastSheetGen) || String(v.phase || "") !== lastSheetPhase) {
+          // Rebuild open sheet when view.gen or phase strictly changes (seamless Talk -> Action swap after CONFIRM PASS)
+          if (typeof v.gen === "number") lastSheetGen = v.gen;
+          lastSheetPhase = String(v.phase || "");
           window.OLMSheetsV2.update(buildSheetState(v));
         }
       }
@@ -1284,12 +1425,23 @@
                 pendingEmptyInquest = { target: e.target, message: e.message || "NO RELICS HELD" };
                 continue;
               }
+              if (e.type === "self_blank_draw") {
+                var sbMsg = e.received
+                  ? ("SELF-BLANK · +1 " + resolveRelicDisplayName(e.item))
+                  : "SELF-BLANK · VAULT FULL";
+                banner(sbMsg, 1800, "private");
+                continue;
+              }
               if (e.type === "searched") {
-                banner(e.taken ? ("A RELIC WAS TAKEN: " + e.taken) : "YOU WERE SEARCHED — NOTHING TAKEN");
+                banner(
+                  e.taken ? ("A RELIC WAS TAKEN · " + resolveRelicDisplayName(e.taken)) : "YOU WERE SEARCHED · NOTHING TAKEN",
+                  2200,
+                  "private"
+                );
                 continue;
               }
               if (e.type === "trade_private") {
-                banner(e.kind === "cancelled" ? "OFFER CANCELLED" : "OFFER DECLINED");
+                banner(e.kind === "cancelled" ? "OFFER CANCELLED" : "OFFER DECLINED", 2000, "private");
                 continue;
               }
               if (e.type === "announce") announceEv = e;
@@ -1298,7 +1450,16 @@
 
             if (playEvs.length > 0 && window.OLMSheetsV2 && window.OLMSheetsV2.isOpen()) {
               var activeM = window.OLMSheetsV2.getActiveMenu();
-              if (activeM && !activeM.mandatory) window.OLMSheetsV2.close("events");
+              var keepYourMoveOpen = Boolean(
+                activeM && activeM.menuId === "yourMove" &&
+                curView && curView.current === curView.you &&
+                (curView.phase === "decision" || curView.phase === "aiming") &&
+                playEvs.every(function (pe) {
+                  var pt = pe && String(pe.type || "").toLowerCase();
+                  return pt === "pass_talk" || pt === "trade_private" || pt === "skip";
+                })
+              );
+              if (activeM && !activeM.mandatory && !keepYourMoveOpen) window.OLMSheetsV2.close("events");
             }
 
             var p;
@@ -1369,6 +1530,8 @@
     seenDragnetSeq = 0;
     pendingEmptyInquest = null;
     lastSheetGen = -1;
+    lastSheetPhase = "";
+    liveEventBarRows = [];
     seizeInFlight = false;
     seizeDismissedGen = -1;
     dismissedOfferKey = "";
@@ -1623,11 +1786,8 @@
     if (document.hidden) {
       lastTickHiddenAt = Date.now();
     } else if (lastTickHiddenAt != null) {
-      var missed = Date.now() - lastTickHiddenAt;
       lastTickHiddenAt = null;
-      if (missed > 100 && pacingQueue && typeof pacingQueue.stepExact === "function") {
-        pacingQueue.stepExact(missed);
-      }
+      // Tab-resume pacing catch-up is owned exclusively by choreo.js (GR-16 / RT-04).
       tick();
     }
   });

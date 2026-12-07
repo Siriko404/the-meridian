@@ -3230,17 +3230,93 @@ var OLMCore = (function () {
    * Maps server view.events deltas into public editorial decrees.
    * Private events (trade_private, searched, inquest_empty, draw) are ignored.
    * -------------------------------------------------------------------------- */
-  function formatEventToDecree(ev, ctxInfo) {
+  var PUBLIC_RELIC_ALLOWLIST = Object.freeze({
+    PASSPORT: true,
+    TERMS: true,
+    MAGNET: true,
+    SHAKEDOWN: true,
+    POISON: true,
+    GEIGER: true
+  });
+
+  var SYMBOL_SVG_RECTS = Object.freeze({
+    SHOT_LIVE: [
+      [1, 6, 10, 2], [9, 4, 2, 6], [11, 5, 2, 4], [13, 6, 1, 2], [2, 4, 2, 2], [2, 8, 2, 2]
+    ],
+    BLANK: [
+      [2, 5, 8, 1], [2, 8, 8, 1], [2, 5, 1, 4], [9, 5, 1, 4], [11, 6, 2, 2]
+    ],
+    SELF_BLANK: [
+      [3, 2, 8, 2], [9, 4, 2, 5], [3, 9, 8, 2], [3, 5, 2, 4], [1, 5, 4, 2], [5, 5, 2, 2]
+    ],
+    CLAIMED: [
+      [3, 1, 8, 2], [2, 3, 10, 5], [4, 4, 2, 2], [8, 4, 2, 2], [4, 8, 6, 3], [4, 11, 2, 2], [8, 11, 2, 2]
+    ],
+    FINE_BURN: [
+      [6, 1, 2, 2], [4, 3, 6, 2], [2, 5, 10, 4], [4, 9, 6, 2], [6, 11, 2, 2], [6, 5, 2, 4]
+    ],
+    TRADE_SWAP: [
+      [2, 3, 8, 2], [8, 1, 2, 2], [10, 3, 2, 2], [8, 5, 2, 2],
+      [4, 9, 8, 2], [4, 7, 2, 2], [2, 9, 2, 2], [4, 11, 2, 2]
+    ],
+    CONVERT: [
+      [6, 1, 2, 12], [2, 3, 4, 8], [8, 3, 4, 2], [8, 9, 4, 2], [10, 5, 2, 4]
+    ],
+    SKIP: [
+      [2, 3, 2, 8], [4, 5, 2, 4], [6, 6, 2, 2], [9, 3, 2, 8]
+    ],
+    PASS_TALK: [
+      [2, 6, 8, 2], [8, 4, 2, 6], [10, 5, 2, 4]
+    ],
+    RELOAD: [
+      [5, 1, 4, 2], [2, 3, 10, 2], [2, 9, 10, 2], [5, 11, 4, 2], [2, 5, 2, 4], [10, 5, 2, 4]
+    ],
+    FFA: [
+      [2, 2, 2, 2], [4, 4, 2, 2], [6, 6, 2, 2], [8, 8, 2, 2], [10, 10, 2, 2],
+      [10, 2, 2, 2], [8, 4, 2, 2], [4, 8, 2, 2], [2, 10, 2, 2]
+    ],
+    SEALED: [
+      [4, 2, 6, 2], [4, 4, 2, 2], [8, 4, 2, 2], [2, 6, 10, 6], [6, 8, 2, 2]
+    ]
+  });
+
+  function build1BitSymbolSvg(name, color, docRef) {
+    var d = docRef || (typeof document !== "undefined" ? document : null);
+    if (!d || typeof d.createElementNS !== "function") return null;
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = d.createElementNS(ns, "svg");
+    svg.setAttribute("width", "14");
+    svg.setAttribute("height", "14");
+    svg.setAttribute("viewBox", "0 0 14 14");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "olm-sym-svg");
+    var rects = SYMBOL_SVG_RECTS[name] || SYMBOL_SVG_RECTS.RELOAD;
+    var fill = color || "#FFFFFF";
+    for (var i = 0; i < rects.length; i++) {
+      var r = d.createElementNS(ns, "rect");
+      r.setAttribute("x", String(rects[i][0]));
+      r.setAttribute("y", String(rects[i][1]));
+      r.setAttribute("width", String(rects[i][2]));
+      r.setAttribute("height", String(rects[i][3]));
+      r.setAttribute("fill", fill);
+      svg.appendChild(r);
+    }
+    return svg;
+  }
+
+  /**
+   * Strict fail-closed allowlist formatter -> normalized SymbolRow.
+   * Zero Rite rows (VISION/INQUEST/SEIZE/DRAGNET/WARRANT/HANDLER),
+   * zero persistent chamber counts, neutral public PURGE ("EJECT"),
+   * neutral public OMEN ("CAST"), zero self-blank/fine/trade item leaks.
+   */
+  function formatEventToSymbolRow(ev, ctxInfo) {
     if (!ev || typeof ev !== "object") return null;
     var core = getCore();
-    var roster = ctxInfo.roster || {};
-    var byId = ctxInfo.byId || {};
+    var ci = ctxInfo || {};
+    var roster = ci.roster || {};
+    var byId = ci.byId || {};
     var type = String(ev.type || "").toLowerCase();
-
-    // Never log private events into the public Ledger Chronicle
-    if (type === "trade_private" || type === "searched" || type === "inquest_empty" || type === "draw") {
-      return null;
-    }
 
     var actorId = ev.actor != null ? ev.actor : (ev.shooter != null ? ev.shooter : ev.from);
     var targetId = ev.target != null ? ev.target : ev.to;
@@ -3248,30 +3324,51 @@ var OLMCore = (function () {
     var targetInit = targetId != null ? resolveInitials(targetId, roster, byId) : "";
     var isSelf = actorId != null && targetId != null && String(actorId) === String(targetId);
     var targetLabel = isSelf ? "SELF" : targetInit;
-    var team = resolveTeam(actorId, byId, ev.team);
-    var decree = null;
+    var actorTeam = resolveTeam(actorId, byId, ev.team);
+    var targetTeam = targetId != null ? resolveTeam(targetId, byId, null) : null;
+
+    var icon = null;
+    var targetOut = "";
+    var delta = "";
+    var decree = "";
+    var kind = type;
     var lethal = false;
+    var barHidden = false;
 
     switch (type) {
       case "shot": {
         var bullet = String(ev.bullet || "").toUpperCase();
+        targetOut = targetLabel;
         if (bullet === "LIVE") {
           lethal = true;
-          decree = ev.killed
-            ? ("SHOT " + targetLabel + " · LIVE · " + targetInit + " CLAIMED")
-            : ("SHOT " + targetLabel + " · LIVE (−1 GRACE)");
+          kind = "shot_live";
+          icon = { kind: "svg", name: ev.killed ? "CLAIMED" : "SHOT_LIVE" };
+          delta = ev.killed ? "☠" : "−1♥";
+          decree = ev.killed ? ("SHOT " + targetLabel + " · CLAIMED") : ("SHOT " + targetLabel + " · −1 GRACE");
         } else {
           lethal = false;
-          decree = isSelf
-            ? "SHOT SELF · BLANK · BONUS TURN"
-            : ("SHOT " + targetLabel + " · BLANK");
+          kind = "shot_blank";
+          if (isSelf) {
+            // Strict zero-leak: never read ev.item / ev.drawn / ev.you on self-blank
+            icon = { kind: "svg", name: "SELF_BLANK" };
+            targetOut = "SELF";
+            delta = "+1↻";
+            decree = "SELF · +1↻";
+          } else {
+            icon = { kind: "svg", name: "BLANK" };
+            delta = "BLANK";
+            decree = "SHOT " + targetLabel + " · BLANK";
+          }
         }
         break;
       }
 
       case "tick": {
         lethal = true;
-        decree = "VENOM TICK · " + targetInit + " −1 GRACE" + (ev.killed ? " · CLAIMED" : "");
+        icon = { kind: "atlas", item: "POISON" };
+        targetOut = targetInit;
+        delta = ev.killed ? "☠" : "−1♥";
+        decree = "VENOM " + targetInit + " " + delta;
         break;
       }
 
@@ -3280,29 +3377,46 @@ var OLMCore = (function () {
         var deadId = ev.target != null ? ev.target : (ev.player != null ? ev.player : actorId);
         var deadInit = resolveInitials(deadId, roster, byId);
         actorInit = deadInit;
-        team = resolveTeam(deadId, byId, ev.team);
-        decree = deadInit + " CLAIMED · FOR THE FALLEN";
+        actorTeam = resolveTeam(deadId, byId, ev.team);
+        icon = { kind: "svg", name: "CLAIMED" };
+        targetOut = "";
+        delta = "☠";
+        decree = deadInit + " CLAIMED";
         break;
       }
 
       case "item": {
+        // Strict allowlist: ONLY the 6 public Relics; Rites / unknown IDs return null!
         var itemId = core.resolveEngineId(ev.item);
+        if (!PUBLIC_RELIC_ALLOWLIST[itemId]) {
+          return null;
+        }
+        icon = { kind: "atlas", item: itemId };
         if (itemId === "POISON") {
           lethal = true;
-          decree = "ARMED VENOM";
+          delta = "ARMED";
+          decree = "VENOM ARMED";
         } else if (itemId === "MAGNET") {
-          // FIX-L1: Never emit "CHAMBER" in persistent Ledger copy
-          decree = "CAST PURGE · ROUND EJECTED";
-        } else if (itemId === "SHAKEDOWN") {
-          decree = "CAST TOLL ON " + targetInit;
+          // Hard privacy lock: NEVER read ev.ejected, ev.bullet, ev.you, or ev.private
+          lethal = false;
+          delta = "EJECT";
+          decree = "PURGE · EJECT";
         } else if (itemId === "GEIGER") {
-          decree = "SCANNED OMEN";
+          // Hard privacy lock: NEVER read ev.scan, ev.live, ev.of, ev.allLive
+          lethal = false;
+          delta = "CAST";
+          decree = "OMEN · CAST";
+        } else if (itemId === "SHAKEDOWN") {
+          targetOut = targetInit;
+          delta = "TOLL";
+          decree = "TOLL " + targetInit;
         } else if (itemId === "PASSPORT") {
-          decree = "DRANK CHALICE (+1 GRACE)";
+          delta = "+1♥";
+          decree = "CHALICE +1♥";
         } else if (itemId === "TERMS") {
-          decree = "SWORE OATH ON " + targetInit;
-        } else {
-          decree = "USED " + core.resolveDisplayName(itemId);
+          targetOut = targetInit;
+          delta = "OATH";
+          decree = "OATH " + targetInit;
         }
         break;
       }
@@ -3310,67 +3424,251 @@ var OLMCore = (function () {
       case "flip": {
         var rawTeam = String(ev.to_team || ev.team || "").toUpperCase();
         var newSide = (rawTeam === "RED" || rawTeam === "SAINT" || rawTeam === "SAINTS") ? "SAINT" : "SINNER";
-        decree = "CONVERTED " + targetLabel + " TO " + newSide;
+        icon = { kind: "svg", name: "CONVERT" };
+        targetOut = targetLabel;
+        delta = "→" + newSide;
+        decree = "CONVERT " + targetLabel + " → " + newSide;
         break;
       }
 
       case "tax": {
         var tier = Number(ev.tier || 0);
-        if (tier === 6) decree = "PAID TOLL (6 · FULL)";
-        else if (tier === 4) decree = "PAID TOLL (4 · SHOOT)";
-        else decree = "SKIPPED TOLL";
+        icon = { kind: "atlas", item: "SHAKEDOWN" };
+        delta = tier === 6 ? "6P" : (tier === 4 ? "4P" : "SKIP");
+        decree = "TOLL " + delta;
         break;
       }
 
-      case "skip":
-        decree = "TURN SKIPPED";
+      case "skip": {
+        icon = { kind: "svg", name: "SKIP" };
+        delta = "SKIP";
+        decree = "SKIP";
         break;
+      }
 
-      case "fine":
-        decree = "TIMEOUT FINE · 1 RELIC BURNED";
+      case "pass_talk": {
+        icon = { kind: "svg", name: "PASS_TALK" };
+        delta = "→DECIDE";
+        decree = "PASS TALK";
         break;
+      }
+
+      case "fine": {
+        // Strict D14: zero item name
+        lethal = true;
+        icon = { kind: "svg", name: "FINE_BURN" };
+        delta = "−1◆";
+        decree = "FINED −1◆";
+        break;
+      }
 
       case "trade":
-        decree = "SETTLED EXCHANGE WITH " + targetInit;
+      case "gift": {
+        // Strict trade secrecy: zero item names
+        icon = { kind: "svg", name: "TRADE_SWAP" };
+        targetOut = targetInit;
+        delta = "⇄";
+        decree = "EXCHANGE " + targetInit;
         break;
+      }
 
       case "reload":
-      case "announce":
-        // FIX-L1: Strict zero-chamber-hint copy; never print total/live counts in persistent Ledger
+      case "announce": {
+        // Zero persistent chamber counts; excluded from Live Event Bar
         actorInit = "SYS";
-        team = "SYS";
-        decree = ev.after_kill || ev.caps_reset
-          ? "RELOAD · RELICS DEALT · CAPS RESET"
-          : "RELOAD · RELICS DEALT";
+        actorTeam = "SYS";
+        icon = { kind: "svg", name: "RELOAD" };
+        delta = formatRoundCode(ci.roundNo || 1);
+        decree = formatRoundCode(ci.roundNo || 1);
+        barHidden = true;
         break;
+      }
+
+      case "ffa": {
+        actorInit = "SYS";
+        actorTeam = "SYS";
+        icon = { kind: "svg", name: "FFA" };
+        delta = "FFA";
+        decree = "FREE FOR ALL";
+        break;
+      }
+
+      case "sealed": {
+        actorInit = "SYS";
+        actorTeam = "SYS";
+        icon = { kind: "svg", name: "SEALED" };
+        delta = "SEALED";
+        decree = "RELIC SEALED";
+        break;
+      }
 
       default:
+        // Strict fail-closed: all Rites (special, vision, inquest, seize, dragnet, warrant, handler),
+        // private notices (inquest_empty, searched, trade_private, self_blank_draw), draw, tutorial_done -> null
         return null;
     }
 
+    var rNo = ci.roundNo || 1;
+    var tStr = formatElapsedMMSS(ci.elapsedSecs || 0);
     return {
-      round: ctxInfo.roundNo,
-      time: formatElapsedMMSS(ctxInfo.elapsedSecs),
-      stamp: formatRoundCode(ctxInfo.roundNo) + " / " + formatElapsedMMSS(ctxInfo.elapsedSecs),
+      id: ci.eventKey || (formatRoundCode(rNo) + ":" + kind + ":" + actorInit + ":" + targetOut + ":" + delta),
+      round: rNo,
+      time: tStr,
+      stamp: formatRoundCode(rNo) + " / " + tStr,
+      kind: kind,
       actor: actorInit,
-      team: team,
-      kind: type === "shot" ? (lethal ? "shot_live" : "shot_blank") : type,
+      actorTeam: actorTeam,
+      team: actorTeam,
+      icon: icon,
+      target: targetOut,
+      targetTeam: targetTeam,
+      delta: delta,
       text: decree,
-      lethal: lethal
+      lethal: lethal,
+      barHidden: barHidden,
+      barEligible: !barHidden
     };
+  }
+
+  // Backward-compatible alias
+  var formatEventToDecree = formatEventToSymbolRow;
+
+  function buildMiniPlateEl(el, label, team) {
+    if (!label) return null;
+    if (team === "SYS" || label === "SYS") {
+      return el("span", { class: "olm-mini-plate olm-mini-plate--sys", text: "◆ SYS" });
+    }
+    if (label === "SELF") {
+      return el("span", { class: "olm-mini-plate olm-mini-plate--self", text: "SELF" });
+    }
+    if (team === "RED") {
+      return el("span", { class: "olm-mini-plate olm-mini-plate--saint", "data-team": "RED", text: label });
+    }
+    if (team === "BLUE") {
+      return el("span", { class: "olm-mini-plate olm-mini-plate--sinner", "data-team": "BLUE", text: label });
+    }
+    return el("span", { class: "olm-mini-plate", text: label });
+  }
+
+  /**
+   * Shared CS-Killfeed Symbol Row Renderer (used by both Live Event Bar & Ledger Chronicle).
+   * Renders strictly 1-bit [Stamp?] [Actor] [1-bit Icon] [Target?] [Delta].
+   */
+  function renderSymbolRow(entry, opts) {
+    var o = opts || {};
+    var core = getCore();
+    var el = core.el;
+    var mode = o.mode === "bar" ? "bar" : "chronicle";
+    var row = entry || {};
+    var isLethal = Boolean(row.lethal);
+
+    var classes = ["olm-sym-row", "olm-sym-row--" + mode];
+    if (mode === "chronicle") classes.push("olm-chronicle-row");
+    if (isLethal) {
+      classes.push("olm-sym-row--lethal");
+      if (mode === "chronicle") classes.push("olm-chronicle-row--lethal");
+    }
+
+    var children = [];
+    if (mode === "chronicle") {
+      children.push(el("span", { class: "olm-sym-row__stamp olm-chronicle-stamp", text: row.stamp || "R01 / 00:00" }));
+    }
+
+    var actorPlate = buildMiniPlateEl(el, row.actor || "SYS", row.actorTeam || row.team || "SYS");
+    children.push(el("span", { class: "olm-sym-row__actor olm-chronicle-actor" }, actorPlate ? [actorPlate] : []));
+
+    var iconWrap = el("span", { class: "olm-sym-row__icon", "aria-hidden": "true" });
+    var atlasItem = null;
+    var svgName = null;
+    if (row.icon && typeof row.icon === "object") {
+      if (row.icon.kind === "atlas" && row.icon.item) atlasItem = row.icon.item;
+      else if (row.icon.name) svgName = row.icon.name;
+    } else if (typeof row.icon === "string" && row.icon) {
+      var upIcon = row.icon.trim().toUpperCase();
+      var resolvedRelic = core.resolveEngineId ? core.resolveEngineId(upIcon) : upIcon;
+      if (PUBLIC_RELIC_ALLOWLIST[resolvedRelic]) {
+        atlasItem = resolvedRelic;
+      } else {
+        var aliasMap = {
+          FINE_STING: "FINE_BURN", FINE: "FINE_BURN",
+          SHOT_BLANK: "BLANK", SOUL_CLAIMED: "CLAIMED", ELIMINATION: "CLAIMED",
+          TRADE_EXCHANGE: "TRADE_SWAP", TRADE: "TRADE_SWAP", GIFT: "TRADE_SWAP",
+          FLIP: "CONVERT", TAX: "SHAKEDOWN", TICK: "POISON"
+        };
+        var mapped = aliasMap[upIcon] || upIcon;
+        if (PUBLIC_RELIC_ALLOWLIST[mapped]) atlasItem = mapped;
+        else svgName = SYMBOL_SVG_RECTS[mapped] ? mapped : "RELOAD";
+      }
+    }
+    if (atlasItem) {
+      iconWrap.appendChild(core.createIconEl(atlasItem, { size: 16, locked: false, className: "olm-sym-atlas-icon" }));
+    } else {
+      var svgNode = build1BitSymbolSvg(svgName || "RELOAD", isLethal ? "#C8102E" : "#FFFFFF", o.doc);
+      if (svgNode) iconWrap.appendChild(svgNode);
+    }
+    children.push(iconWrap);
+
+    if (row.target) {
+      var targetPlate = buildMiniPlateEl(el, row.target, row.targetTeam);
+      children.push(el("span", { class: "olm-sym-row__target" }, targetPlate ? [targetPlate] : []));
+    }
+
+    var deltaText = row.delta || row.text || "";
+    if (deltaText) {
+      children.push(el("span", {
+        class: isLethal ? "olm-sym-row__delta olm-sym-row__delta--lethal" : "olm-sym-row__delta",
+        text: deltaText
+      }));
+    }
+
+    return el("div", {
+      class: classes.join(" "),
+      "data-mode": mode,
+      "data-kind": row.kind || "",
+      "data-lethal": isLethal ? "true" : "false"
+    }, children);
   }
 
   var ChronicleStore = (function () {
     var entries = [];
+    var seenKeys = Object.create(null);
     var lastGen = -1;
     var roundNo = 1;
     var matchStartedAt = null;
+    var seqNo = 0;
 
     function reset() {
       entries = [];
+      seenKeys = Object.create(null);
       lastGen = -1;
       roundNo = 1;
       matchStartedAt = null;
+      seqNo = 0;
+    }
+
+    function pushRow(row, dedupKey) {
+      if (!row) return null;
+      if (dedupKey) {
+        if (seenKeys[dedupKey]) return null;
+        seenKeys[dedupKey] = true;
+      }
+      entries.unshift(row);
+      if (entries.length > 120) entries.length = 120;
+      return row;
+    }
+
+    function commitEvent(ev, ctxInfo) {
+      if (!ev || typeof ev !== "object") return null;
+      var ci = Object.assign({}, ctxInfo || {});
+      if (String(ev.type || "").toLowerCase() === "reload") {
+        roundNo += 1;
+      }
+      if (ci.roundNo == null) ci.roundNo = roundNo;
+      if (ci.elapsedSecs == null) ci.elapsedSecs = 0;
+      var dedupKey = ci.dedupKey || null;
+      if (!ci.eventKey) ci.eventKey = dedupKey || ("ev:" + (++seqNo));
+      var row = formatEventToSymbolRow(ev, ci);
+      return pushRow(row, dedupKey);
     }
 
     function ingest(view, roster) {
@@ -3389,24 +3687,31 @@ var OLMCore = (function () {
 
       for (var i = 0; i < events.length; i++) {
         var ev = events[i];
-        if (ev && String(ev.type || "").toLowerCase() === "reload") {
-          roundNo += 1;
-        }
-        var formatted = formatEventToDecree(ev, {
+        var dk = gen != null ? (String(gen) + ":" + String(i)) : null;
+        commitEvent(ev, {
           roundNo: roundNo,
           elapsedSecs: elapsed,
           roster: roster || view.roster || {},
-          byId: byId
+          byId: byId,
+          dedupKey: dk
         });
-        if (formatted) {
-          entries.unshift(formatted); // Newest first
-        }
       }
       return entries;
     }
 
     function getEntries() {
       return entries.slice();
+    }
+
+    function getBarEntries(limit) {
+      var cap = typeof limit === "number" && limit > 0 ? Math.floor(limit) : 3;
+      var out = [];
+      for (var i = 0; i < entries.length && out.length < cap; i++) {
+        var e = entries[i];
+        if (!e || e.barHidden || e.kind === "reload" || e.kind === "announce") continue;
+        out.push(e);
+      }
+      return out;
     }
 
     function getRound() {
@@ -3416,11 +3721,16 @@ var OLMCore = (function () {
     return {
       reset: reset,
       ingest: ingest,
+      commitEvent: commitEvent,
       getEntries: getEntries,
+      getBarEntries: getBarEntries,
       getRound: getRound,
-      formatEventToDecree: formatEventToDecree
+      formatEventToSymbolRow: formatEventToSymbolRow,
+      formatEventToDecree: formatEventToSymbolRow
     };
   })();
+
+  var FORBIDDEN_CHRONICLE_RE = /(VISION|INQUEST|SEIZE|DRAGNET|WARRANT|HANDLER|CHAMBER|DRUM|BULLET)|\d+\s*\/\s*\d+/i;
 
   /* --------------------------------------------------------------------------
    * Renderers for Chronicle, Vault & Table Limits, Rites Tally & Footer
@@ -3436,32 +3746,57 @@ var OLMCore = (function () {
       for (var i = 0; i < raw.length; i++) {
         var item = raw[i];
         if (!item) continue;
+        // If item is already a SymbolRow from ChronicleStore, keep it (with privacy guard)
+        if (item.icon && typeof item.icon === "object") {
+          var checkTxt = String(item.delta || "") + " " + String(item.text || "");
+          if (FORBIDDEN_CHRONICLE_RE.test(checkTxt)) continue;
+          normalized.push(item);
+          continue;
+        }
+        // Raw wire event inside chronicle array -> run through strict allowlist
+        if (item.type) {
+          var sym = formatEventToSymbolRow(item, {
+            roundNo: item.round != null ? item.round : 1,
+            elapsedSecs: 0,
+            roster: roster,
+            byId: byId
+          });
+          if (sym) normalized.push(sym);
+          continue;
+        }
+        // Legacy string entry -> sanitize against forbidden Rite/chamber patterns
+        var rawText = String(item.text || item.decree || "").toUpperCase();
+        if (!rawText || FORBIDDEN_CHRONICLE_RE.test(rawText)) continue;
         var rNo = item.round != null ? item.round : 1;
         var tStr = item.time != null ? String(item.time) : "00:00";
         var stamp = item.stamp ? String(item.stamp) : (formatRoundCode(rNo) + " / " + tStr);
         var actor = item.actor != null ? String(item.actor).toUpperCase() : "SYS";
         var team = resolveTeam(item.actorId != null ? item.actorId : null, byId, item.team || (actor === "SYS" ? "SYS" : null));
-        var text = String(item.text || item.decree || "").toUpperCase();
         var lethal = isLethalChronicleEntry(item);
         normalized.push({
           round: rNo,
           time: tStr,
           stamp: stamp,
+          kind: item.kind || "legacy",
           actor: actor,
+          actorTeam: team,
           team: team,
-          text: text,
+          icon: { kind: "svg", name: lethal ? "SHOT_LIVE" : "RELOAD" },
+          target: item.target || "",
+          targetTeam: item.targetTeam || null,
+          delta: item.delta || rawText,
+          text: rawText,
           lethal: lethal
         });
       }
       return normalized;
     }
 
-    // Fallback: format view.events directly if present without mutating global store unnecessarily
     if (view && Array.isArray(view.events) && view.events.length > 0) {
       var list = [];
       var r = (state && state.round) || (ctx && ctx.round) || 1;
       for (var j = 0; j < view.events.length; j++) {
-        var entry = formatEventToDecree(view.events[j], {
+        var entry = formatEventToSymbolRow(view.events[j], {
           roundNo: r,
           elapsedSecs: 0,
           roster: roster,
@@ -3486,7 +3821,7 @@ var OLMCore = (function () {
       el("span", { class: "olm-section-rubric__title", text: "THE CHRONICLE" }),
       el("span", {
         class: "olm-section-rubric__meta",
-        text: entries.length > 0 ? (entries.length + " DECREES · LATEST FIRST") : "LATEST FIRST"
+        text: entries.length > 0 ? (entries.length + " SYMBOLS · LATEST FIRST") : "LATEST FIRST"
       })
     ]));
 
@@ -3499,42 +3834,11 @@ var OLMCore = (function () {
     if (entries.length === 0) {
       listEl.appendChild(el("div", {
         class: "olm-chronicle-empty",
-        text: "AWAITING FIRST DECREE"
+        text: "AWAITING FIRST EVENT"
       }));
     } else {
       for (var i = 0; i < entries.length; i++) {
-        var row = entries[i];
-        var rowClasses = ["olm-chronicle-row"];
-        if (row.lethal) rowClasses.push("olm-chronicle-row--lethal");
-
-        var plateEl;
-        if (row.team === "SYS" || row.actor === "SYS" || !row.actor) {
-          plateEl = el("span", {
-            class: "olm-mini-plate olm-mini-plate--sys",
-            text: "◆ SYS"
-          });
-        } else if (row.team === "RED") {
-          plateEl = el("span", {
-            class: "olm-mini-plate olm-mini-plate--saint",
-            "data-team": "RED",
-            text: row.actor
-          });
-        } else {
-          plateEl = el("span", {
-            class: "olm-mini-plate olm-mini-plate--sinner",
-            "data-team": "BLUE",
-            text: row.actor
-          });
-        }
-
-        listEl.appendChild(el("div", {
-          class: rowClasses.join(" "),
-          "data-lethal": row.lethal ? "true" : "false"
-        }, [
-          el("span", { class: "olm-chronicle-stamp", text: row.stamp }),
-          el("span", { class: "olm-chronicle-actor" }, [plateEl]),
-          el("span", { class: "olm-chronicle-decree", text: row.text })
-        ]));
+        listEl.appendChild(renderSymbolRow(entries[i], { mode: "chronicle" }));
       }
     }
 
@@ -3831,6 +4135,8 @@ var OLMCore = (function () {
 
   return {
     renderLedger: renderLedger,
+    renderSymbolRow: renderSymbolRow,
+    formatEventToSymbolRow: formatEventToSymbolRow,
     ChronicleStore: ChronicleStore,
     computeFooterSummary: computeFooterSummary,
     isLethalChronicleEntry: isLethalChronicleEntry
@@ -3943,11 +4249,15 @@ var OLMCore = (function () {
   }
 
   function isTimerUrgent(phase, secs) {
-    // Bible §3.2 / GAP-10: Active DECISION, TAX, AIMING, or < 10s clocks ignite #C8102E crimson
+    // W2-04 BLOCKER-8: Talk is strictly 0% crimson; Action/Decision urgent in aiming or < 10s
     var ph = String(phase || "").toLowerCase();
-    if (ph === "decision" || ph === "tax" || ph === "aiming") return true;
+    if (ph === "talk") return false;
+    if (ph === "aiming") return true;
     return secs != null && secs < 10;
   }
+
+  // W2-04 BLOCKER-7: Persist Talk PASS confirmation across same-turn view.gen bumps
+  var _talkConfirmState = { key: null, armed: false };
 
   function totalRelicCount(hand) {
     if (!hand) return 0;
@@ -4212,16 +4522,46 @@ var OLMCore = (function () {
     if (!initialSubview) {
       initialSubview = (!isMyTurn && view.handler_available) ? "seize" : "root";
     }
+    var isTalkPhase = (phase === "talk");
+    var isActionPhase = (phase === "decision" || phase === "aiming");
+    var turnKey = String(view.you) + ":" + String(view.current) + ":" + (isTalkPhase ? "talk" : "other");
+    if (!isMyTurn || !isTalkPhase || _talkConfirmState.key !== turnKey) {
+      _talkConfirmState.key = turnKey;
+      _talkConfirmState.armed = false;
+    }
+
     var local = {
       subview: String(initialSubview).toLowerCase(),
       convertTargetId: ctx.convertTargetId != null ? ctx.convertTargetId : null,
-      convertSelected: {} // { MAGNET: 1, ... }
+      convertSelected: {}, // { MAGNET: 1, ... }
+      confirmPass: Boolean(_talkConfirmState.armed),
+      dispatched: false
     };
+
+    function dispatchOnce(action, meta) {
+      if (local.dispatched) return null;
+      local.dispatched = true;
+      _talkConfirmState.armed = false;
+      local.confirmPass = false;
+      return dispatchSemantic(core, ctx, action, meta, view);
+    }
 
     // Host wrapper so internal subview clicks re-render seamlessly in place
     var hostWrap = el("div", { class: "olm-yourmove-host" });
+    hostWrap.addEventListener("keydown", function (ev) {
+      if (ev && ev.key === "Escape" && local.confirmPass) {
+        ev.stopPropagation();
+        ev.preventDefault();
+        local.confirmPass = false;
+        _talkConfirmState.armed = false;
+        renderCurrent();
+      }
+    });
 
     function handleClose(reason) {
+      _talkConfirmState.armed = false;
+      local.confirmPass = false;
+      local.dispatched = false;
       dispatchSemantic(core, ctx, "close", { reason: reason || "user" }, view);
       if (typeof ctx.onClose === "function") {
         ctx.onClose(reason || "user");
@@ -4250,211 +4590,186 @@ var OLMCore = (function () {
     }
 
     /* ------------------------------------------------------------------------
-     * Stage A: ROOT ACTION DECK
+     * Stage A: PHASE-FILTERED ROOT ACTION DECK (R6)
+     *  - Talk: 0 SHOOT, 0 CONVERT, 0 .olm-locked; primary PASS TALK + inline confirm + legal TRADE
+     *  - Action (decision/aiming): ONLY legal SHOOT and legal CONVERT; 0 PASS/TRADE, 0 .olm-locked
      * ------------------------------------------------------------------------ */
     function renderRoot() {
       var heldCount = totalRelicCount(view.your_hand);
-      var riteCount = totalRiteCount(view.your_specials);
       var myPts = totalRelicPts(core, view.your_hand);
       var po = view.pending_offer || null;
       var hasOutgoingOffer = Boolean(po && po.from === view.you);
+      var deckPhaseAttr = !isMyTurn ? "waiting" : (isTalkPhase ? "talk" : "action");
 
-      var deck = el("div", { class: "olm-move-deck", "data-subview": "root" });
+      var deck = el("div", {
+        class: "olm-move-deck",
+        "data-subview": "root",
+        "data-phase": deckPhaseAttr
+      });
 
-      // 1. SHOOT (Crimson Lethal Framing)
-      var canShoot = isMyTurn && phase === "decision" && shootEntries.length > 0;
-      var forcedSelf = canShoot && shootEntries.length === 1 && shootEntries[0].target === view.you;
-      var shootSubText = canShoot
-        ? (forcedSelf
-            ? "NO LEGAL ENEMIES · FORCED SELF-SHOT (BONUS ON BLANK)"
-            : "SHOOT SELF (BONUS TURN ON BLANK) OR LIVING ENEMY")
-        : (phase === "talk"
-            ? "TALK PHASE — ADVANCE TO DECISION TO SHOOT"
-            : (isMyTurn ? "NO LEGAL SHOT AVAILABLE" : "OPPONENT TURN"));
+      if (isMyTurn && isTalkPhase) {
+        // 1. Primary PASS TALK <-> inline CONFIRM PASS / CANCEL (0% crimson, 0 WS on arm)
+        if (local.confirmPass) {
+          var confirmSub = "ENTER 30S DECISION PHASE" + (po ? " · EXPIRES PENDING OFFER" : "");
+          var confirmBox = el("div", {
+            class: "olm-move-confirm",
+            "data-confirm-pass": "true"
+          }, [
+            el("div", { class: "olm-move-confirm__copy" }, [
+              el("span", { class: "olm-move-confirm__title", text: "PASS TALKING PHASE" }),
+              el("span", { class: "olm-move-confirm__sub", text: confirmSub })
+            ]),
+            el("div", { class: "olm-move-confirm__actions" }, [
+              el("button", {
+                type: "button",
+                class: "olm-btn olm-btn--primary",
+                "data-action": "pass",
+                text: "CONFIRM PASS",
+                onClick: function () {
+                  dispatchOnce("pass", {});
+                }
+              }),
+              el("button", {
+                type: "button",
+                class: "olm-btn olm-btn--secondary",
+                "data-action": "pass-talk-cancel",
+                text: "CANCEL",
+                onClick: function () {
+                  local.confirmPass = false;
+                  _talkConfirmState.armed = false;
+                  renderCurrent();
+                }
+              })
+            ])
+          ]);
+          deck.appendChild(confirmBox);
+        } else {
+          var passArmSub = "END TALK EARLY · ENTER 30S DECISION" + (po ? " · EXPIRES PENDING OFFER" : "");
+          deck.appendChild(el("button", {
+            type: "button",
+            class: "olm-move-action olm-move-action--primary",
+            "data-action": "pass-talk-arm",
+            onClick: function () {
+              local.confirmPass = true;
+              _talkConfirmState.armed = true;
+              renderCurrent();
+            }
+          }, [
+            el("span", { class: "olm-move-action__copy" }, [
+              el("span", { class: "olm-move-action__title", text: "PASS TALK" }),
+              el("span", { class: "olm-move-action__sub", text: passArmSub })
+            ]),
+            el("span", { class: "olm-move-action__badge", text: "→ ACTION" })
+          ]));
+        }
 
-      var shootTitleChildren = [document.createTextNode("SHOOT")];
-      if (canShoot && view.poison_armed) {
-        shootTitleChildren.push(el("span", { class: "olm-move-venom-pill", text: "VENOM ARMED" }));
-      }
+        // 2. Legal Social Trade (strictly omitted when illegal — zero locked cards)
+        var canOfferTrade = Boolean(
+          !hasOutgoingOffer &&
+          !view.bonus &&
+          view.warrant_pick == null &&
+          view.teams_active !== false &&
+          livingAllies.length > 0
+        );
+        if (hasOutgoingOffer || canOfferTrade) {
+          var tradeTitle = hasOutgoingOffer ? "WITHDRAW OFFER" : "OFFER TRADE";
+          var tradeSub = hasOutgoingOffer
+            ? ("PENDING TO " + getSeatName(view, po.to) + " · CANCEL OFFER")
+            : "EXCHANGE RELICS WITH A LIVING ALLY";
+          var tradeBadge = hasOutgoingOffer ? "WITHDRAW" : "EXCHANGE ▸";
+          deck.appendChild(el("button", {
+            type: "button",
+            class: "olm-move-action",
+            "data-action": hasOutgoingOffer ? "withdraw-trade" : "open-exchange",
+            onClick: function () {
+              if (hasOutgoingOffer) {
+                dispatchOnce("withdraw_trade", {});
+              } else {
+                navigateToMenu(ctx, "exchange", {
+                  partnerId: livingAllies.length === 1 ? livingAllies[0].id : null
+                });
+              }
+            }
+          }, [
+            el("span", { class: "olm-move-action__copy" }, [
+              el("span", { class: "olm-move-action__title", text: tradeTitle }),
+              el("span", { class: "olm-move-action__sub", text: tradeSub })
+            ]),
+            el("span", { class: "olm-move-action__badge", text: tradeBadge })
+          ]));
+        }
+      } else if (isMyTurn && isActionPhase) {
+        // 1. Legal SHOOT (Crimson Lethal Framing)
+        if (shootEntries.length > 0) {
+          var forcedSelf = shootEntries.length === 1 && shootEntries[0].target === view.you;
+          var shootSubText = forcedSelf
+            ? "NO LEGAL ENEMIES · FORCED SELF-SHOT (BONUS + 1 RELIC ON BLANK)"
+            : "SHOOT SELF (BONUS TURN + 1 RELIC ON BLANK) OR LIVING ENEMY";
 
-      var shootBtn = el("button", {
-        type: "button",
-        class: canShoot ? "olm-move-action olm-move-action--lethal" : "olm-move-action olm-locked",
-        "data-action": "shoot-picker",
-        "data-locked": canShoot ? "false" : "true",
-        "aria-disabled": canShoot ? null : "true",
-        disabled: canShoot ? false : true,
-        onClick: canShoot ? function () { setSubview("shoot"); } : null
-      }, [
-        el("span", { class: "olm-move-action__copy" }, [
-          el("span", { class: "olm-move-action__title" }, shootTitleChildren),
-          el("span", { class: "olm-move-action__sub", text: shootSubText })
-        ]),
-        el("span", {
-          class: "olm-move-action__badge",
-          text: canShoot ? "CHOOSE ▸" : (phase === "talk" ? "DECIDE ONLY" : "LOCKED")
-        })
-      ]);
-      deck.appendChild(shootBtn);
-
-      // 2. CONVERT (FIX-P1: NEVER lock on !view.teams_active!)
-      var canConvert = isMyTurn && phase === "decision" && flipEntries.length > 0;
-      var minConvertCost = view.flipback_discount ? 4 : 5;
-      var convertLockReason = "INSUFFICIENT PTS";
-      if (!isMyTurn) {
-        convertLockReason = "OPPONENT TURN";
-      } else if (phase === "talk") {
-        convertLockReason = "DECISION PHASE ONLY";
-      } else if (taxSilent && myPts >= minConvertCost) {
-        convertLockReason = "SHOOT ONLY · TOLL";
-      }
-      var convertBadge = canConvert
-        ? (view.flipback_discount ? "4P SELF / 5P" : "5 PTS")
-        : convertLockReason;
-
-      var convertBtn = el("button", {
-        type: "button",
-        class: canConvert ? "olm-move-action" : "olm-move-action olm-locked",
-        "data-action": "convert-picker",
-        "data-locked": canConvert ? "false" : "true",
-        "aria-disabled": canConvert ? null : "true",
-        disabled: canConvert ? false : true,
-        onClick: canConvert ? function () { setSubview("convert"); } : null
-      }, [
-        el("span", { class: "olm-move-action__copy" }, [
-          el("span", { class: "olm-move-action__title", text: "CONVERT" }),
-          el("span", { class: "olm-move-action__sub", text: "FLIP ANY LIVING SOUL · SAINT ↔ SINNER" })
-        ]),
-        el("span", { class: "olm-move-action__badge", text: convertBadge })
-      ]);
-      deck.appendChild(convertBtn);
-
-      // 3. RELICS / RITES (Opens Menu 1: Sanctum)
-      var canSanctum = isMyTurn && (phase === "talk" || phase === "decision") && !taxSilent;
-      var sanctumLockReason = !isMyTurn
-        ? "OPPONENT TURN"
-        : (taxSilent ? "SHOOT ONLY · TOLL" : (phase === "tax" ? "PAY TOLL FIRST" : "LOCKED"));
-      var sanctumBtn = el("button", {
-        type: "button",
-        class: canSanctum ? "olm-move-action" : "olm-move-action olm-locked",
-        "data-action": "open-sanctum",
-        "data-locked": canSanctum ? "false" : "true",
-        "aria-disabled": canSanctum ? null : "true",
-        disabled: canSanctum ? false : true,
-        onClick: canSanctum ? function () { navigateToMenu(ctx, "sanctum"); } : null
-      }, [
-        el("span", { class: "olm-move-action__copy" }, [
-          el("span", { class: "olm-move-action__title", text: "RELICS / RITES" }),
-          el("span", { class: "olm-move-action__sub", text: "OPEN SANCTUM · USE RELICS OR CAST RITES" })
-        ]),
-        el("span", {
-          class: "olm-move-action__badge",
-          text: canSanctum ? (heldCount + "/8 · " + riteCount + " RITES") : sanctumLockReason
-        })
-      ]);
-      deck.appendChild(sanctumBtn);
-
-      // 4. OFFER TRADE / WITHDRAW OFFER (FIX-P3 complete guards)
-      var canTrade = false;
-      var tradeTitle = hasOutgoingOffer ? "WITHDRAW OFFER" : "OFFER TRADE";
-      var tradeSub = hasOutgoingOffer
-        ? ("PENDING TO " + getSeatName(view, po.to) + " · CANCEL OFFER")
-        : "EXCHANGE RELICS WITH A LIVING ALLY";
-      var tradeBadge = "EXCHANGE ▸";
-
-      if (hasOutgoingOffer) {
-        canTrade = true;
-        tradeBadge = "WITHDRAW";
-      } else if (!isMyTurn) {
-        tradeBadge = "OPPONENT TURN";
-      } else if (view.bonus) {
-        tradeBadge = "SILENT BONUS TURN";
-      } else if (phase !== "talk") {
-        tradeBadge = "TALK PHASE ONLY";
-      } else if (view.warrant_pick != null) {
-        tradeBadge = "RESOLVE INQUEST FIRST";
-      } else if (view.teams_active === false) {
-        tradeBadge = "FREE FOR ALL — NO ALLIES";
-      } else if (livingAllies.length === 0) {
-        tradeBadge = "NO LIVING ALLY";
-      } else {
-        canTrade = true;
-      }
-
-      var tradeBtn = el("button", {
-        type: "button",
-        class: canTrade ? "olm-move-action" : "olm-move-action olm-locked",
-        "data-action": hasOutgoingOffer ? "withdraw-trade" : "open-exchange",
-        "data-locked": canTrade ? "false" : "true",
-        "aria-disabled": canTrade ? null : "true",
-        disabled: canTrade ? false : true,
-        onClick: canTrade ? function () {
-          if (hasOutgoingOffer) {
-            dispatchSemantic(core, ctx, "withdraw_trade", {}, view);
-          } else {
-            navigateToMenu(ctx, "exchange", {
-              partnerId: livingAllies.length === 1 ? livingAllies[0].id : null
-            });
+          var shootTitleChildren = [document.createTextNode("SHOOT")];
+          if (view.poison_armed) {
+            shootTitleChildren.push(el("span", { class: "olm-move-venom-pill", text: "VENOM ARMED" }));
           }
-        } : null
-      }, [
-        el("span", { class: "olm-move-action__copy" }, [
-          el("span", { class: "olm-move-action__title", text: tradeTitle }),
-          el("span", { class: "olm-move-action__sub", text: tradeSub })
-        ]),
-        el("span", { class: "olm-move-action__badge", text: tradeBadge })
-      ]);
-      deck.appendChild(tradeBtn);
 
-      // 5. PASS (TALK -> DECISION only; locked in DECISION)
-      var canPass = isMyTurn && phase === "talk";
-      var passSub = canPass
-        ? ("END TALK EARLY · ENTER 30S DECISION" + (po ? " · EXPIRES PENDING OFFER" : ""))
-        : (phase === "decision" ? "NO PASS IN DECISION — MUST SHOOT" : "TALK PHASE ONLY");
-      var passBtn = el("button", {
-        type: "button",
-        class: canPass ? "olm-move-action olm-move-action--recessed" : "olm-move-action olm-locked",
-        "data-action": "pass",
-        "data-locked": canPass ? "false" : "true",
-        "aria-disabled": canPass ? null : "true",
-        disabled: canPass ? false : true,
-        onClick: canPass ? function () {
-          dispatchSemantic(core, ctx, "pass", {}, view);
-        } : null
-      }, [
-        el("span", { class: "olm-move-action__copy" }, [
-          el("span", { class: "olm-move-action__title", text: "PASS" }),
-          el("span", { class: "olm-move-action__sub", text: passSub })
-        ]),
-        el("span", {
-          class: "olm-move-action__badge",
-          text: canPass ? "→ DECIDE" : (phase === "decision" ? "MUST SHOOT" : "LOCKED")
-        })
-      ]);
-      deck.appendChild(passBtn);
+          deck.appendChild(el("button", {
+            type: "button",
+            class: "olm-move-action olm-move-action--lethal",
+            "data-action": "shoot-picker",
+            onClick: function () { setSubview("shoot"); }
+          }, [
+            el("span", { class: "olm-move-action__copy" }, [
+              el("span", { class: "olm-move-action__title" }, shootTitleChildren),
+              el("span", { class: "olm-move-action__sub", text: shootSubText })
+            ]),
+            el("span", { class: "olm-move-action__badge", text: "CHOOSE ▸" })
+          ]));
+        }
 
-      // Reactive SEIZE shortcut if opened off-turn while handler_available
-      if (!isMyTurn && view.handler_available) {
-        deck.insertBefore(el("button", {
-          type: "button",
-          class: "olm-move-action olm-move-action--lethal",
-          "data-action": "seize-picker",
-          onClick: function () { setSubview("seize"); }
-        }, [
-          el("span", { class: "olm-move-action__copy" }, [
-            el("span", { class: "olm-move-action__title", text: "SEIZE TRIGGER" }),
-            el("span", { class: "olm-move-action__sub", text: "SECRETLY RE-AIM ACTIVE SHOOTER'S SHOT" })
-          ]),
-          el("span", { class: "olm-move-action__badge", text: "SEIZE ▸" })
-        ]), deck.firstChild);
+        // 2. Legal CONVERT (W2-04 BLOCKER-6: strictly !taxSilent && flipEntries.length > 0; omitted otherwise)
+        if (!taxSilent && flipEntries.length > 0) {
+          var convertBadge = view.flipback_discount ? "4P SELF / 5P" : "5 PTS";
+          deck.appendChild(el("button", {
+            type: "button",
+            class: "olm-move-action",
+            "data-action": "convert-picker",
+            onClick: function () { setSubview("convert"); }
+          }, [
+            el("span", { class: "olm-move-action__copy" }, [
+              el("span", { class: "olm-move-action__title", text: "CONVERT" }),
+              el("span", { class: "olm-move-action__sub", text: "FLIP ANY LIVING SOUL · SAINT ↔ SINNER" })
+            ]),
+            el("span", { class: "olm-move-action__badge", text: convertBadge })
+          ]));
+        }
+      } else {
+        // Off-turn fallback (reactive SEIZE if available, else non-interactive waiting note; 0 locked buttons)
+        if (view.handler_available) {
+          deck.appendChild(el("button", {
+            type: "button",
+            class: "olm-move-action olm-move-action--lethal",
+            "data-action": "seize-picker",
+            onClick: function () { setSubview("seize"); }
+          }, [
+            el("span", { class: "olm-move-action__copy" }, [
+              el("span", { class: "olm-move-action__title", text: "SEIZE TRIGGER" }),
+              el("span", { class: "olm-move-action__sub", text: "SECRETLY RE-AIM ACTIVE SHOOTER'S SHOT" })
+            ]),
+            el("span", { class: "olm-move-action__badge", text: "SEIZE ▸" })
+          ]));
+        } else {
+          deck.appendChild(el("div", {
+            class: "olm-move-waiting",
+            text: "AWAITING " + getSeatName(view, view.current)
+          }));
+        }
       }
 
       var subtitle = isMyTurn
-        ? (phase === "talk"
-            ? "TALK PHASE · NEGOTIATE, INVOKE OR ADVANCE"
+        ? (isTalkPhase
+            ? "TALK PHASE · NEGOTIATE OR PASS TO ACTION"
             : (view.bonus
                 ? "SILENT BONUS TURN · CHOOSE YOUR VERDICT"
-                : (taxSilent ? "TOLL PAID (4 PTS) · SHOOT ONLY" : "DECISION PHASE · CHOOSE YOUR VERDICT")))
+                : (taxSilent ? "TOLL PAID (4 PTS) · SHOOT ONLY" : "ACTION PHASE · CHOOSE YOUR VERDICT")))
         : ("AWAITING " + getSeatName(view, view.current));
 
       return core.createShell({
@@ -4510,13 +4825,13 @@ var OLMCore = (function () {
         "data-locked": selfEntry ? "false" : "true",
         disabled: selfEntry ? false : true,
         onClick: selfEntry ? function () {
-          dispatchSemantic(core, ctx, "shoot", { target: view.you, i: selfEntry.i }, view);
+          dispatchOnce("shoot", { target: view.you, i: selfEntry.i });
         } : null
       }, [
         selfPortrait,
         el("div", { class: "olm-shoot-self-card__body" }, [
           el("span", { class: "olm-shoot-self-card__title", text: "SHOOT SELF" }),
-          el("span", { class: "olm-shoot-self-card__bonus", text: "BONUS TURN ON BLANK" }),
+          el("span", { class: "olm-shoot-self-card__bonus", text: "BONUS TURN + 1 RELIC ON BLANK" }),
           el("span", { class: "olm-shoot-self-card__risk", text: selfRiskText })
         ]),
         el("span", { class: "olm-shoot-self-card__cta", text: "FIRE ▸" })
@@ -4548,7 +4863,7 @@ var OLMCore = (function () {
             lethal: true,
             reason: entry ? null : resolveTargetReason("shoot", view, me, p, living.length),
             onSelect: function () {
-              dispatchSemantic(core, ctx, "shoot", { target: p.id, i: entry.i }, view);
+              dispatchOnce("shoot", { target: p.id, i: entry.i });
             }
           });
           grid.appendChild(card);
@@ -4560,7 +4875,7 @@ var OLMCore = (function () {
         id: "yourMove",
         className: "olm-sheet--move olm-sheet--shoot",
         title: "SHOOT · CHOOSE VERDICT",
-        subtitle: "LIVE: −1 GRACE · BLANK: TURN ENDS (SELF: BONUS TURN)",
+        subtitle: "LIVE: −1 GRACE · BLANK: TURN ENDS (SELF: BONUS TURN + 1 RELIC)",
         lethal: true,
         timerText: formatClock(secs),
         timerMeta: phaseLabel(phase),
@@ -6426,7 +6741,7 @@ var OLMMenus = (typeof OLMMenus !== "undefined" && OLMMenus) ? OLMMenus : {};
     {
       name: "BONUS TURN",
       meta: "30S · SILENT · CHAINS",
-      desc: "Earned by shooting yourself with a blank. Same rights as Decide (Relics, Rites, Convert, Shoot) with no chat or trades. Chains indefinitely on consecutive self-blanks."
+      desc: "Earned by shooting yourself with a blank — also privately draws 1 random Relic if your inventory has room (respecting 3/type and 8 total caps). Same rights as Decide (Relics, Rites, Convert, Shoot) with no chat or trades. Chains indefinitely on consecutive self-blanks."
     },
     {
       name: "AIMING & TIMEOUT",
@@ -6466,7 +6781,7 @@ var OLMMenus = (typeof OLMMenus !== "undefined" && OLMMenus) ? OLMMenus : {};
       buildHeading(core, "RELOAD = REDRAW & EXTRA TURNS"),
       buildProse(
         core,
-        "Each load uses symmetric 2d6 rolls (30%–70% live, shuffled into a hidden order) announced once at load and never updated afterward. Whenever it empties or a soul is claimed, a fresh load is dealt and every living soul draws 2 Relics (under 8 living) or 1 Relic (8 or more living). Shooting yourself with a blank earns a 30-second silent Bonus Turn. Claiming another soul grants a full extra turn, except when the kill reduces living souls from 3 to 2, or on a self-kill or Venom tick."
+        "Each load uses symmetric 2d6 rolls (30%–70% live, shuffled into a hidden order) announced once at load and never updated afterward. Whenever it empties or a soul is claimed, a fresh load is dealt and every living soul draws 2 Relics (under 8 living) or 1 Relic (8 or more living). Shooting yourself with a blank earns a 30-second silent Bonus Turn and privately draws 1 random Relic if your inventory has room (up to 3 per type and 8 total). Claiming another soul grants a full extra turn, except when the kill reduces living souls from 3 to 2, or on a self-kill or Venom tick."
       ),
       buildHeading(core, "INCOGNITO SEAT RECLAIM"),
       buildProse(

@@ -1,12 +1,14 @@
-/* ONE LAST MERCY — Unified Canvas2D BoardController (Phase 3 / W4-03).
+/* ONE LAST MERCY — Unified Canvas2D BoardController (Track 1 / Wave 3 W3-05).
  * Composes OLMBoardArt + OLMEyeVFX + OLMMicroFX + OLMLayout + DecoArt on ONE
- * integer-snapped <canvas> inside #olm-live-canvas-slot.
+ * integer-snapped <canvas> inside #olm-live-canvas-slot, plus optional full-shell
+ * #olm-live-fx-overlay for unclipped Layer 6 MicroFX over the bottom-left YOU Reliquary.
  *
  * Hard Invariants:
  *  - Classic UMD/IIFE (window.SCENE + module.exports), zero build step.
  *  - ZERO audio calls, strictly solid/dotted 1-bit rules, ZERO blur shadows, ZERO gradients.
  *  - ZERO warm/gold colors (strictly #000000, #FFFFFF, #444444, #666666, #888888, #C8102E danger-only).
  *  - ZERO persistent chamber hints; ZERO Rite Eye VFX (VISION/INQUEST/SEIZE strictly silent).
+ *  - ZERO array-index seat lookups; canonical String(seatId) anchorsById everywhere.
  */
 (function (root) {
   "use strict";
@@ -34,6 +36,8 @@
     GEIGER: "OMEN",
     OATH: "OATH",
     TERMS: "OATH",
+    FINE_STING: "FINE_STING",
+    FINE: "FINE_STING",
     CHAMBER_LOAD: "CHAMBER_LOAD",
     ANNOUNCE: "CHAMBER_LOAD",
     RELOAD: "CHAMBER_LOAD",
@@ -51,12 +55,24 @@
     WINNER: "WINNER_JUDGMENT"
   });
 
+  var DEFAULT_PHASE_MS = Object.freeze({
+    talk: 60000,
+    decision: 30000,
+    bonus: 30000,
+    tax: 30000,
+    aiming: 5000
+  });
+
   function toInt(v) {
     return Math.round(Number(v) || 0) | 0;
   }
 
   function clamp(v, lo, hi) {
     return v < lo ? lo : (v > hi ? hi : v);
+  }
+
+  function hasOwn(obj, key) {
+    return Boolean(obj && Object.prototype.hasOwnProperty.call(obj, key));
   }
 
   function shiftRect(r, dx, dy) {
@@ -71,19 +87,23 @@
     return out;
   }
 
-  function rotateOrderForLocal(order, youId) {
+  function rotateOrderForLocal(order, youId, excludeSelf) {
     if (!Array.isArray(order) || !order.length) return [];
     var idx = -1;
     if (youId != null) {
+      var targetKey = String(youId);
       for (var i = 0; i < order.length; i++) {
-        if (order[i] === youId || String(order[i]) === String(youId)) {
+        if (String(order[i]) === targetKey) {
           idx = i;
           break;
         }
       }
     }
-    if (idx <= 0) return order.slice();
-    return order.slice(idx).concat(order.slice(0, idx));
+    var rotated = idx <= 0 ? order.slice() : order.slice(idx).concat(order.slice(0, idx));
+    if (excludeSelf && idx >= 0 && rotated.length > 1) {
+      return rotated.slice(1);
+    }
+    return rotated;
   }
 
   function getGlobalModules(opts) {
@@ -109,16 +129,165 @@
     }
   }
 
+  function projectDomRectToCanvas(domEl, canvasRect, scaleX, scaleY) {
+    if (!domEl || typeof domEl.getBoundingClientRect !== "function" || !canvasRect) return null;
+    var r = domEl.getBoundingClientRect();
+    if (!r || (r.width <= 0 && r.height <= 0)) return null;
+    return {
+      x: toInt((r.left - canvasRect.left) * scaleX),
+      y: toInt((r.top - canvasRect.top) * scaleY),
+      w: Math.max(1, toInt(r.width * scaleX)),
+      h: Math.max(1, toInt(r.height * scaleY))
+    };
+  }
+
+  /**
+   * Build a canonical frozen SeatAnchor for the off-ring bottom-left DOM YOU Reliquary
+   * projected into stage-canvas integer coordinates (0px drift).
+   */
+  function buildYouDomAnchor(youId, domRefs, canvas, geom) {
+    if (youId == null || !domRefs || !domRefs.reliquaryEl || !canvas) return null;
+    if (typeof canvas.getBoundingClientRect !== "function") return null;
+    var canvasRect = canvas.getBoundingClientRect();
+    if (!canvasRect || canvasRect.width <= 0 || canvasRect.height <= 0) return null;
+
+    var scaleX = canvas.width / canvasRect.width;
+    var scaleY = canvas.height / canvasRect.height;
+
+    var fr = projectDomRectToCanvas(domRefs.reliquaryEl, canvasRect, scaleX, scaleY);
+    if (!fr) return null;
+    var pr = projectDomRectToCanvas(domRefs.portraitEl, canvasRect, scaleX, scaleY) || fr;
+    var pipR = projectDomRectToCanvas(domRefs.pipsEl, canvasRect, scaleX, scaleY);
+    var badR = projectDomRectToCanvas(domRefs.badgesEl, canvasRect, scaleX, scaleY);
+
+    var cx = toInt(fr.x + fr.w / 2);
+    var cy = toInt(fr.y + fr.h / 2);
+    var portCx = toInt(pr.x + pr.w / 2);
+    var portCy = toInt(pr.y + pr.h / 2);
+    var halfW = toInt(fr.w / 2);
+    var halfH = toInt(fr.h / 2);
+
+    var eyeCx = (geom && typeof geom.cx === "number") ? geom.cx : toInt(canvas.width / 2);
+    var eyeCy = (geom && typeof geom.cy === "number") ? geom.cy : toInt(canvas.height / 2);
+    var dx = eyeCx - portCx;
+    var dy = eyeCy - portCy;
+    var dist = Math.hypot(dx, dy);
+    var sightlineRoot;
+    if (dist > 1) {
+      var ux = dx / dist;
+      var uy = dy / dist;
+      var tx = Math.abs(ux) > 1e-6 ? ((fr.w / 2) + 4) / Math.abs(ux) : Infinity;
+      var ty = Math.abs(uy) > 1e-6 ? ((fr.h / 2) + 4) / Math.abs(uy) : Infinity;
+      var tEdge = Math.min(tx, ty);
+      sightlineRoot = Object.freeze({
+        x: toInt(cx + ux * tEdge),
+        y: toInt(cy + uy * tEdge)
+      });
+    } else {
+      sightlineRoot = Object.freeze({ x: cx, y: fr.y - 2 });
+    }
+
+    var pipCenters = [];
+    var pipAnchor = Object.freeze({
+      x: pipR ? pipR.x : fr.x,
+      y: pipR ? pipR.y : (fr.y + toInt(fr.h / 2)),
+      mode: "horizontal_dock"
+    });
+    if (pipR) {
+      var maxPips = 5;
+      var step = pipR.w / maxPips;
+      for (var pi = 0; pi < maxPips; pi++) {
+        var px = toInt(pipR.x + (pi + 0.5) * step);
+        var py = toInt(pipR.y + pipR.h / 2);
+        pipCenters.push(Object.freeze({
+          index: pi,
+          x: px,
+          y: py,
+          left: toInt(pipR.x + pi * step),
+          top: pipR.y,
+          w: Math.max(1, toInt(step)),
+          h: pipR.h
+        }));
+      }
+    }
+
+    var badgeSlots = [];
+    var badgeLeftAnchor = Object.freeze({
+      x: badR ? badR.x : fr.x,
+      y: badR ? badR.y : (fr.y + fr.h - 12),
+      pitch: 13
+    });
+    if (badR) {
+      for (var bi = 0; bi < 5; bi++) {
+        var bx = badR.x + bi * 13;
+        var by = badR.y;
+        badgeSlots.push(Object.freeze({
+          slot: bi,
+          rail: "dock",
+          x: bx,
+          y: by,
+          cx: bx + 5,
+          cy: by + 5,
+          w: 11,
+          h: 11
+        }));
+      }
+    }
+
+    var frameFrozen = Object.freeze({ x: fr.x, y: fr.y, w: fr.w, h: fr.h });
+    var flashFrozen = Object.freeze({ x: pr.x, y: pr.y, w: pr.w, h: pr.h });
+
+    return {
+      youDockRect: frameFrozen,
+      anchor: Object.freeze({
+        id: youId,
+        cx: cx,
+        cy: cy,
+        x: fr.x,
+        y: fr.y,
+        w: fr.w,
+        h: fr.h,
+        halfW: halfW,
+        halfH: halfH,
+        frameRect: frameFrozen,
+        portraitCenter: Object.freeze({ x: portCx, y: portCy }),
+        pipCenters: Object.freeze(pipCenters),
+        badgeSlots: Object.freeze(badgeSlots),
+        inDomDock: true,
+        isDockProjected: true,
+        center: Object.freeze({ x: cx, y: cy }),
+        crownApex: Object.freeze({ x: cx, y: fr.y }),
+        nameplateCenter: Object.freeze({ x: cx, y: fr.y + toInt(fr.h * 0.25) }),
+        pipAnchor: pipAnchor,
+        badgeLeftAnchor: badgeLeftAnchor,
+        badgeRightAnchor: badgeLeftAnchor,
+        calloutOrigin: Object.freeze({ x: cx, y: Math.min(fr.y - 4, canvas.height - 16) }),
+        claimedOrigin: Object.freeze({ x: portCx, y: portCy }),
+        sightlineRoot: sightlineRoot,
+        slashEndpoints: Object.freeze({
+          x0: pr.x + 1,
+          y0: pr.y + 1,
+          x1: pr.x + pr.w - 2,
+          y1: pr.y + pr.h - 2
+        }),
+        flashRect: flashFrozen,
+        recoilBounds: frameFrozen
+      })
+    };
+  }
+
   /**
    * Build unified stage-local geometry from OLMLayout (sole coordinate authority)
-   * aligned 1:1 with OLMBoardArt and OLMEyeVFX (0px drift, Seat 0 = South).
+   * aligned 1:1 with OLMBoardArt and OLMEyeVFX (0px drift).
    */
-  function buildUnifiedBoardGeom(BoardArt, stageW, stageH, sanctumGeom, seatOrder, seatCountFallback) {
+  function buildUnifiedBoardGeom(BoardArt, stageW, stageH, sanctumGeom, seatOrder, seatCountFallback, geomFlags) {
+    var flags = geomFlags || {};
+    var excludeSelf = Boolean(flags.excludeSelf);
     var W = Math.max(240, toInt(stageW || (sanctumGeom && sanctumGeom.stage && sanctumGeom.stage.w) || 390));
     var H = Math.max(240, toInt(stageH || (sanctumGeom && sanctumGeom.stage && sanctumGeom.stage.h) || 560));
     var n = (Array.isArray(seatOrder) && seatOrder.length >= 2)
       ? seatOrder.length
-      : Math.max(2, Math.min(12, toInt(seatCountFallback || (sanctumGeom && sanctumGeom.seatCount) || 5)));
+      : Math.max(2, Math.min(12, toInt(seatCountFallback || (sanctumGeom && sanctumGeom.ringSeatCount) || (sanctumGeom && sanctumGeom.seatCount) || 5)));
 
     var isDesktop = sanctumGeom && sanctumGeom.viewport
       ? (sanctumGeom.viewport.mode !== "mobile")
@@ -133,7 +302,7 @@
       : toInt(W / 2);
     var cy = (sanctumGeom && sanctumGeom.eye && typeof sanctumGeom.eye.cy === "number")
       ? toInt(sanctumGeom.eye.cy - stageY)
-      : toInt(H * 0.46);
+      : toInt(H * (excludeSelf ? 0.52 : 0.46));
 
     var ringRx = (sanctumGeom && sanctumGeom.ring && sanctumGeom.ring.rx)
       ? toInt(sanctumGeom.ring.rx)
@@ -159,13 +328,13 @@
     if (!BoardArt || typeof BoardArt.computeTableGeometry !== "function") {
       return {
         width: W, height: H, cx: cx, cy: cy, ringRx: ringRx, ringRy: ringRy,
-        eyeRx: eyeRx, eyeRy: eyeRy, seats: []
+        eyeRx: eyeRx, eyeRy: eyeRy, excludeSelf: excludeSelf, seats: []
       };
     }
 
-    // Probe table geometry first to obtain exact proscenium frame & full seat extents
     var probe = BoardArt.computeTableGeometry(W, H, n, {
       mode: isDesktop ? "desktop" : "mobile",
+      excludeSelf: excludeSelf,
       topSafeY: 8,
       bottomSafeY: H - 8,
       cx: cx,
@@ -179,7 +348,6 @@
       order: Array.isArray(seatOrder) && seatOrder.length === n ? seatOrder : undefined
     });
 
-    // Compute strict proscenium safe interior (clears inner rail + cardinal diamond notches)
     var fr = probe.frame || { x: 6, y: 6, w: W - 12, h: H - 12 };
     var innerOff = probe.innerOff != null ? probe.innerOff : (isDesktop ? 5 : 3);
     var safeMargin = isDesktop ? 8 : 6;
@@ -188,7 +356,6 @@
     var inT = toInt(fr.y + innerOff + safeMargin);
     var inB = toInt(fr.y + fr.h - innerOff - safeMargin);
 
-    // Measure worst-case asymmetric seat footprint (frame + active brackets + diadem + nameplate + pips)
     var leftExt = 28, rightExt = 28, topExt = 36, botExt = 48;
     if (probe.seats && probe.seats.length > 0) {
       var s0 = probe.seats[0];
@@ -207,7 +374,6 @@
       botExt = Math.max(32, toInt(Math.max(ab0.y + ab0.h, fr0.y + fr0.h, np0.y + np0.h, pbY1) - s0.cy));
     }
 
-    // Safe center bounds: shifts cy upward so bottom nameplate + bottom-rail pips never clip
     var minCx = inL + leftExt;
     var maxCx = inR - rightExt;
     var minCy = inT + topExt;
@@ -223,9 +389,9 @@
     var clampedRx = Math.min(ringRx, maxRingRx);
     var clampedRy = Math.min(ringRy, maxRingRy);
 
-    // Rebuild final table geometry centered on (safeCx, safeCy) with clamped proscenium-safe radii
     var geom = BoardArt.computeTableGeometry(W, H, n, {
       mode: isDesktop ? "desktop" : "mobile",
+      excludeSelf: excludeSelf,
       topSafeY: inT,
       bottomSafeY: inB,
       cx: safeCx,
@@ -238,8 +404,8 @@
       pipMode: pipMode,
       order: Array.isArray(seatOrder) && seatOrder.length === n ? seatOrder : undefined
     });
+    geom.excludeSelf = excludeSelf;
 
-    // Affinely map OLMLayout superellipse seats (Slot 0 = South) into proscenium-safe ring
     var layoutSeats = (sanctumGeom && Array.isArray(sanctumGeom.seats) && sanctumGeom.seats.length === n)
       ? sanctumGeom.seats
       : null;
@@ -251,6 +417,7 @@
     var origRy = Math.max(1, ringRy);
     var sxFactor = clampedRx / origRx;
     var syFactor = clampedRy / origRy;
+    var southGapRad = excludeSelf ? (n <= 5 ? 0.56 : (n <= 7 ? 0.42 : 0.30)) : 0;
 
     for (var i = 0; i < geom.seats.length; i++) {
       var gs = geom.seats[i];
@@ -260,14 +427,19 @@
         var ly = layoutSeats[i].cy - stageY;
         targetSx = toInt(safeCx + (lx - origCx) * sxFactor);
         targetSy = toInt(safeCy + (ly - origCy) * syFactor);
+      } else if (excludeSelf) {
+        var tStart = Math.PI / 2 + southGapRad;
+        var tSpan = 2 * Math.PI - 2 * southGapRad;
+        var frac = n <= 1 ? 0.5 : (i / (n - 1));
+        var openAng = tStart + tSpan * frac;
+        targetSx = toInt(safeCx + clampedRx * Math.cos(openAng));
+        targetSy = toInt(safeCy + clampedRy * Math.sin(openAng));
       } else {
-        // Fallback: Seat 0 at South (+PI/2), clockwise
         var ang = Math.PI / 2 + i * ((Math.PI * 2) / n);
         targetSx = toInt(safeCx + clampedRx * Math.cos(ang));
         targetSy = toInt(safeCy + clampedRy * Math.sin(ang));
       }
 
-      // Hard clamp every seat center inside the proscenium-safe center box
       targetSx = clamp(targetSx, minCx, maxCx);
       targetSy = clamp(targetSy, minCy, maxCy);
 
@@ -278,7 +450,10 @@
         gs.cy = targetSy;
         if (typeof gs.x === "number") gs.x = toInt(gs.x + dx);
         if (typeof gs.y === "number") gs.y = toInt(gs.y + dy);
+        if (typeof gs.frameX === "number") gs.frameX = toInt(gs.frameX + dx);
+        if (typeof gs.frameY === "number") gs.frameY = toInt(gs.frameY + dy);
         gs.angleRad = Math.atan2(targetSy - safeCy, targetSx - safeCx);
+        gs.angle = gs.angleRad;
         gs.frameRect = shiftRect(gs.frameRect, dx, dy);
         gs.wellRect = shiftRect(gs.wellRect, dx, dy);
         gs.portraitRect = shiftRect(gs.portraitRect, dx, dy);
@@ -288,6 +463,13 @@
         gs.pipBox = shiftRect(gs.pipBox, dx, dy);
         gs.badgeBox = shiftRect(gs.badgeBox, dx, dy);
         gs.outerBbox = shiftRect(gs.outerBbox, dx, dy);
+        gs.outerRect = gs.outerBbox;
+        gs.bbox = gs.outerBbox;
+        if (Array.isArray(gs.subBoxes)) {
+          for (var sb = 0; sb < gs.subBoxes.length; sb++) {
+            gs.subBoxes[sb] = shiftRect(gs.subBoxes[sb], dx, dy);
+          }
+        }
       }
       if (Array.isArray(seatOrder) && seatOrder.length === n) {
         gs.id = seatOrder[i];
@@ -310,6 +492,7 @@
     var EyeVFX = mods.EyeVFX;
     var MicroFX = mods.MicroFX;
     var DecoArt = mods.DecoArt;
+    var Layout = mods.Layout;
     var Theme = mods.Theme;
 
     var doc = mountEl.ownerDocument || (typeof document !== "undefined" ? document : null);
@@ -325,21 +508,38 @@
     canvas.style.touchAction = "manipulation";
     canvas.style.userSelect = "none";
 
-    // Clear mount slot and append single unified canvas
     while (mountEl.firstChild) mountEl.removeChild(mountEl.firstChild);
     mountEl.appendChild(canvas);
 
     var ctx = canvas.getContext("2d");
     if (ctx) ctx.imageSmoothingEnabled = false;
 
-    // Proxy context for OLMEyeVFX: suppresses drawCathedralStage full-canvas ABYSS wipe
-    // so OLMBoardArt Layer 0 (Sanctum Table) survives intact on the shared canvas.
+    // Expanded proxy context for OLMEyeVFX: suppresses full-canvas ABYSS wipe on Layer 1
+    // while forwarding all state/transform/text calls required by Layer 5B rituals & plugins.
     var eyeCtxProxy = {
       get canvas() { return canvas; },
       get fillStyle() { return ctx ? ctx.fillStyle : PAL.ABYSS; },
       set fillStyle(v) { if (ctx) ctx.fillStyle = v; },
+      get strokeStyle() { return ctx ? ctx.strokeStyle : PAL.STARK; },
+      set strokeStyle(v) { if (ctx) ctx.strokeStyle = v; },
+      get lineWidth() { return ctx ? ctx.lineWidth : 1; },
+      set lineWidth(v) { if (ctx) ctx.lineWidth = v; },
+      get globalAlpha() { return ctx ? ctx.globalAlpha : 1; },
+      set globalAlpha(v) { if (ctx) ctx.globalAlpha = v; },
+      get globalCompositeOperation() { return ctx ? ctx.globalCompositeOperation : "source-over"; },
+      set globalCompositeOperation(v) { if (ctx) ctx.globalCompositeOperation = v; },
+      get font() { return ctx ? ctx.font : "11px monospace"; },
+      set font(v) { if (ctx) ctx.font = v; },
+      get textAlign() { return ctx ? ctx.textAlign : "left"; },
+      set textAlign(v) { if (ctx) ctx.textAlign = v; },
+      get textBaseline() { return ctx ? ctx.textBaseline : "alphabetic"; },
+      set textBaseline(v) { if (ctx) ctx.textBaseline = v; },
       get imageSmoothingEnabled() { return false; },
       set imageSmoothingEnabled(_) { if (ctx) ctx.imageSmoothingEnabled = false; },
+      save: function () { if (ctx) ctx.save(); },
+      restore: function () { if (ctx) ctx.restore(); },
+      translate: function (x, y) { if (ctx) ctx.translate(x, y); },
+      scale: function (sx, sy) { if (ctx) ctx.scale(sx, sy); },
       fillRect: function (x, y, w, h) {
         if (!ctx) return;
         if (x === 0 && y === 0 && w === canvas.width && h === canvas.height &&
@@ -348,6 +548,19 @@
         }
         ctx.fillRect(x, y, w, h);
       },
+      strokeRect: function () { return ctx && ctx.strokeRect && ctx.strokeRect.apply(ctx, arguments); },
+      beginPath: function () { return ctx && ctx.beginPath && ctx.beginPath.apply(ctx, arguments); },
+      closePath: function () { return ctx && ctx.closePath && ctx.closePath.apply(ctx, arguments); },
+      moveTo: function () { return ctx && ctx.moveTo && ctx.moveTo.apply(ctx, arguments); },
+      lineTo: function () { return ctx && ctx.lineTo && ctx.lineTo.apply(ctx, arguments); },
+      stroke: function () { return ctx && ctx.stroke && ctx.stroke.apply(ctx, arguments); },
+      fill: function () { return ctx && ctx.fill && ctx.fill.apply(ctx, arguments); },
+      arc: function () { return ctx && ctx.arc && ctx.arc.apply(ctx, arguments); },
+      rect: function () { return ctx && ctx.rect && ctx.rect.apply(ctx, arguments); },
+      clip: function () { return ctx && ctx.clip && ctx.clip.apply(ctx, arguments); },
+      measureText: function () { return ctx && ctx.measureText ? ctx.measureText.apply(ctx, arguments) : { width: 0 }; },
+      setLineDash: function () { return ctx && ctx.setLineDash && ctx.setLineDash.apply(ctx, arguments); },
+      fillText: function () { return ctx && ctx.fillText && ctx.fillText.apply(ctx, arguments); },
       drawImage: function () { return ctx && ctx.drawImage.apply(ctx, arguments); },
       putImageData: function () { return ctx && ctx.putImageData.apply(ctx, arguments); },
       createImageData: function () { return ctx && ctx.createImageData.apply(ctx, arguments); },
@@ -369,19 +582,39 @@
     var curPortraits = null;
     var portraitImage = null;
     var lastBoardResult = null;
-    var activeCallouts = Object.create(null); // seatId -> { text, kind, expiresAt }
+    var activeCallouts = Object.create(null); // String(seatId) -> { text, kind, expiresAt }
     var activePick = null; // { mode, legalSet, allowAimGaze, hoverId, label, resolve }
     var holdState = null;  // { holdObj, coldVote, onReadyToggle, secs, readyRect }
     var tutorialMode = false;
     var rafId = null;
     var lastFrameTs = 0;
 
-    // Initialize MicroFX engine
+    // Live phase timer & eye context state (synced every frame for heartbeat & gaze lock)
+    var phaseDeadlineLocalMs = null;
+    var phaseTotalMs = DEFAULT_PHASE_MS.talk;
+    var frozenRemainingMs = null;
+    var activeSpeakerSeat = null;
+    var lastEyeContextSnapshot = null;
+
+    // Bottom-left YOU Reliquary DOM refs + full-shell FX overlay state
+    var dockSelfRefs = {
+      reliquaryEl: opts.youReliquaryEl || null,
+      portraitEl: opts.youPortraitEl || null,
+      pipsEl: opts.youPipsEl || null,
+      badgesEl: opts.youBadgesEl || null,
+      fxOverlayCanvas: opts.fxOverlayCanvas || null,
+      shellEl: opts.shellEl || null
+    };
+    var dockResizeObserver = null;
+    var lastYouDockRect = null;
+    var lastYouAnchor = null;
+    var fxOverlayDirty = false;
+    var youPickCleanup = null;
+
     var microFx = (MicroFX && typeof MicroFX.createEngine === "function")
       ? MicroFX.createEngine({ reducedMotion: isReducedMotion() })
       : null;
 
-    // Initialize EyeVFX rig (showStage: false; proxy suppresses full-canvas clear)
     var eyeRig = (EyeVFX && typeof EyeVFX.createEyeRig === "function")
       ? EyeVFX.createEyeRig(eyeCtxProxy, {
           showStage: false,
@@ -396,7 +629,55 @@
         })
       : null;
 
-    // Resolve DecoArt portrait atlas asynchronously and repaint immediately when ready
+    function resolveDockRefs() {
+      if (doc && typeof doc.getElementById === "function") {
+        if (!dockSelfRefs.reliquaryEl || dockSelfRefs.reliquaryEl.isConnected === false) {
+          dockSelfRefs.reliquaryEl = doc.getElementById("olm-you-reliquary") || null;
+        }
+        if (!dockSelfRefs.portraitEl || dockSelfRefs.portraitEl.isConnected === false) {
+          dockSelfRefs.portraitEl = doc.getElementById("olm-you-portrait") || null;
+        }
+        if (!dockSelfRefs.pipsEl || dockSelfRefs.pipsEl.isConnected === false) {
+          dockSelfRefs.pipsEl = doc.getElementById("olm-you-grace-pips") || null;
+        }
+        if (!dockSelfRefs.badgesEl || dockSelfRefs.badgesEl.isConnected === false) {
+          dockSelfRefs.badgesEl = doc.getElementById("olm-you-badges") || null;
+        }
+        if (!dockSelfRefs.fxOverlayCanvas || dockSelfRefs.fxOverlayCanvas.isConnected === false) {
+          dockSelfRefs.fxOverlayCanvas = doc.getElementById("olm-live-fx-overlay") || null;
+        }
+        if (!dockSelfRefs.shellEl || dockSelfRefs.shellEl.isConnected === false) {
+          dockSelfRefs.shellEl = doc.getElementById("olm-live-shell") || null;
+        }
+      }
+      return dockSelfRefs;
+    }
+
+    function isDomYouActive() {
+      if (opts.excludeSelf === false) return false;
+      if (!curView || curView.you == null) return false;
+      var refs = resolveDockRefs();
+      return Boolean(refs.reliquaryEl);
+    }
+
+    function refreshYouDockProjection() {
+      if (!isDomYouActive()) {
+        lastYouDockRect = null;
+        lastYouAnchor = null;
+        return null;
+      }
+      var refs = resolveDockRefs();
+      var proj = buildYouDomAnchor(curView.you, refs, canvas, unifiedGeom);
+      if (proj) {
+        lastYouDockRect = proj.youDockRect;
+        lastYouAnchor = proj.anchor;
+      } else {
+        lastYouDockRect = null;
+        lastYouAnchor = null;
+      }
+      return lastYouAnchor;
+    }
+
     function syncPortraitAtlas() {
       if (!DecoArt || !DecoArt.Assets) return;
       if (typeof DecoArt.Assets.getCachedImages === "function") {
@@ -417,25 +698,120 @@
     }
     syncPortraitAtlas();
 
+    function latchPhaseTimer(view) {
+      if (!view) return;
+      var phaseKey = String(view.phase || "talk").toLowerCase();
+      var isBonus = Boolean(view.bonus);
+      var totalMs = (typeof view.phase_total_ms === "number" && view.phase_total_ms > 0)
+        ? view.phase_total_ms
+        : (isBonus && phaseKey === "decision"
+          ? DEFAULT_PHASE_MS.bonus
+          : (DEFAULT_PHASE_MS[phaseKey] || DEFAULT_PHASE_MS.talk));
+      phaseTotalMs = totalMs;
+
+      var now = Date.now();
+      var remMs = null;
+      if (typeof view.phase_deadline_ms === "number" && Number.isFinite(view.phase_deadline_ms)) {
+        phaseDeadlineLocalMs = view.phase_deadline_ms;
+        remMs = Math.max(0, view.phase_deadline_ms - now);
+      } else if (typeof view.phase_ends_at === "number" && Number.isFinite(view.phase_ends_at)) {
+        var serverNow = (typeof view.server_now === "number" && Number.isFinite(view.server_now))
+          ? view.server_now
+          : (now / 1000);
+        remMs = Math.max(0, (view.phase_ends_at - serverNow) * 1000);
+        phaseDeadlineLocalMs = now + remMs;
+      } else if (typeof view.remaining === "number" && Number.isFinite(view.remaining)) {
+        remMs = Math.max(0, view.remaining * 1000);
+        phaseDeadlineLocalMs = now + remMs;
+      } else if (typeof view.secs_remaining === "number" && Number.isFinite(view.secs_remaining)) {
+        remMs = Math.max(0, view.secs_remaining * 1000);
+        phaseDeadlineLocalMs = now + remMs;
+      }
+
+      if (view.hold || holdState || view.winner != null) {
+        frozenRemainingMs = remMs != null ? remMs : (frozenRemainingMs != null ? frozenRemainingMs : phaseTotalMs);
+      } else {
+        frozenRemainingMs = null;
+      }
+    }
+
+    function computeTimerSnapshot(nowMs) {
+      var paused = Boolean(holdState || (curView && (curView.hold || curView.winner != null)));
+      var remMs;
+      if (paused) {
+        remMs = frozenRemainingMs != null ? frozenRemainingMs : phaseTotalMs;
+      } else if (phaseDeadlineLocalMs != null) {
+        remMs = Math.max(0, phaseDeadlineLocalMs - nowMs);
+      } else {
+        remMs = phaseTotalMs;
+      }
+      var tot = Math.max(1, phaseTotalMs);
+      return {
+        remainingMs: remMs,
+        totalMs: tot,
+        ratio: clamp(remMs / tot, 0, 1),
+        deadlineMs: phaseDeadlineLocalMs
+      };
+    }
+
     function getRotatedOrder() {
+      var excludeSelf = isDomYouActive();
       if (curView && Array.isArray(curView.order) && curView.order.length) {
-        return rotateOrderForLocal(curView.order, curView.you);
+        return rotateOrderForLocal(curView.order, curView.you, excludeSelf);
       }
       if (curView && Array.isArray(curView.players) && curView.players.length) {
-        return rotateOrderForLocal(curView.players.map(function (p) { return p.id; }), curView.you);
+        return rotateOrderForLocal(curView.players.map(function (p) { return p.id; }), curView.you, excludeSelf);
       }
       return [];
     }
 
     function rebuildGeometry() {
+      var excludeSelf = isDomYouActive();
       var order = getRotatedOrder();
-      var count = order.length || (sanctumGeom && sanctumGeom.seatCount) || 5;
-      unifiedGeom = buildUnifiedBoardGeom(BoardArt, width, height, sanctumGeom, order, count);
-      syncEyeContext();
+      var totalCount = (curView && Array.isArray(curView.order) && curView.order.length)
+        ? curView.order.length
+        : ((curView && Array.isArray(curView.players) && curView.players.length)
+          ? curView.players.length
+          : ((sanctumGeom && sanctumGeom.totalSeatCount) || (sanctumGeom && sanctumGeom.seatCount) || 5));
+
+      var effectiveSanctum = sanctumGeom;
+      if (excludeSelf && Layout && typeof Layout.computeSanctumGeometry === "function" &&
+          (!effectiveSanctum || effectiveSanctum.excludeSelf !== true ||
+           (effectiveSanctum.seats && order.length > 0 && effectiveSanctum.seats.length !== order.length))) {
+        var vpW = (effectiveSanctum && effectiveSanctum.viewport && effectiveSanctum.viewport.width) || width;
+        var vpH = (effectiveSanctum && effectiveSanctum.viewport && effectiveSanctum.viewport.height) || height;
+        effectiveSanctum = Layout.computeSanctumGeometry(vpW, vpH, totalCount, { excludeSelf: true });
+      }
+
+      var ringCount = order.length || (excludeSelf ? Math.max(4, totalCount - 1) : totalCount);
+      unifiedGeom = buildUnifiedBoardGeom(BoardArt, width, height, effectiveSanctum, order, ringCount, {
+        excludeSelf: excludeSelf
+      });
+      refreshYouDockProjection();
+      syncEyeContext(Date.now());
     }
 
-    function syncEyeContext() {
+    function buildCombinedAnchorsMap() {
+      var map = Object.create(null);
+      if (lastBoardResult && lastBoardResult.anchorsById) {
+        var keys = Object.keys(lastBoardResult.anchorsById);
+        for (var k = 0; k < keys.length; k++) {
+          map[keys[k]] = lastBoardResult.anchorsById[keys[k]];
+        }
+      }
+      if (curView && curView.you != null) {
+        var youKey = String(curView.you);
+        var youA = refreshYouDockProjection();
+        if (youA && !hasOwn(map, youKey)) {
+          map[youKey] = youA;
+        }
+      }
+      return map;
+    }
+
+    function syncEyeContext(nowMs) {
       if (!eyeRig || !unifiedGeom) return;
+      var now = typeof nowMs === "number" ? nowMs : Date.now();
       var presetName = (sanctumGeom && sanctumGeom.eye && sanctumGeom.eye.preset)
         ? sanctumGeom.eye.preset
         : (width < 520 ? "compact_12p" : "sanctum_5p");
@@ -444,9 +820,12 @@
         : 1;
 
       var playersById = Object.create(null);
+      var livingCount = 0;
       if (curView && Array.isArray(curView.players)) {
         for (var p = 0; p < curView.players.length; p++) {
-          playersById[String(curView.players[p].id)] = curView.players[p];
+          var plRow = curView.players[p];
+          playersById[String(plRow.id)] = plRow;
+          if (plRow.alive !== false) livingCount++;
         }
       }
 
@@ -468,14 +847,45 @@
         });
       }
 
-      // Gaze target: local aim gaze ONLY when activePick.allowAimGaze === true (shoot mode);
-      // otherwise strictly public current-turn seat (never leaks Rites or private targeting).
-      var gazeTarget = (curView && curView.winner == null) ? curView.current : null;
-      if (activePick && activePick.allowAimGaze && activePick.hoverId != null) {
-        gazeTarget = activePick.hoverId;
+      // Append projected DOM YOU seat so Layer 1 Eye gaze locks onto bottom-left YOU avatar
+      var youAnchor = refreshYouDockProjection();
+      if (youAnchor && curView && curView.you != null) {
+        var youPl = playersById[String(curView.you)] || {};
+        eyeSeats.push({
+          id: curView.you,
+          index: -1,
+          x: youAnchor.portraitCenter.x,
+          y: youAnchor.portraitCenter.y,
+          cx: youAnchor.portraitCenter.x,
+          cy: youAnchor.portraitCenter.y,
+          cardW: youAnchor.w,
+          cardH: youAnchor.h,
+          alive: youPl.alive !== false,
+          team: youPl.team || null,
+          inDomDock: true,
+          isDockProjected: true
+        });
       }
 
-      eyeRig.setContext({
+      var phaseRaw = (curView && curView.phase) ? String(curView.phase).toLowerCase() : "talk";
+      var winnerVal = curView ? curView.winner : null;
+      var currentSeat = (curView && winnerVal == null) ? curView.current : null;
+      var youSeat = (curView && curView.you != null) ? curView.you : null;
+      var isYourMove = Boolean(curView && winnerVal == null && youSeat != null && currentSeat != null && String(currentSeat) === String(youSeat));
+
+      var allowAimGaze = Boolean(activePick && activePick.allowAimGaze);
+      var hoverSeat = (activePick && activePick.hoverId != null) ? activePick.hoverId : null;
+      var gazeTarget = currentSeat;
+      if (allowAimGaze && hoverSeat != null) {
+        gazeTarget = hoverSeat;
+      } else if (isYourMove) {
+        gazeTarget = youSeat;
+      }
+
+      var timer = computeTimerSnapshot(now);
+      var anchorsMap = buildCombinedAnchorsMap();
+
+      var ctxPayload = {
         width: width,
         height: height,
         preset: presetName,
@@ -484,14 +894,42 @@
         eyeCenterX: unifiedGeom.cx,
         eyeCenterY: unifiedGeom.cy,
         viewerSeat: (curView && Number.isInteger(curView.you)) ? curView.you : null,
+        youSeat: youSeat,
+        isYourMove: isYourMove,
+        winner: winnerVal,
         activeSeat: gazeTarget,
         targetSeat: gazeTarget,
-        currentSeat: (curView && curView.winner == null) ? curView.current : null,
-        phase: (curView && curView.phase) || "talk",
+        currentSeat: currentSeat,
+        activeSpeakerSeat: activeSpeakerSeat,
+        hoverSeat: hoverSeat,
+        allowAimGaze: allowAimGaze,
+        livingCount: livingCount || unifiedGeom.seats.length,
+        phase: phaseRaw,
+        phaseRemainingMs: timer.remainingMs,
+        phaseTotalMs: timer.totalMs,
+        remainingMs: timer.remainingMs,
+        remainingRatio: timer.ratio,
+        phaseDeadlineMs: timer.deadlineMs,
+        reducedMotion: isReducedMotion(),
+        anchorsById: anchorsMap,
         seats: eyeSeats,
         seatPositions: eyeSeats,
         venomArmed: Boolean(curView && curView.poison_armed)
-      });
+      };
+
+      lastEyeContextSnapshot = {
+        phase: ctxPayload.phase,
+        currentSeat: ctxPayload.currentSeat,
+        youSeat: ctxPayload.youSeat,
+        isYourMove: ctxPayload.isYourMove,
+        winner: ctxPayload.winner,
+        remainingMs: ctxPayload.remainingMs,
+        totalMs: ctxPayload.phaseTotalMs,
+        remainingRatio: ctxPayload.remainingRatio,
+        gazeTarget: gazeTarget
+      };
+
+      eyeRig.setContext(ctxPayload);
     }
 
     function buildBoardState() {
@@ -499,29 +937,35 @@
       var players = (curView && Array.isArray(curView.players)) ? curView.players : [];
       var order = getRotatedOrder();
       var seats = [];
+      var phaseRaw = (curView && curView.phase) ? String(curView.phase).toLowerCase() : "talk";
+      var isActionPhase = (phaseRaw === "decision" || phaseRaw === "aiming" || phaseRaw === "tax");
 
       for (var i = 0; i < players.length; i++) {
         var pl = players[i];
         var sid = pl.id;
-        var initials = pl.initials || (curRoster && curRoster[sid]) ||
+        var sidKey = String(sid);
+        var initials = pl.initials || (curRoster && (curRoster[sid] || curRoster[sidKey])) ||
           (Theme && Theme.seatName ? Theme.seatName(sid, curRoster) : ("S" + sid));
         var portraitIdx = (curPortraits && curPortraits[sid] != null)
           ? curPortraits[sid]
-          : (pl.portrait != null ? pl.portrait : (sid % 12));
+          : ((curPortraits && curPortraits[sidKey] != null)
+            ? curPortraits[sidKey]
+            : (pl.portrait != null ? pl.portrait : (sid % 12)));
 
-        var callout = activeCallouts[String(sid)] || null;
+        var callout = activeCallouts[sidKey] || null;
         if (callout && callout.expiresAt <= now) {
-          delete activeCallouts[String(sid)];
+          delete activeCallouts[sidKey];
           callout = null;
         }
 
-        var isPickLegal = Boolean(activePick && activePick.legalSet[String(sid)]);
-        var isPickHover = Boolean(activePick && activePick.hoverId != null && String(activePick.hoverId) === String(sid));
-        // Strictly NEVER set seizeTarget; lethal target highlight only for shoot mode
+        var isPickLegal = Boolean(activePick && activePick.legalSet[sidKey]);
+        var isPickHover = Boolean(activePick && activePick.hoverId != null && String(activePick.hoverId) === sidKey);
         var isShootHighlight = Boolean(isPickLegal && activePick.mode === "shoot");
+        var isLocal = Boolean(curView && curView.you != null && String(curView.you) === sidKey);
 
         seats.push({
           id: sid,
+          isLocal: isLocal,
           initials: initials,
           portraitIndex: portraitIdx,
           team: pl.team,
@@ -540,6 +984,12 @@
         });
       }
 
+      var externalActiveAnchor = null;
+      if (lastYouAnchor && curView && curView.you != null && curView.current != null &&
+          String(curView.current) === String(curView.you)) {
+        externalActiveAnchor = lastYouAnchor;
+      }
+
       return {
         width: width,
         height: height,
@@ -550,9 +1000,12 @@
         activeSeatId: curView ? curView.current : null,
         you: curView ? curView.you : null,
         phase: (curView && curView.phase) || "talk",
+        isActionPhase: isActionPhase,
         teams_active: curView ? curView.teams_active : true,
         winner: curView ? curView.winner : null,
-        poison_armed: Boolean(curView && curView.poison_armed)
+        poison_armed: Boolean(curView && curView.poison_armed),
+        dockSelfRect: lastYouDockRect,
+        externalActiveAnchor: externalActiveAnchor
       };
     }
 
@@ -561,7 +1014,6 @@
       var isLethal = (activePick.mode === "shoot" || activePick.mode === "seize");
       var strokeCol = isLethal ? PAL.ARTERIAL : PAL.STARK;
 
-      // Draw crisp 1-bit stepped targeting brackets on legal seats
       for (var i = 0; i < unifiedGeom.seats.length; i++) {
         var gs = unifiedGeom.seats[i];
         if (!activePick.legalSet[String(gs.id)]) continue;
@@ -577,21 +1029,16 @@
         var thick = hovered ? 2 : 1;
 
         c.fillStyle = strokeCol;
-        // Top-left
         c.fillRect(x0, y0, arm, thick);
         c.fillRect(x0, y0, thick, arm);
-        // Top-right
         c.fillRect(x1 - arm, y0, arm, thick);
         c.fillRect(x1 - thick, y0, thick, arm);
-        // Bottom-left
         c.fillRect(x0, y1 - thick, arm, thick);
         c.fillRect(x0, y1 - arm, thick, arm);
-        // Bottom-right
         c.fillRect(x1 - arm, y1 - thick, arm, thick);
         c.fillRect(x1 - thick, y1 - arm, thick, arm);
       }
 
-      // Top instruction ribbon (1-bit Art Deco slab, zero blur, strictly solid)
       if (activePick.label) {
         var rw = Math.min(width - 24, 320);
         var rh = 26;
@@ -635,7 +1082,6 @@
 
       c.fillStyle = PAL.ABYSS;
       c.fillRect(bx, by, bw, bh);
-      // Double stepped 1-bit frame (strictly solid, zero blur)
       c.fillStyle = PAL.STARK;
       c.fillRect(bx, by, bw, 2);
       c.fillRect(bx, by + bh - 2, bw, 2);
@@ -667,9 +1113,69 @@
       drawCrispText(c, isReady ? "READY" : "READY TO RESUME", toInt(width / 2), toInt(rby + 13), isReady ? PAL.STARK : PAL.ABYSS, 1);
     }
 
+    function renderMicroFxLayer(cam) {
+      if (!microFx || typeof microFx.render !== "function") return;
+      var activeCount = typeof microFx.getActiveCount === "function" ? microFx.getActiveCount() : 1;
+      var refs = resolveDockRefs();
+      var fxCanvas = refs.fxOverlayCanvas;
+      var shellEl = refs.shellEl;
+
+      if (fxCanvas && shellEl && typeof fxCanvas.getContext === "function" &&
+          typeof shellEl.getBoundingClientRect === "function" &&
+          typeof canvas.getBoundingClientRect === "function") {
+        var shellRect = shellEl.getBoundingClientRect();
+        var canvasRect = canvas.getBoundingClientRect();
+        var sw = Math.max(1, toInt(shellRect.width));
+        var sh = Math.max(1, toInt(shellRect.height));
+        if (fxCanvas.width !== sw || fxCanvas.height !== sh) {
+          fxCanvas.width = sw;
+          fxCanvas.height = sh;
+          fxCanvas.style.width = sw + "px";
+          fxCanvas.style.height = sh + "px";
+        }
+        var fxCtx = fxCanvas.getContext("2d");
+        if (fxCtx) {
+          fxCtx.imageSmoothingEnabled = false;
+          if (activeCount > 0 || fxOverlayDirty) {
+            fxCtx.clearRect(0, 0, sw, sh);
+          }
+          if (activeCount > 0) {
+            var offX = toInt(canvasRect.left - shellRect.left);
+            var offY = toInt(canvasRect.top - shellRect.top);
+            fxCtx.save();
+            fxCtx.translate(offX + toInt(cam.dx || 0), offY + toInt(cam.dy || 0));
+            try {
+              microFx.render(fxCtx);
+            } catch (_) {}
+            fxCtx.restore();
+            fxOverlayDirty = true;
+          } else {
+            fxOverlayDirty = false;
+          }
+          return;
+        }
+      }
+
+      // Fallback: draw directly on stage canvas when no full-shell overlay is mounted
+      ctx.save();
+      if (cam && (cam.dx || cam.dy)) ctx.translate(toInt(cam.dx), toInt(cam.dy));
+      try {
+        microFx.render(ctx);
+      } catch (_) {}
+      ctx.restore();
+    }
+
     function renderFrameSync() {
       if (destroyed || !ctx) return;
       if (!unifiedGeom) rebuildGeometry();
+
+      var nowMs = Date.now();
+      var youAnchor = refreshYouDockProjection();
+      var externalAnchors = null;
+      if (youAnchor && curView && curView.you != null) {
+        externalAnchors = Object.create(null);
+        externalAnchors[String(curView.you)] = youAnchor;
+      }
 
       ctx.imageSmoothingEnabled = false;
       ctx.globalAlpha = 1;
@@ -677,6 +1183,39 @@
       var cam = (microFx && typeof microFx.getCameraOffset === "function")
         ? microFx.getCameraOffset()
         : { dx: 0, dy: 0 };
+
+      var hasSplitEye = Boolean(
+        eyeRig &&
+        typeof eyeRig.renderBase === "function" &&
+        typeof eyeRig.renderOverlay === "function"
+      );
+
+      var drawEyeBaseFn = function (c, geom, state) {
+        if (!eyeRig) return;
+        try {
+          if (hasSplitEye) {
+            eyeRig.renderBase(eyeCtxProxy, geom, state, nowMs);
+          } else {
+            eyeRig.render();
+          }
+        } catch (_) {
+          /* isolate VFX error so Layer 0/2 never blank */
+        }
+      };
+
+      var drawEyeOverlayFn = function (c, geom, state, anchorsById) {
+        if (!eyeRig || !hasSplitEye) return;
+        var mergedAnchors = anchorsById || Object.create(null);
+        if (youAnchor && curView && curView.you != null && !hasOwn(mergedAnchors, String(curView.you))) {
+          mergedAnchors[String(curView.you)] = youAnchor;
+        }
+        try {
+          // Pass real Canvas2D context `c` so Layer 5B Track 2/3 plugins receive a full standard context (W6-04-F1)
+          eyeRig.renderOverlay(mergedAnchors, c);
+        } catch (_) {
+          /* isolate Layer 5B error so seats remain visible */
+        }
+      };
 
       if (BoardArt && typeof BoardArt.renderBoard === "function") {
         var bState = buildBoardState();
@@ -687,40 +1226,52 @@
             decoArt: DecoArt,
             portraitImage: portraitImage,
             reducedMotion: isReducedMotion(),
-            drawEye: function () {
-              if (!eyeRig) return;
-              try {
-                eyeRig.render();
-              } catch (_) {
-                /* isolate VFX error so Layer 0/2 never blank */
-              }
-            }
+            excludeSelf: isDomYouActive(),
+            dockSelfRect: lastYouDockRect,
+            youDockRect: lastYouDockRect,
+            externalAnchors: externalAnchors,
+            drawEyeBase: drawEyeBaseFn,
+            drawEyeRitualOverlay: drawEyeOverlayFn,
+            drawEye: drawEyeBaseFn
           });
+          // Ensure anchorsById[String(you)] is ALWAYS populated with 0px drift even if board_art lacks externalAnchors merge
+          if (lastBoardResult && lastBoardResult.anchorsById && youAnchor && curView && curView.you != null) {
+            var yk = String(curView.you);
+            if (!hasOwn(lastBoardResult.anchorsById, yk)) {
+              lastBoardResult.anchorsById[yk] = youAnchor;
+            }
+          }
         } catch (_) {
-          // Fallback: still draw Eye if BoardArt throws unexpectedly
           ctx.fillStyle = PAL.ABYSS;
           ctx.fillRect(0, 0, width, height);
           if (eyeRig) {
-            try { eyeRig.render(); } catch (_e) {}
+            try {
+              if (hasSplitEye) {
+                eyeRig.renderBase(eyeCtxProxy, unifiedGeom, bState, nowMs);
+                eyeRig.renderOverlay(buildCombinedAnchorsMap(), ctx);
+              } else {
+                eyeRig.render();
+              }
+            } catch (_e) {}
           }
         }
       } else {
         ctx.fillStyle = PAL.ABYSS;
         ctx.fillRect(0, 0, width, height);
         if (eyeRig) {
-          try { eyeRig.render(); } catch (_) {}
+          try {
+            if (hasSplitEye) {
+              eyeRig.renderBase(eyeCtxProxy, unifiedGeom, null, nowMs);
+              eyeRig.renderOverlay(buildCombinedAnchorsMap(), ctx);
+            } else {
+              eyeRig.render();
+            }
+          } catch (_) {}
         }
       }
 
-      // Layer 6: MicroFX overlay under same integer camera offset
-      if (microFx && typeof microFx.render === "function") {
-        ctx.save();
-        if (cam && (cam.dx || cam.dy)) ctx.translate(toInt(cam.dx), toInt(cam.dy));
-        try {
-          microFx.render(ctx);
-        } catch (_) {}
-        ctx.restore();
-      }
+      // Layer 6: MicroFX overlay (full-shell #olm-live-fx-overlay when mounted, else stage canvas)
+      renderMicroFxLayer(cam);
 
       // Pick brackets & Hold overlay
       drawPickOverlays(ctx);
@@ -731,6 +1282,8 @@
       if (destroyed) return;
       var dtMs = lastFrameTs ? clamp(ts - lastFrameTs, 0, 100) : 16;
       lastFrameTs = ts;
+      // Sync live timer ratio, phase, current, you, and winner into eyeRig every frame
+      syncEyeContext(Date.now());
       if (eyeRig) {
         try { eyeRig.update(dtMs); } catch (_) {}
       }
@@ -745,13 +1298,18 @@
 
     function hitTestSeat(localX, localY) {
       if (!unifiedGeom || !Array.isArray(unifiedGeom.seats)) return null;
-      // Check unionBbox from lastBoardResult first (with >= 44x44 touch floor)
-      var metrics = (lastBoardResult && Array.isArray(lastBoardResult.seatMetrics))
-        ? lastBoardResult.seatMetrics
-        : null;
+      // Index seatMetrics strictly by String(id) — zero array-index coupling
+      var metricsById = Object.create(null);
+      if (lastBoardResult && Array.isArray(lastBoardResult.seatMetrics)) {
+        for (var m = 0; m < lastBoardResult.seatMetrics.length; m++) {
+          var sm = lastBoardResult.seatMetrics[m];
+          if (sm && sm.id != null) metricsById[String(sm.id)] = sm;
+        }
+      }
       for (var i = 0; i < unifiedGeom.seats.length; i++) {
         var gs = unifiedGeom.seats[i];
-        var box = (metrics && metrics[i] && metrics[i].unionBbox) || gs.frameRect;
+        var smHit = metricsById[String(gs.id)];
+        var box = (smHit && smHit.unionBbox) || gs.frameRect;
         if (!box) continue;
         var bw = Math.max(44, box.w);
         var bh = Math.max(44, box.h);
@@ -774,6 +1332,66 @@
       };
     }
 
+    function clearYouPickBinding() {
+      if (typeof youPickCleanup === "function") {
+        youPickCleanup();
+        youPickCleanup = null;
+      }
+    }
+
+    function bindYouPickIfLegal() {
+      clearYouPickBinding();
+      if (!activePick || !isDomYouActive()) return;
+      var youId = curView.you;
+      if (!activePick.legalSet[String(youId)]) return;
+      var refs = resolveDockRefs();
+      var el = refs.reliquaryEl;
+      if (!el || typeof el.addEventListener !== "function") return;
+
+      el.setAttribute("data-pick-legal", "true");
+      el.setAttribute("data-pick-mode", activePick.mode || "item");
+
+      var onEnter = function () {
+        if (!activePick) return;
+        if (activePick.hoverId !== youId) {
+          activePick.hoverId = youId;
+          if (activePick.allowAimGaze) syncEyeContext(Date.now());
+          renderFrameSync();
+        }
+      };
+      var onLeave = function () {
+        if (!activePick) return;
+        if (activePick.hoverId === youId) {
+          activePick.hoverId = null;
+          if (activePick.allowAimGaze) syncEyeContext(Date.now());
+          renderFrameSync();
+        }
+      };
+      var onDown = function (ev) {
+        if (!activePick) return;
+        if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
+        var finish = activePick.resolve;
+        activePick = null;
+        canvas.style.cursor = "default";
+        clearYouPickBinding();
+        syncEyeContext(Date.now());
+        renderFrameSync();
+        finish(youId);
+      };
+
+      el.addEventListener("pointerenter", onEnter);
+      el.addEventListener("pointerleave", onLeave);
+      el.addEventListener("pointerdown", onDown);
+
+      youPickCleanup = function () {
+        el.removeEventListener("pointerenter", onEnter);
+        el.removeEventListener("pointerleave", onLeave);
+        el.removeEventListener("pointerdown", onDown);
+        el.setAttribute("data-pick-legal", "false");
+        el.removeAttribute("data-pick-mode");
+      };
+    }
+
     function onPointerMove(ev) {
       if (!activePick) return;
       var pt = canvasLocalCoords(ev);
@@ -782,14 +1400,13 @@
       if (nextHover !== activePick.hoverId) {
         activePick.hoverId = nextHover;
         canvas.style.cursor = nextHover != null ? "pointer" : "default";
-        if (activePick.allowAimGaze) syncEyeContext();
+        if (activePick.allowAimGaze) syncEyeContext(Date.now());
         renderFrameSync();
       }
     }
 
     function onPointerDown(ev) {
       var pt = canvasLocalCoords(ev);
-      // Hold overlay ready toggle hit-test
       if (holdState && holdState.readyRect) {
         var rr = holdState.readyRect;
         if (pt.x >= rr.x && pt.x <= rr.x + rr.w && pt.y >= rr.y && pt.y <= rr.y + rr.h) {
@@ -803,7 +1420,8 @@
         var finish = activePick.resolve;
         activePick = null;
         canvas.style.cursor = "default";
-        syncEyeContext();
+        clearYouPickBinding();
+        syncEyeContext(Date.now());
         renderFrameSync();
         finish(sid);
       }
@@ -812,10 +1430,47 @@
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerdown", onPointerDown);
 
-    // ---- Frozen §3.1 Public BoardController API ----
+    function attachDockResizeObserver() {
+      if (dockResizeObserver) {
+        try { dockResizeObserver.disconnect(); } catch (_) {}
+        dockResizeObserver = null;
+      }
+      if (typeof ResizeObserver !== "function") return;
+      var refs = resolveDockRefs();
+      if (!refs.reliquaryEl && !refs.shellEl) return;
+      dockResizeObserver = new ResizeObserver(function () {
+        if (destroyed) return;
+        refreshYouDockProjection();
+        syncEyeContext(Date.now());
+        renderFrameSync();
+      });
+      if (refs.reliquaryEl) dockResizeObserver.observe(refs.reliquaryEl);
+      if (refs.shellEl) dockResizeObserver.observe(refs.shellEl);
+    }
+
+    // ---- Public BoardController API ----
     var ctrl = {
       canvas: canvas,
       mountEl: mountEl,
+
+      setDockSelfRefs: function (refs) {
+        if (destroyed) return;
+        var r = refs || {};
+        dockSelfRefs.reliquaryEl = r.reliquaryEl || null;
+        dockSelfRefs.portraitEl = r.portraitEl || null;
+        dockSelfRefs.pipsEl = r.pipsEl || null;
+        dockSelfRefs.badgesEl = r.badgesEl || null;
+        dockSelfRefs.fxOverlayCanvas = r.fxOverlayCanvas || null;
+        dockSelfRefs.shellEl = r.shellEl || null;
+        attachDockResizeObserver();
+        rebuildGeometry();
+        renderFrameSync();
+      },
+
+      setActiveSpeaker: function (seatId) {
+        activeSpeakerSeat = seatId != null ? seatId : null;
+        syncEyeContext(Date.now());
+      },
 
       resize: function (w, h, nextSanctumGeom) {
         if (destroyed) return;
@@ -840,6 +1495,7 @@
         curView = view || curView;
         if (roster !== undefined) curRoster = roster;
         if (portraits !== undefined) curPortraits = portraits;
+        latchPhaseTimer(curView);
         rebuildGeometry();
         renderFrameSync();
       },
@@ -850,7 +1506,8 @@
         var canonical = PERMITTED_RITUALS[key];
         // Strictly ignore any Rite (VISION/DRAGNET/INQUEST/WARRANT/SEIZE/HANDLER) or unknown type
         if (!canonical) return null;
-        syncEyeContext();
+        refreshYouDockProjection();
+        syncEyeContext(Date.now());
         try {
           var res = eyeRig.triggerRitual(canonical, payload || {});
           renderFrameSync();
@@ -865,61 +1522,60 @@
         try {
           eyeRig.seekRitual("IDLE:speaker_tracking", null, 0);
         } catch (_) {}
-        syncEyeContext();
+        syncEyeContext(Date.now());
         renderFrameSync();
       },
 
       spawnMicroFX: function (type, fxOpts) {
         if (destroyed || !microFx || !type) return null;
         var o = Object.assign({}, fxOpts || {});
-        // Resolve seatId anchors automatically from board_art.js getSeatAnchors() schema
-        if (o.seatId != null && lastBoardResult && lastBoardResult.anchorsById) {
-          var anchor = lastBoardResult.anchorsById[o.seatId] || lastBoardResult.anchorsById[String(o.seatId)];
-          if (anchor) {
-            var fxType = String(type).trim().toLowerCase();
-            if (fxType === "pip_shatter" || fxType === "pip_forge") {
-              var pipPt = (Array.isArray(anchor.pipCenters) && anchor.pipCenters[0]) || anchor.pipAnchor || anchor.center;
-              if (pipPt) {
-                if (o.x == null && typeof pipPt.x === "number") o.x = pipPt.x;
-                if (o.y == null && typeof pipPt.y === "number") o.y = pipPt.y;
-              }
-            } else if (fxType === "claimed_dissolve") {
-              var pPt = anchor.portraitCenter || anchor.center;
-              if (pPt) {
-                if (o.x == null && typeof pPt.x === "number") o.x = pPt.x;
-                if (o.y == null && typeof pPt.y === "number") o.y = pPt.y;
-              }
-              if (!o.rect && anchor.flashRect) o.rect = anchor.flashRect;
-              if (!o.slashEndpoints && anchor.slashEndpoints) o.slashEndpoints = anchor.slashEndpoints;
-            } else if (fxType === "status_stamp") {
-              var slot = (Array.isArray(anchor.badgeSlots) && anchor.badgeSlots[0]) || null;
-              if (slot) {
-                if (o.x == null && typeof slot.cx === "number") o.x = slot.cx;
-                if (o.y == null && typeof slot.cy === "number") o.y = slot.cy;
-              } else if (anchor.center) {
-                if (o.x == null && typeof anchor.center.x === "number") o.x = anchor.center.x;
-                if (o.y == null && typeof anchor.center.y === "number") o.y = anchor.center.y;
-              }
-            } else {
-              var cPt = anchor.center || anchor.portraitCenter;
-              if (cPt) {
-                if (o.x == null && typeof cPt.x === "number") o.x = cPt.x;
-                if (o.y == null && typeof cPt.y === "number") o.y = cPt.y;
-              }
-              if (!o.rect && anchor.flashRect) o.rect = anchor.flashRect;
-              if (!o.slashEndpoints && anchor.slashEndpoints) o.slashEndpoints = anchor.slashEndpoints;
+        // Strict canonical String(seatId) lookup — zero array-index fallbacks, fail closed on miss
+        if (o.seatId != null) {
+          var anchorsMap = buildCombinedAnchorsMap();
+          var seatKey = String(o.seatId);
+          var anchor = hasOwn(anchorsMap, seatKey) ? anchorsMap[seatKey] : null;
+          if (!anchor) return null;
+
+          var fxType = String(type).trim().toLowerCase();
+          if (fxType === "pip_shatter" || fxType === "pip_forge") {
+            var pipsArr = Array.isArray(anchor.pipCenters) ? anchor.pipCenters : [];
+            var pipIdx = (typeof o.pipIndex === "number" && pipsArr.length > 0)
+              ? clamp(toInt(o.pipIndex), 0, pipsArr.length - 1)
+              : 0;
+            var pipPt = pipsArr[pipIdx] || anchor.pipAnchor || anchor.center;
+            if (pipPt) {
+              if (o.x == null && typeof pipPt.x === "number") o.x = pipPt.x;
+              if (o.y == null && typeof pipPt.y === "number") o.y = pipPt.y;
             }
-          }
-          if (!o.slashEndpoints && Array.isArray(lastBoardResult.reliquaries)) {
-            for (var i = 0; i < lastBoardResult.reliquaries.length; i++) {
-              var rel = lastBoardResult.reliquaries[i];
-              if (rel && (rel.id === o.seatId || String(rel.id) === String(o.seatId))) {
-                if (rel.anchors && rel.anchors.slashEndpoints) {
-                  o.slashEndpoints = rel.anchors.slashEndpoints;
-                }
-                break;
-              }
+          } else if (fxType === "claimed_dissolve") {
+            var pPt = anchor.portraitCenter || anchor.center;
+            if (pPt) {
+              if (o.x == null && typeof pPt.x === "number") o.x = pPt.x;
+              if (o.y == null && typeof pPt.y === "number") o.y = pPt.y;
             }
+            if (!o.rect && anchor.flashRect) o.rect = anchor.flashRect;
+            if (!o.slashEndpoints && anchor.slashEndpoints) o.slashEndpoints = anchor.slashEndpoints;
+          } else if (fxType === "status_stamp") {
+            var slotsArr = Array.isArray(anchor.badgeSlots) ? anchor.badgeSlots : [];
+            var slotIdx = (typeof o.badgeSlot === "number" && slotsArr.length > 0)
+              ? clamp(toInt(o.badgeSlot), 0, slotsArr.length - 1)
+              : 0;
+            var slot = slotsArr[slotIdx] || null;
+            if (slot) {
+              if (o.x == null && typeof slot.cx === "number") o.x = slot.cx;
+              if (o.y == null && typeof slot.cy === "number") o.y = slot.cy;
+            } else if (anchor.center) {
+              if (o.x == null && typeof anchor.center.x === "number") o.x = anchor.center.x;
+              if (o.y == null && typeof anchor.center.y === "number") o.y = anchor.center.y;
+            }
+          } else {
+            var cPt = anchor.center || anchor.portraitCenter;
+            if (cPt) {
+              if (o.x == null && typeof cPt.x === "number") o.x = cPt.x;
+              if (o.y == null && typeof cPt.y === "number") o.y = cPt.y;
+            }
+            if (!o.rect && anchor.flashRect) o.rect = anchor.flashRect;
+            if (!o.slashEndpoints && anchor.slashEndpoints) o.slashEndpoints = anchor.slashEndpoints;
           }
         }
         try {
@@ -947,7 +1603,6 @@
       },
 
       pickSeat: function (mode, legalIds, pickOpts) {
-        // Cancel any existing pick cleanly
         ctrl.cancelPick();
         var ids = Array.isArray(legalIds) ? legalIds : [];
         if (!ids.length) return Promise.resolve(null);
@@ -960,23 +1615,24 @@
           activePick = {
             mode: m,
             legalSet: legalSet,
-            // Hard Rule Gate: allowAimGaze strictly true ONLY for shoot mode!
             allowAimGaze: m === "shoot",
             hoverId: null,
             label: po.label || po.note || "",
             resolve: resolve
           };
-          syncEyeContext();
+          bindYouPickIfLegal();
+          syncEyeContext(Date.now());
           renderFrameSync();
         });
       },
 
       cancelPick: function () {
+        clearYouPickBinding();
         if (!activePick) return;
         var finish = activePick.resolve;
         activePick = null;
         canvas.style.cursor = "default";
-        syncEyeContext();
+        syncEyeContext(Date.now());
         renderFrameSync();
         finish(null);
       },
@@ -984,7 +1640,9 @@
       setHold: function (holdObj, coldVote, onReadyToggle) {
         if (!holdObj) {
           holdState = null;
+          frozenRemainingMs = null;
         } else {
+          frozenRemainingMs = computeTimerSnapshot(Date.now()).remainingMs;
           holdState = {
             holdObj: holdObj,
             coldVote: Boolean(coldVote),
@@ -993,6 +1651,7 @@
             readyRect: null
           };
         }
+        syncEyeContext(Date.now());
         renderFrameSync();
       },
 
@@ -1004,6 +1663,8 @@
 
       resumeBeat: function () {
         holdState = null;
+        frozenRemainingMs = null;
+        syncEyeContext(Date.now());
         renderFrameSync();
         return Promise.resolve();
       },
@@ -1033,10 +1694,21 @@
           else if (k === "SEAT_ALLY") targetId = (meta && meta.ally_id != null) ? meta.ally_id : null;
           else if (k === "SEAT_ENEMY") targetId = (meta && meta.enemy_id != null) ? meta.enemy_id : null;
           else if (k === "SELF") targetId = curView ? curView.you : null;
-          if (targetId == null && unifiedGeom.seats[0]) targetId = unifiedGeom.seats[0].id;
+
+          // When targeting YOU and YOU is in the bottom-left DOM dock, return its exact client rect
+          if (targetId != null && curView && curView.you != null && String(targetId) === String(curView.you) && isDomYouActive()) {
+            var refs = resolveDockRefs();
+            if (refs.reliquaryEl && typeof refs.reliquaryEl.getBoundingClientRect === "function") {
+              var dr = refs.reliquaryEl.getBoundingClientRect();
+              return { x: dr.left, y: dr.top, w: dr.width, h: dr.height };
+            }
+          }
+
+          if (targetId == null) return null;
+          var targetKey = String(targetId);
           for (var i = 0; i < unifiedGeom.seats.length; i++) {
             var gs = unifiedGeom.seats[i];
-            if (gs.id === targetId || String(gs.id) === String(targetId)) {
+            if (String(gs.id) === targetKey) {
               var fr = gs.frameRect || { w: 48, h: 48 };
               return ctrl.toClientRect(gs.cx, gs.cy, fr.w + 16, fr.h + 16);
             }
@@ -1049,8 +1721,17 @@
         tutorialMode = Boolean(on);
       },
 
+      getAnchorsById: function () {
+        return buildCombinedAnchorsMap();
+      },
+
       getAnchors: function () {
-        return (lastBoardResult && lastBoardResult.anchorsById) ? lastBoardResult.anchorsById : {};
+        return buildCombinedAnchorsMap();
+      },
+
+      getYouDockRect: function () {
+        refreshYouDockProjection();
+        return lastYouDockRect;
       },
 
       getLastBoardResult: function () { return lastBoardResult; },
@@ -1062,6 +1743,11 @@
         if (destroyed) return;
         destroyed = true;
         ctrl.cancelPick();
+        clearYouPickBinding();
+        if (dockResizeObserver) {
+          try { dockResizeObserver.disconnect(); } catch (_) {}
+          dockResizeObserver = null;
+        }
         if (rafId != null && typeof cancelAnimationFrame === "function") {
           cancelAnimationFrame(rafId);
           rafId = null;
@@ -1079,11 +1765,21 @@
       }
     };
 
-    // Synchronous initial paint (prevents vacuous black frame on mount)
+    // Read-only E2E inspection hook (non-breaking, zero production side-effects)
+    if (root) {
+      root.__OLM_DEBUG__ = Object.freeze({
+        getAnchorsById: function () { return ctrl.getAnchorsById(); },
+        getYouDockRect: function () { return ctrl.getYouDockRect(); },
+        getGeometry: function () { return unifiedGeom; },
+        getEyeContext: function () { return lastEyeContextSnapshot ? Object.freeze(Object.assign({}, lastEyeContextSnapshot)) : null; },
+        getScene: function () { return ctrl; }
+      });
+    }
+
+    attachDockResizeObserver();
     rebuildGeometry();
     renderFrameSync();
 
-    // Start unified rAF loop
     if (typeof requestAnimationFrame === "function") {
       rafId = requestAnimationFrame(stepFrame);
     }
@@ -1093,10 +1789,11 @@
   }
 
   var SCENE = Object.freeze({
-    VERSION: "3.0.0-phase3-canvas2d",
+    VERSION: "3.1.0-track1-w3-05",
     PERMITTED_RITUALS: PERMITTED_RITUALS,
     create: create,
-    buildUnifiedBoardGeom: buildUnifiedBoardGeom
+    buildUnifiedBoardGeom: buildUnifiedBoardGeom,
+    buildYouDomAnchor: buildYouDomAnchor
   });
 
   if (root) root.SCENE = SCENE;

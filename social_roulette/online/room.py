@@ -24,7 +24,7 @@ from social_roulette.engine import specials as SP
 from social_roulette.engine.endgame import legal_targets
 from social_roulette.sim.turn import take_policy_turn, random_policy, Extras
 from social_roulette.observe.recorder import Recorder
-from social_roulette.online.view import seat_view
+from social_roulette.online.view import seat_view, ITEMS
 
 # public animation fields kept from a recorder row (drop `extra` — it can carry a
 # Geiger peek — and the bookkeeping columns the client never animates).
@@ -150,6 +150,7 @@ class Room:
         for e in self.extras.values():
             e.sync(self.state)
         self.public_special_counts = self._snapshot_special_counts()
+        self.public_item_counts = self._snapshot_item_counts()
         self.feed = _BoundedFeed(maxlen=self.MAX_FEED)
         self.rec = Recorder(seed)
         self._turn = 0
@@ -170,6 +171,13 @@ class Room:
             return player_by_id(self.state, seat)
         except (StopIteration, ValueError):
             raise IllegalAction("unknown seat")
+
+    def _snapshot_item_counts(self):
+        counts = {it: 0 for it in ITEMS}
+        for p in self.state.players:
+            for it, c in p.inventory.items():
+                counts[it.name] = counts.get(it.name, 0) + c
+        return counts
 
     def _snapshot_special_counts(self):
         counts = {"WARRANT": 0, "DRAGNET": 0, "HANDLER": 0}
@@ -501,6 +509,7 @@ class Room:
             "seized_escrow": (list(self._seized_escrow)
                               if self._seized_escrow is not None else None),
             "public_special_counts": dict(self.public_special_counts),
+            "public_item_counts": dict(getattr(self, "public_item_counts", self._snapshot_item_counts())),
             "pending_bot_shot": (list(self.pending_bot_shot)
                                  if self.pending_bot_shot is not None else None),
             "dragnet": {str(k): v for k, v in self._dragnet.items()},
@@ -638,6 +647,9 @@ class Room:
         r.public_special_counts = (dict(d["public_special_counts"])
                                    if "public_special_counts" in d
                                    else r._snapshot_special_counts())
+        r.public_item_counts = (dict(d["public_item_counts"])
+                                if "public_item_counts" in d
+                                else r._snapshot_item_counts())
         r.feed = _BoundedFeed(d["feed"], maxlen=cls.MAX_FEED)
         r.rec = Recorder(0)                # fresh archive on restore (docstring above)
         r._turn = d["turn"]
@@ -698,7 +710,8 @@ class Room:
         from social_roulette.engine.items import consumption_limit
         from social_roulette.engine.endgame import teams_active
         v = seat_view(self.state, seat, self.extras[seat].d(), self.feed, self.seating,
-                      public_special_counts=self.public_special_counts)
+                      public_special_counts=self.public_special_counts,
+                      public_item_counts=getattr(self, "public_item_counts", None))
         allowed = ({"shoot"} if (self.state.tax_silent and self.phase == "decision")
                    else self._PHASE_KINDS.get(self.phase, set()))
         v["legal"] = [a for a in v["legal"] if a["kind"] in allowed]   # drops engine Trade (kind "other") too
@@ -1073,6 +1086,13 @@ class Room:
         if isinstance(action, Shoot):
             armed = self.state.poison_armed
             ev = engine_step(self.state, seat, action)
+            sbd = ev.get("self_blank_draw")
+            if sbd is not None and not self.is_bot(seat):
+                self._notes.append((seat, {
+                    "type": "self_blank_draw",
+                    "item": sbd["attempted"].name,
+                    "received": sbd["received"] is not None,
+                }))
             self.rec.shot(self._turn, seat, action.target_id, ev["bullet"].name,
                           ev["damage"], ev["killed"], armed)
             tick_dead = {v for (v, _, k) in self.state.last_ticks if k}
@@ -1086,6 +1106,7 @@ class Room:
                     self.rec.reload(self._turn, "death" if len(living_ids(self.state)) < len(alive_before) else "empty",
                                     len(self.state.chamber.bullets), live)
                 self.public_special_counts = self._snapshot_special_counts()
+                self.public_item_counts = self._snapshot_item_counts()
             self._record_draws(ev)
             self._drain_skips()
         elif isinstance(action, PayTax):
@@ -1098,6 +1119,7 @@ class Room:
                     self.rec.reload(self._turn, "death" if len(living_ids(self.state)) < len(alive_before) else "empty",
                                     len(self.state.chamber.bullets), live)
                 self.public_special_counts = self._snapshot_special_counts()
+                self.public_item_counts = self._snapshot_item_counts()
             self._drain_skips()                             # tier 0 logs the skip
         elif isinstance(action, Flip):
             tgt = action.target_id
@@ -1119,6 +1141,7 @@ class Room:
                     live = sum(1 for s in self.state.chamber.bullets if s == Bullet.LIVE)
                     self.rec.reload(self._turn, "empty", len(self.state.chamber.bullets), live)
                 self.public_special_counts = self._snapshot_special_counts()
+                self.public_item_counts = self._snapshot_item_counts()
             self._record_draws(ev)
             self._drain_skips()
 
@@ -1157,9 +1180,11 @@ class Room:
             for e in self.last_events)
 
     def _humans_hold_handler(self):
-        return any(player_by_id(self.state, h).alive and
-                   player_by_id(self.state, h).specials.get("HANDLER", 0) > 0
-                   for h in self.human)
+        # GR-04 (RT-01): Gate bot aiming pause strictly on reload-batched public_special_counts
+        # (never inspect live p.specials["HANDLER"], which leaks human HANDLER ownership/spend).
+        if self.public_special_counts.get("HANDLER", 0) <= 0:
+            return False
+        return any(player_by_id(self.state, h).alive for h in self.human)
 
     def _run_bots(self):
         if self.phase == "aiming" or self.pending_bot_shot is not None:
@@ -1173,6 +1198,7 @@ class Room:
                                    rec=self.rec, turn_idx=self._turn, stop_before_shot=hold)
             if self.state.chamber is not ch_before:
                 self.public_special_counts = self._snapshot_special_counts()
+                self.public_item_counts = self._snapshot_item_counts()
             if res.get("pending_shot") is not None and self.state.current_id == pid and self.state.winner is None:
                 # park the shot; open the aiming window (HANDLER can seize it)
                 self.pending_bot_shot = (pid, res["pending_shot"])

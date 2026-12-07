@@ -3,7 +3,7 @@
  * File: social_roulette/online/static/game/js/pacing.js
  * Export: window.OLMPacing / module.exports (Zero-dependency UMD/IIFE)
  *
- * Enforces human-readable hold floors (>= 1600ms major, 2800-3200ms CHAMBER_LOAD),
+ * Enforces human-readable hold floors (>= 1600ms major, 3200-3800ms CHAMBER_LOAD, ~1050ms FINE_STING),
  * non-dropping CRITICAL beats (with safe compaction on overflow), fail-closed
  * privacy sanitization (zero Rite beats, OMEN timing parity, PURGE bystander
  * neutrality), tab-spike dtMs clamping, anti-starvation aging, causal batch
@@ -42,6 +42,7 @@
 
   var DEFAULT_STAGES = Object.freeze([0.18, 0.52, 0.78, 1.0]);
   var CHAMBER_LOAD_STAGES = Object.freeze([0.10, 0.24, 0.88, 1.0]);
+  var FINE_STING_STAGES = Object.freeze([0.16, 0.42, 0.74, 1.0]);
 
   var DEFAULT_MAX_STEP_MS = 100;
   var MAX_BEAT_DURATION_MS = 10000;
@@ -51,7 +52,8 @@
     TRADE: 'TRADE_EXCHANGE',
     WINNER: 'WINNER_JUDGMENT',
     FLIP: 'CONVERT',
-    ELIMINATION: 'SOUL_CLAIMED'
+    ELIMINATION: 'SOUL_CLAIMED',
+    FINE: 'FINE_STING'
   });
 
   var AIMING_INTERRUPTERS = Object.freeze({
@@ -76,7 +78,7 @@
   }
 
   var BEAT_SPECS = Object.freeze({
-    CHAMBER_LOAD:    spec(PRIORITIES.CRITICAL, 3000, 2800, 3200, false, true,  true,  CHAMBER_LOAD_STAGES),
+    CHAMBER_LOAD:    spec(PRIORITIES.CRITICAL, 3500, 3200, 3800, false, true,  true,  CHAMBER_LOAD_STAGES),
     WINNER_JUDGMENT: spec(PRIORITIES.CRITICAL, 3000, 3000, null, false, true,  true,  DEFAULT_STAGES),
     SOUL_CLAIMED:    spec(PRIORITIES.CRITICAL, 2600, 2600, null, false, true,  true,  DEFAULT_STAGES),
 
@@ -84,6 +86,7 @@
     SHOT_BLANK:      spec(PRIORITIES.COMBAT,   1800, 1800, null, false, true,  true,  DEFAULT_STAGES),
     VENOM_BLEED:     spec(PRIORITIES.COMBAT,   1800, 1800, null, false, true,  true,  DEFAULT_STAGES),
     AIMING:          spec(PRIORITIES.COMBAT,   1600, 1600, 5000, false, false, true,  DEFAULT_STAGES),
+    FINE_STING:      spec(PRIORITIES.COMBAT,   1050,  900, 1200, false, true,  false, FINE_STING_STAGES),
 
     CHALICE:         spec(PRIORITIES.RITUAL,   2000, 1900, 2200, false, true,  true,  DEFAULT_STAGES),
     VENOM:           spec(PRIORITIES.RITUAL,   2100, 1900, 2200, false, true,  true,  DEFAULT_STAGES),
@@ -345,7 +348,8 @@
 
     if (evType === 'item') {
       var itemKey = String(event.item || '').toUpperCase();
-      var mapped = WIRE_RELIC_MAP[itemKey] || 'RELIC_CAST';
+      var mapped = WIRE_RELIC_MAP[itemKey];
+      if (!mapped) return [];
       var isCaster = viewerSeat !== null && Number.isInteger(event.actor) && viewerSeat === event.actor;
       if (mapped === 'OMEN') {
         if (isCaster) {
@@ -385,8 +389,16 @@
       }];
     }
 
-    if (evType === 'searched' || evType === 'trade_private') {
-      /* Private toast only — strictly ZERO Eye or board animation beat */
+    if (
+      evType === 'searched' ||
+      evType === 'trade_private' ||
+      evType === 'self_blank_draw' ||
+      evType === 'draw' ||
+      evType === 'special' ||
+      evType === 'inquest_empty' ||
+      evType === 'tutorial_done'
+    ) {
+      /* Private toast / silent / Rite — strictly ZERO Eye or board animation beat */
       return [];
     }
 
@@ -418,15 +430,26 @@
       }];
     }
 
-    if (evType === 'tax' || evType === 'skip' || evType === 'fine' || evType === 'draw') {
+    if (evType === 'fine') {
+      var fineSeat = event.seat != null ? event.seat : (event.actor != null ? event.actor : null);
+      return [{
+        type: 'FINE_STING',
+        payload: {
+          seat: fineSeat,
+          actor: fineSeat,
+          target: fineSeat
+        }
+      }];
+    }
+
+    if (evType === 'tax' || evType === 'skip') {
       return [{
         type: 'PHASE_BANNER',
         payload: {
           kind: evType,
           actor: event.actor != null ? event.actor : null,
           target: event.target != null ? event.target : null,
-          tier: event.tier != null ? event.tier : null,
-          you: (evType === 'draw' && event.you) ? event.you : null
+          tier: event.tier != null ? event.tier : null
         }
       }];
     }

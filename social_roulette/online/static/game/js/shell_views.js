@@ -2573,6 +2573,250 @@
       }
     }
 
+    /* ========================================================================
+     * 5B. SHARED 1-BIT EVENT SYMBOLS & FAIL-CLOSED CS-KILLFEED FORMATTER (R5)
+     * Exported on OLMShellViews.EventSymbols & window.OLMEventSymbols so both
+     * #olm-live-eventbar and sheets_v2.js Chronicle render identical 1-bit rows.
+     * ======================================================================== */
+    var PUBLIC_RELIC_CANON = Object.freeze({
+      PASSPORT: "CHALICE", CHALICE: "CHALICE",
+      TERMS: "OATH", OATH: "OATH",
+      MAGNET: "PURGE", PURGE: "PURGE",
+      SHAKEDOWN: "TOLL", TOLL: "TOLL",
+      POISON: "VENOM", VENOM: "VENOM",
+      GEIGER: "OMEN", OMEN: "OMEN"
+    });
+
+    var ALLOWED_PUBLIC_EVENT_TYPES = Object.freeze({
+      shot: true, tick: true, elimination: true, item: true,
+      trade: true, gift: true, flip: true, tax: true, fine: true,
+      skip: true, pass_talk: true, reload: true, announce: true,
+      ffa: true, sealed: true
+    });
+
+    // Strict 1-bit 12x12 crispEdges inline SVG pixel glyphs (0 gradients, 0 blur, 0 dashes)
+    var EVENT_ICON_RECTS = Object.freeze({
+      SHOT_LIVE:   [[5,1,2,10],[1,5,10,2],[3,3,2,2],[7,3,2,2],[3,7,2,2],[7,7,2,2]],
+      SHOT_BLANK:  [[3,2,6,1],[3,9,6,1],[2,3,1,6],[9,3,1,6],[5,5,2,2]],
+      SELF_BLANK:  [[3,2,6,1],[9,3,1,5],[3,9,6,1],[2,4,1,5],[2,2,2,2],[8,8,2,2]],
+      VENOM_TICK:  [[5,1,2,2],[4,3,4,2],[3,5,6,3],[4,8,4,2],[5,10,2,1]],
+      CLAIMED:     [[2,2,2,2],[8,2,2,2],[4,4,4,4],[2,8,2,2],[8,8,2,2]],
+      CHALICE:     [[2,2,8,2],[3,4,6,2],[5,6,2,3],[3,9,6,2]],
+      OATH:        [[5,1,2,1],[3,2,6,2],[2,4,8,3],[3,7,6,2],[5,9,2,2]],
+      PURGE:       [[2,2,3,7],[7,2,3,7],[2,8,8,2],[5,2,2,2]],
+      TOLL:        [[2,3,8,1],[2,8,8,1],[5,1,2,10],[3,5,6,2]],
+      VENOM:       [[5,1,2,3],[3,4,6,4],[4,8,4,2],[5,10,2,1]],
+      OMEN:        [[1,5,10,2],[3,3,6,1],[3,8,6,1],[5,4,2,4]],
+      TRADE_SWAP:  [[2,3,7,1],[7,2,2,3],[3,8,7,1],[3,7,2,3]],
+      CONVERT:     [[2,2,4,8],[6,2,4,8],[5,1,2,10]],
+      FINE_BURN:   [[3,1,2,4],[7,1,2,4],[4,5,4,3],[5,8,2,3]],
+      TAX:         [[2,2,8,2],[5,4,2,6],[3,9,6,1]],
+      SKIP:        [[2,2,2,8],[5,4,2,4],[8,2,2,8]],
+      PASS_TALK:   [[2,5,6,2],[6,3,2,6],[8,5,2,2]],
+      RELOAD:      [[2,3,2,6],[5,3,2,6],[8,3,2,6]],
+      FFA:         [[5,1,2,10],[2,3,8,2],[3,7,6,2]]
+    });
+
+    function createEventIconSVG(doc, iconKey, lethal, size) {
+      var d = doc || (typeof document !== "undefined" ? document : null);
+      if (!d || typeof d.createElementNS !== "function") return null;
+      var sz = Math.max(10, Math.round(Number(size) || 12));
+      var svg = d.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("class", "ol-pixel olm-sym-icon");
+      svg.setAttribute("width", String(sz));
+      svg.setAttribute("height", String(sz));
+      svg.setAttribute("viewBox", "0 0 12 12");
+      svg.setAttribute("shape-rendering", "crispEdges");
+      svg.setAttribute("aria-hidden", "true");
+      var rects = EVENT_ICON_RECTS[iconKey] || EVENT_ICON_RECTS.SHOT_BLANK;
+      var fill = lethal ? PALETTE.ARTERIAL : PALETTE.STARK;
+      for (var i = 0; i < rects.length; i++) {
+        var r = rects[i];
+        var el = d.createElementNS(SVG_NS, "rect");
+        el.setAttribute("x", String(r[0]));
+        el.setAttribute("y", String(r[1]));
+        el.setAttribute("width", String(r[2]));
+        el.setAttribute("height", String(r[3]));
+        el.setAttribute("fill", fill);
+        svg.appendChild(el);
+      }
+      return svg;
+    }
+
+    function resolveSeatLabel(id, ctxInfo) {
+      if (id === null || id === undefined || id === "") return "";
+      var roster = (ctxInfo && ctxInfo.roster) || null;
+      if (roster && roster[id] != null && String(roster[id]).trim()) {
+        return String(roster[id]).trim().toUpperCase().slice(0, 5);
+      }
+      if (roster && roster[String(id)] != null && String(roster[String(id)]).trim()) {
+        return String(roster[String(id)]).trim().toUpperCase().slice(0, 5);
+      }
+      return "P" + String(id);
+    }
+
+    function formatEventToSymbolRow(ev, ctxInfo) {
+      if (!ev || typeof ev !== "object") return null;
+      var rawType = String(ev.type || "").trim().toLowerCase();
+      if (!ALLOWED_PUBLIC_EVENT_TYPES[rawType]) return null;
+
+      var actorId = ev.actor != null ? ev.actor : (ev.seat != null ? ev.seat : ev.from);
+      var targetId = ev.target != null ? ev.target : ev.to;
+      var actor = ev.actorLabel ? String(ev.actorLabel).toUpperCase().slice(0, 5) : resolveSeatLabel(actorId, ctxInfo);
+      var target = ev.targetLabel ? String(ev.targetLabel).toUpperCase().slice(0, 5) : resolveSeatLabel(targetId, ctxInfo);
+      var roundNum = (ctxInfo && ctxInfo.round != null) ? Number(ctxInfo.round) : (ev.round != null ? Number(ev.round) : 1);
+      var stamp = ev.stamp || ("R" + (roundNum < 10 ? "0" : "") + Math.max(1, Math.round(roundNum || 1)));
+
+      if (rawType === "shot") {
+        var bullet = String(ev.bullet || "").toUpperCase();
+        var isSelf = (actorId != null && targetId != null && String(actorId) === String(targetId));
+        if (bullet === "LIVE") {
+          return { kind: "shot_live", stamp: stamp, actor: actor, icon: "SHOT_LIVE", target: isSelf ? "SELF" : target, delta: "-1", lethal: true, barEligible: true };
+        }
+        if (isSelf) {
+          // Zero-leak: NEVER read ev.item / ev.drawn / ev.you on self-blank
+          return { kind: "shot_self_blank", stamp: stamp, actor: actor, icon: "SELF_BLANK", target: "SELF", delta: "+1\u21BB", lethal: false, barEligible: true };
+        }
+        return { kind: "shot_blank", stamp: stamp, actor: actor, icon: "SHOT_BLANK", target: target, delta: "CLICK", lethal: false, barEligible: true };
+      }
+      if (rawType === "tick") {
+        return { kind: "venom_tick", stamp: stamp, actor: actor, icon: "VENOM_TICK", target: target, delta: "-1", lethal: true, barEligible: true };
+      }
+      if (rawType === "elimination") {
+        return { kind: "claimed", stamp: stamp, actor: actor, icon: "CLAIMED", target: target, delta: "OUT", lethal: true, barEligible: true };
+      }
+      if (rawType === "item") {
+        var canon = PUBLIC_RELIC_CANON[String(ev.item || "").trim().toUpperCase()] || null;
+        if (!canon) return null; // Fail-closed: Rites and unknown keys NEVER enter Event Bar / Chronicle
+        if (canon === "CHALICE") return { kind: "chalice", stamp: stamp, actor: actor, icon: "CHALICE", target: "", delta: "+1", lethal: false, barEligible: true };
+        if (canon === "OATH") return { kind: "oath", stamp: stamp, actor: actor, icon: "OATH", target: target, delta: "OATH", lethal: false, barEligible: true };
+        // Privacy lock: PURGE NEVER reads ev.ejected / ev.bullet / ev.you
+        if (canon === "PURGE") return { kind: "purge", stamp: stamp, actor: actor, icon: "PURGE", target: "", delta: "EJECT", lethal: false, barEligible: true };
+        if (canon === "TOLL") return { kind: "toll", stamp: stamp, actor: actor, icon: "TOLL", target: target, delta: "TOLL", lethal: false, barEligible: true };
+        if (canon === "VENOM") return { kind: "venom", stamp: stamp, actor: actor, icon: "VENOM", target: "", delta: "ARM", lethal: true, barEligible: true };
+        // Privacy lock: OMEN NEVER reads ev.scan / ev.live / ev.of / ev.allLive
+        if (canon === "OMEN") return { kind: "omen", stamp: stamp, actor: actor, icon: "OMEN", target: "", delta: "CAST", lethal: false, barEligible: true };
+        return null;
+      }
+      if (rawType === "trade" || rawType === "gift") {
+        // Privacy lock: NEVER read ev.items
+        return { kind: "trade", stamp: stamp, actor: actor, icon: "TRADE_SWAP", target: target, delta: "\u21C4", lethal: false, barEligible: true };
+      }
+      if (rawType === "flip") {
+        return { kind: "convert", stamp: stamp, actor: actor, icon: "CONVERT", target: target, delta: "FLIP", lethal: false, barEligible: true };
+      }
+      if (rawType === "fine") {
+        // Privacy lock: NEVER read fined item name (D14)
+        return { kind: "fine", stamp: stamp, actor: actor, icon: "FINE_BURN", target: "", delta: "-1\u25C6", lethal: true, barEligible: true };
+      }
+      if (rawType === "tax") {
+        return { kind: "tax", stamp: stamp, actor: actor, icon: "TAX", target: "", delta: "TAX", lethal: false, barEligible: true };
+      }
+      if (rawType === "skip") {
+        return { kind: "skip", stamp: stamp, actor: actor, icon: "SKIP", target: "", delta: "SKIP", lethal: false, barEligible: true };
+      }
+      if (rawType === "pass_talk") {
+        return { kind: "pass_talk", stamp: stamp, actor: actor, icon: "PASS_TALK", target: "", delta: "ACT", lethal: false, barEligible: true };
+      }
+      if (rawType === "ffa") {
+        return { kind: "ffa", stamp: stamp, actor: "ALL", icon: "FFA", target: "", delta: "FFA", lethal: false, barEligible: true };
+      }
+      if (rawType === "sealed") {
+        return { kind: "sealed", stamp: stamp, actor: "TABLE", icon: "TAX", target: "", delta: "SEAL", lethal: false, barEligible: true };
+      }
+      if (rawType === "reload" || rawType === "announce") {
+        // Privacy lock: NEVER read live/total/blank; excluded from Event Bar (barEligible: false)
+        return { kind: "reload", stamp: stamp, actor: stamp, icon: "RELOAD", target: "", delta: "LOAD", lethal: false, barEligible: false };
+      }
+      return null;
+    }
+
+    function renderSymbolRow(entry, opts) {
+      var o = opts || {};
+      var d = o.doc || (typeof document !== "undefined" ? document : null);
+      if (!d || !entry) return null;
+      var mode = o.mode === "chronicle" ? "chronicle" : "bar";
+      var lethal = Boolean(entry.lethal);
+      var row = createEl(d, "div", {
+        className: "olm-sym-row",
+        "data-mode": mode,
+        "data-kind": String(entry.kind || "event"),
+        "data-lethal": lethal ? "true" : "false"
+      });
+      if (mode === "chronicle" && entry.stamp) {
+        row.appendChild(createEl(d, "span", { className: "olm-sym-row__stamp" }, String(entry.stamp)));
+      }
+      if (entry.actor) {
+        row.appendChild(createEl(d, "span", { className: "olm-sym-row__actor" }, String(entry.actor)));
+      }
+      var iconWrap = createEl(d, "span", { className: "olm-sym-row__icon", "aria-hidden": "true" });
+      var iconKey = typeof entry.icon === "string" ? entry.icon : (entry.icon && entry.icon.key ? entry.icon.key : "SHOT_BLANK");
+      var svg = createEventIconSVG(d, iconKey, lethal, mode === "chronicle" ? 14 : 12);
+      if (svg) iconWrap.appendChild(svg);
+      row.appendChild(iconWrap);
+      if (entry.target) {
+        row.appendChild(createEl(d, "span", { className: "olm-sym-row__target" }, String(entry.target)));
+      }
+      if (entry.delta) {
+        row.appendChild(createEl(d, "span", { className: "olm-sym-row__delta" }, String(entry.delta)));
+      }
+      return row;
+    }
+
+    var EventSymbols = Object.freeze({
+      EVENT_ICON_RECTS: EVENT_ICON_RECTS,
+      PUBLIC_RELIC_CANON: PUBLIC_RELIC_CANON,
+      ALLOWED_PUBLIC_EVENT_TYPES: ALLOWED_PUBLIC_EVENT_TYPES,
+      createEventIconSVG: createEventIconSVG,
+      formatEventToSymbolRow: formatEventToSymbolRow,
+      renderSymbolRow: renderSymbolRow
+    });
+
+    // Expose shared 1-bit EventSymbols globally for sheets_v2.js Chronicle parity
+    if (typeof window !== "undefined" && window) {
+      window.OLMEventSymbols = EventSymbols;
+    } else if (typeof globalThis !== "undefined" && globalThis) {
+      globalThis.OLMEventSymbols = EventSymbols;
+    }
+
+    // 1-bit crisp status badge SVG icons (11x11) for bottom-left YOU Reliquary
+    var YOU_BADGE_RECTS = Object.freeze({
+      AIMING:   [[5,1,1,9],[1,5,9,1],[3,3,5,1],[3,7,5,1],[3,3,1,5],[7,3,1,5]],
+      BLEEDING: [[5,1,1,2],[4,3,3,2],[3,5,5,3],[4,8,3,2]],
+      SWORN:    [[5,1,1,1],[3,2,5,2],[2,4,7,3],[3,7,5,2],[5,9,1,1]],
+      TAXED:    [[2,2,7,1],[2,8,7,1],[5,1,1,9],[3,5,5,1]],
+      SHADE:    [[3,2,5,2],[2,4,7,4],[3,8,2,2],[6,8,2,2]]
+    });
+
+    function createYouBadgeSVG(doc, badgeKey) {
+      var key = String(badgeKey || "").toUpperCase();
+      var rects = YOU_BADGE_RECTS[key];
+      if (!rects) return null;
+      var svg = doc.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("class", "ol-pixel olm-you-badge");
+      svg.setAttribute("width", "11");
+      svg.setAttribute("height", "11");
+      svg.setAttribute("viewBox", "0 0 11 11");
+      svg.setAttribute("shape-rendering", "crispEdges");
+      svg.setAttribute("aria-label", key);
+      var bg = doc.createElementNS(SVG_NS, "rect");
+      bg.setAttribute("x", "0"); bg.setAttribute("y", "0");
+      bg.setAttribute("width", "11"); bg.setAttribute("height", "11");
+      bg.setAttribute("fill", PALETTE.ABYSS);
+      svg.appendChild(bg);
+      var col = (key === "AIMING" || key === "BLEEDING") ? PALETTE.ARTERIAL
+        : (key === "SHADE" ? PALETTE.ASH_MID : PALETTE.STARK);
+      for (var i = 0; i < rects.length; i++) {
+        var r = rects[i];
+        var el = doc.createElementNS(SVG_NS, "rect");
+        el.setAttribute("x", String(r[0])); el.setAttribute("y", String(r[1]));
+        el.setAttribute("width", String(r[2])); el.setAttribute("height", String(r[3]));
+        el.setAttribute("fill", col);
+        svg.appendChild(el);
+      }
+      return svg;
+    }
+
     function renderLiveChrome(container, initialState, callbacks, helpers) {
       if (!container) {
         throw new TypeError("[OLMShellViews] renderLiveChrome: container element is required");
@@ -2599,6 +2843,7 @@
         whisperTicker: "TABLE WHISPERS · TAP TO SPEAK", whispersLocked: false,
         ledgerLocked: false, actionEnabled: true, actionLabel: "YOUR MOVE",
         actionSubLabel: "TAP TO ACT", actionLockedTag: "WAIT TURN",
+        winner: null, youSeat: null, eventBarRows: [],
         relicCount: 0, relicsLocked: false, seats: null, previewSeats: null,
         viewportW: null, viewportH: null
       }, initialState || {});
@@ -2633,6 +2878,7 @@
         "data-screen": "live", "data-olm-screen": "live",
         "data-tier": "standard-mobile", "data-olm-tier": "standard-mobile", "data-olm-mode": "mobile",
         "data-phase": "TALK", "data-lethal": "false", "data-seize-active": "false",
+        "data-your-move": "false", "data-move-mode": "talk",
         "aria-label": "Live Match Sanctum"
       });
 
@@ -2707,9 +2953,18 @@
       var telemetryEl = createEl(doc, "div", { id: "olm-live-telemetry", hidden: true });
       var telemetryTextEl = createEl(doc, "span", { id: "olm-live-telemetry-text" });
       telemetryEl.appendChild(telemetryTextEl);
+      var eventBarEl = createEl(doc, "div", {
+        id: "olm-live-eventbar",
+        className: "olm-eventbar",
+        role: "log",
+        "aria-live": "off",
+        "aria-label": "Live Event Feed",
+        hidden: true
+      });
       stageEl.appendChild(canvasSlotEl);
       stageEl.appendChild(previewLayerEl);
       stageEl.appendChild(telemetryEl);
+      stageEl.appendChild(eventBarEl);
       rootEl.appendChild(stageEl);
 
       // Band 4: Whispers Strip (single-line ellipsis on #olm-live-whispers-line, zero duplicate SPEAK)
@@ -2748,14 +3003,41 @@
       whispersEl.appendChild(whispersFormEl);
       rootEl.appendChild(whispersEl);
 
-      // Band 5: 3-Bay Dock + Reactive SEIZE · RE-AIM Override
+      // Band 5: Unified 2-Column Dock (Left: YOU Reliquary | Right: YOUR MOVE · RELICS · LEDGER) + Reactive SEIZE Override
       var dockWrapEl = createEl(doc, "footer", { id: "olm-live-dock-wrap", className: "olm-shell-dock-wrap", role: "contentinfo" });
-      var dockEl = createEl(doc, "div", { id: "olm-live-dock", className: "olm-shell-dock", "aria-hidden": "false" });
+      var dockEl = createEl(doc, "div", { id: "olm-live-dock", className: "olm-shell-dock olm-shell-dock--reliquary", "aria-hidden": "false" });
 
-      var ledgerBtn = createEl(doc, "button", { id: "olm-dock-ledger", className: "olm-shell-dock__wing", type: "button", "data-locked": "false" });
-      var ledgerIconHost = createEl(doc, "span", { id: "olm-dock-ledger-icon", "aria-hidden": "true" });
-      ledgerBtn.appendChild(ledgerIconHost);
-      ledgerBtn.appendChild(createEl(doc, "span", {}, "LEDGER"));
+      var youReliquaryEl = createEl(doc, "div", {
+        id: "olm-you-reliquary",
+        className: "olm-you-reliquary",
+        "data-seat-id": "",
+        "data-side": "saint",
+        "data-active": "false",
+        "data-move-mode": "talk",
+        "data-claimed": "false",
+        "data-fading": "false",
+        "data-lethal-target": "false",
+        "data-pick-legal": "false",
+        "data-pick-mode": ""
+      });
+      var youWellEl = createEl(doc, "div", { className: "olm-you-reliquary__well" });
+      var youPortraitEl = createEl(doc, "div", { id: "olm-you-portrait", className: "olm-you-reliquary__portrait" });
+      youWellEl.appendChild(youPortraitEl);
+      var youMetaEl = createEl(doc, "div", { className: "olm-you-reliquary__meta" });
+      var youHeaderEl = createEl(doc, "div", { className: "olm-you-reliquary__header" });
+      var youNameEl = createEl(doc, "span", { id: "olm-you-name", className: "olm-you-reliquary__name" }, "A.K.");
+      var youTagEl = createEl(doc, "span", { className: "olm-you-reliquary__tag" }, "YOU");
+      youHeaderEl.appendChild(youNameEl);
+      youHeaderEl.appendChild(youTagEl);
+      var youPipsEl = createEl(doc, "div", { id: "olm-you-grace-pips", className: "olm-you-reliquary__pips", "aria-label": "Your Grace" });
+      var youBadgesEl = createEl(doc, "div", { id: "olm-you-badges", className: "olm-you-reliquary__badges", "aria-label": "Your Statuses" });
+      youMetaEl.appendChild(youHeaderEl);
+      youMetaEl.appendChild(youPipsEl);
+      youMetaEl.appendChild(youBadgesEl);
+      youReliquaryEl.appendChild(youWellEl);
+      youReliquaryEl.appendChild(youMetaEl);
+
+      var dockControlsEl = createEl(doc, "div", { id: "olm-dock-controls", className: "olm-shell-dock__controls" });
 
       var actionBtn = createEl(doc, "button", { id: "olm-dock-action", className: "olm-shell-dock__podium", type: "button", "data-locked": "false", "data-lethal": "false" });
       var actionLabelEl = createEl(doc, "span", { id: "olm-dock-action-label" });
@@ -2768,8 +3050,8 @@
       var relicsBadgeEl = createEl(doc, "span", { id: "olm-dock-relics-badge", className: "olm-shell-dock__count-seal", "data-empty": "true" });
       var relicsDiamondSvg = doc.createElementNS(SVG_NS, "svg");
       relicsDiamondSvg.setAttribute("class", "ol-pixel");
-      relicsDiamondSvg.setAttribute("width", "21");
-      relicsDiamondSvg.setAttribute("height", "21");
+      relicsDiamondSvg.setAttribute("width", "17");
+      relicsDiamondSvg.setAttribute("height", "17");
       relicsDiamondSvg.setAttribute("viewBox", "0 0 21 21");
       relicsDiamondSvg.setAttribute("shape-rendering", "crispEdges");
       relicsDiamondSvg.setAttribute("aria-hidden", "true");
@@ -2782,9 +3064,17 @@
       relicsBtn.appendChild(relicsBadgeEl);
       relicsBtn.appendChild(createEl(doc, "span", {}, "RELICS"));
 
-      dockEl.appendChild(ledgerBtn);
-      dockEl.appendChild(actionBtn);
-      dockEl.appendChild(relicsBtn);
+      var ledgerBtn = createEl(doc, "button", { id: "olm-dock-ledger", className: "olm-shell-dock__wing", type: "button", "data-locked": "false" });
+      var ledgerIconHost = createEl(doc, "span", { id: "olm-dock-ledger-icon", "aria-hidden": "true" });
+      ledgerBtn.appendChild(ledgerIconHost);
+      ledgerBtn.appendChild(createEl(doc, "span", {}, "LEDGER"));
+
+      dockControlsEl.appendChild(actionBtn);
+      dockControlsEl.appendChild(relicsBtn);
+      dockControlsEl.appendChild(ledgerBtn);
+
+      dockEl.appendChild(youReliquaryEl);
+      dockEl.appendChild(dockControlsEl);
       dockWrapEl.appendChild(dockEl);
 
       // Reactive SEIZE · RE-AIM Bar (Zero-AA crimson via 1-bit borders + 1-bit pixel canvas clock)
@@ -2820,6 +3110,12 @@
       seizeBarEl.appendChild(seizeActionsEl);
       dockWrapEl.appendChild(seizeBarEl);
       rootEl.appendChild(dockWrapEl);
+      var fxOverlayCanvas = createEl(doc, "canvas", {
+        id: "olm-live-fx-overlay",
+        className: "ol-pixel olm-live-fx-overlay",
+        "aria-hidden": "true"
+      });
+      rootEl.appendChild(fxOverlayCanvas);
 
       function mountDockIcon(hostEl, iconIdx, isLocked) {
         while (hostEl.firstChild) hostEl.removeChild(hostEl.firstChild);
@@ -2849,6 +3145,7 @@
           syncWhisperSendLock();
           if (typeof whispersInputEl.focus === "function") whispersInputEl.focus();
         }
+        renderEventBar();
         if (notify && typeof cb.onWhispersToggle === "function") cb.onWhispersToggle(nextOpen);
       }
 
@@ -3062,14 +3359,160 @@
         rootEl.style.setProperty("--olm-dock-max-w", dockW + "px");
         turnEl.style.fontSize = vp.tier === "compact-mobile" ? "13px" : "";
         whispersInputEl.style.fontSize = (vp.width < 1024) ? "16px" : "13px";
-        relicsBadgeEl.style.right = vp.mode === "mobile" ? "-4px" : "-8px";
-        relicsBadgeEl.style.top = vp.mode === "mobile" ? "-6px" : "-8px";
+        var isDesktopLike = Boolean(vp.width >= 768);
+        var badgeSz = isDesktopLike ? "21" : "15";
+        relicsBadgeEl.style.right = "";
+        relicsBadgeEl.style.top = "";
+        relicsBadgeEl.style.width = "";
+        relicsBadgeEl.style.height = "";
+        relicsDiamondSvg.setAttribute("width", badgeSz);
+        relicsDiamondSvg.setAttribute("height", badgeSz);
         metaEl.hidden = !(vp.width >= 768 && Boolean(state.metaText));
         actionSubEl.hidden = dockH < 54 && state.actionEnabled;
         seizeCtaSubEl.hidden = dockH < 54;
         syncTimerFillWidth();
+        renderYouReliquary();
+        renderEventBar();
         renderPreviewStage();
         if (typeof cb.onStageResize === "function") cb.onStageResize(geom);
+      }
+
+      var lastYouPortraitSig = "";
+      var lastYouPipsSig = "";
+      var lastYouBadgesSig = "";
+      var lastEventBarSig = "";
+
+      function renderYouReliquary() {
+        var ys = state.youSeat || null;
+        var geomW = (currentGeom && currentGeom.viewport && currentGeom.viewport.width) ? currentGeom.viewport.width : 390;
+        var winW = (typeof window !== "undefined" && Number.isFinite(window.innerWidth) && window.innerWidth > 0) ? window.innerWidth : geomW;
+        var vpW = Math.min(geomW, winW);
+        var pScale = vpW >= 768
+          ? ((currentGeom && currentGeom.chrome && currentGeom.chrome.dock && currentGeom.chrome.dock.youPortraitScale) || 2)
+          : 1;
+        var pPx = PORTRAIT_NATIVE_PX * pScale;
+
+        var phase = normalizeLivePhase(state.phase, state.isBonus);
+        var isYourMove = Boolean(state.isMyTurn && state.winner == null);
+        var moveMode = (phase === "TALK" && !state.isBonus) ? "talk" : "action";
+
+        var sideRaw = ys ? String(ys.side || ys.team || "saint").toLowerCase() : "saint";
+        var side = (sideRaw === "sinner" || sideRaw === "blue") ? "sinner"
+          : (sideRaw === "ffa" ? "ffa" : "saint");
+        var claimed = Boolean(ys && (ys.isClaimed || ys.claimed || ys.alive === false || (ys.grace != null && Number(ys.grace) <= 0)));
+        var grace = claimed ? 0 : Math.max(0, Math.min(5, Math.round(Number(ys && ys.grace != null ? ys.grace : 3))));
+        var maxGrace = Math.max(1, Math.min(5, Math.round(Number(ys && ys.maxGrace != null ? ys.maxGrace : 5))));
+        var fading = Boolean(!claimed && grace >= 1 && grace <= 2);
+        var isActive = Boolean(!claimed && (ys && ys.isActiveTurn != null ? ys.isActiveTurn : isYourMove));
+        var initials = claimed
+          ? "CLAIMED"
+          : String((ys && ys.initials) || state.activeInitials || "YOU").toUpperCase().slice(0, 7);
+        var portraitIdx = ys && Number.isFinite(Number(ys.portrait)) ? (((Number(ys.portrait) | 0) % 12) + 12) % 12 : 0;
+
+        if (ys && ys.id != null) {
+          youReliquaryEl.setAttribute("data-seat-id", String(ys.id));
+        }
+        youReliquaryEl.setAttribute("data-side", side);
+        youReliquaryEl.setAttribute("data-active", isActive ? "true" : "false");
+        youReliquaryEl.setAttribute("data-move-mode", moveMode);
+        youReliquaryEl.setAttribute("data-claimed", claimed ? "true" : "false");
+        youReliquaryEl.setAttribute("data-fading", fading ? "true" : "false");
+        youReliquaryEl.setAttribute("data-lethal-target", Boolean(ys && ys.isLethalTarget) ? "true" : "false");
+        if (ys && ys.pickLegal != null) {
+          youReliquaryEl.setAttribute("data-pick-legal", ys.pickLegal ? "true" : "false");
+          youReliquaryEl.setAttribute("data-pick-mode", ys.pickMode ? String(ys.pickMode) : "");
+        }
+        youNameEl.textContent = initials;
+        youTagEl.hidden = claimed;
+
+        youPortraitEl.style.width = pPx + "px";
+        youPortraitEl.style.height = pPx + "px";
+        var pSig = portraitIdx + ":" + pScale + ":" + (claimed ? "1" : "0") + ":" + (assetsReady ? "1" : "0");
+        if (pSig !== lastYouPortraitSig) {
+          lastYouPortraitSig = pSig;
+          while (youPortraitEl.firstChild) youPortraitEl.removeChild(youPortraitEl.firstChild);
+          if (DecoArt && DecoArt.Assets) {
+            youPortraitEl.appendChild(renderPortraitCanvas(portraitIdx, pScale, { doc: doc, claimed: claimed }, helpers));
+          }
+        }
+
+        var pipSig = grace + ":" + maxGrace + ":" + (claimed ? "1" : "0");
+        if (pipSig !== lastYouPipsSig) {
+          lastYouPipsSig = pipSig;
+          while (youPipsEl.firstChild) youPipsEl.removeChild(youPipsEl.firstChild);
+          if (DecoArt && DecoArt.Board && typeof DecoArt.Board.drawGracePips === "function") {
+            var pipCanvas = createEl(doc, "canvas", { className: "ol-pixel" });
+            DecoArt.Board.drawGracePips(pipCanvas, grace, maxGrace, {
+              compact: true, scale: 1, displayScale: 1, orientation: "horizontal"
+            });
+            youPipsEl.appendChild(pipCanvas);
+          } else {
+            var pipSvg = doc.createElementNS(SVG_NS, "svg");
+            pipSvg.setAttribute("class", "ol-pixel");
+            pipSvg.setAttribute("width", String(maxGrace * 8));
+            pipSvg.setAttribute("height", "9");
+            pipSvg.setAttribute("viewBox", "0 0 " + (maxGrace * 8) + " 9");
+            pipSvg.setAttribute("shape-rendering", "crispEdges");
+            for (var pi = 0; pi < maxGrace; pi++) {
+              var filled = pi < grace;
+              var pr = doc.createElementNS(SVG_NS, "rect");
+              pr.setAttribute("x", String(pi * 8 + 1));
+              pr.setAttribute("y", "2");
+              pr.setAttribute("width", "5");
+              pr.setAttribute("height", "5");
+              pr.setAttribute("fill", filled ? PALETTE.STARK : PALETTE.ABYSS);
+              pr.setAttribute("stroke", filled ? PALETTE.STARK : PALETTE.ASH_MID);
+              pr.setAttribute("stroke-width", "1");
+              pipSvg.appendChild(pr);
+            }
+            youPipsEl.appendChild(pipSvg);
+          }
+        }
+
+        var rawStatuses = (!claimed && ys && Array.isArray(ys.statuses)) ? ys.statuses : [];
+        var bSig = rawStatuses.join(",");
+        if (bSig !== lastYouBadgesSig) {
+          lastYouBadgesSig = bSig;
+          while (youBadgesEl.firstChild) youBadgesEl.removeChild(youBadgesEl.firstChild);
+          for (var bi = 0; bi < Math.min(5, rawStatuses.length); bi++) {
+            var bSvg = createYouBadgeSVG(doc, rawStatuses[bi]);
+            if (bSvg) youBadgesEl.appendChild(bSvg);
+          }
+        }
+      }
+
+      function renderEventBar() {
+        var seize = state.seizeOverride || {};
+        var vpW = (currentGeom && currentGeom.viewport && currentGeom.viewport.width) ? currentGeom.viewport.width : 390;
+        var limit = vpW >= 768 ? 3 : 2;
+        var hideBar = Boolean(seize.active || (vpW < 768 && whisperComposeOpen));
+        var rawRows = Array.isArray(state.eventBarRows) ? state.eventBarRows : [];
+        var visible = [];
+        for (var i = 0; i < rawRows.length; i++) {
+          var r = rawRows[i];
+          if (!r) continue;
+          // Accept pre-formatted SymbolRow (checking barEligible !== false & kind !== 'reload') or raw public event
+          var norm = (r.kind && r.icon) ? r : formatEventToSymbolRow(r, null);
+          if (!norm || norm.barHidden === true || norm.barEligible === false || norm.kind === "reload" || norm.kind === "announce") continue;
+          visible.push(norm);
+        }
+        if (visible.length > limit) visible = visible.slice(visible.length - limit);
+
+        var sig = (hideBar ? "H" : "S") + ":" + limit + ":" + JSON.stringify(visible);
+        if (sig === lastEventBarSig) return;
+        lastEventBarSig = sig;
+
+        eventBarEl.hidden = hideBar || visible.length === 0;
+        while (eventBarEl.firstChild) eventBarEl.removeChild(eventBarEl.firstChild);
+        if (eventBarEl.hidden) return;
+
+        var ledgerRenderer = (typeof window !== "undefined" && window.OLMLedger && typeof window.OLMLedger.renderSymbolRow === "function")
+          ? window.OLMLedger.renderSymbolRow
+          : renderSymbolRow;
+        for (var j = 0; j < visible.length; j++) {
+          var rowEl = ledgerRenderer(visible[j], { mode: "bar", doc: doc });
+          if (rowEl) eventBarEl.appendChild(rowEl);
+        }
       }
 
       function syncStateToDOM() {
@@ -3077,14 +3520,20 @@
         var lethal = isLiveTimerLethal(state);
         var seize = state.seizeOverride || {};
         var seizeActive = Boolean(seize.active);
+        var isYourMove = Boolean(state.isMyTurn && state.winner == null);
+        var moveMode = (phase === "TALK" && !state.isBonus) ? "talk" : "action";
 
         rootEl.setAttribute("data-phase", phase);
         rootEl.setAttribute("data-lethal", lethal ? "true" : "false");
         rootEl.setAttribute("data-seize-active", seizeActive ? "true" : "false");
+        rootEl.setAttribute("data-your-move", isYourMove ? "true" : "false");
+        rootEl.setAttribute("data-move-mode", moveMode);
 
         turnEl.textContent = (state.secsRemaining == null && state.tableCode)
           ? ("TABLE · " + String(state.tableCode).toUpperCase())
-          : ((state.isMyTurn ? "YOUR TURN · " : "AWAITING · ") + String(state.activeInitials || "A.K.").toUpperCase());
+          : (isYourMove
+            ? (moveMode === "talk" ? "YOUR MOVE · TALK" : "YOUR MOVE · ACTION")
+            : ("AWAITING · " + String(state.activeInitials || "A.K.").toUpperCase()));
 
         phaseEl.setAttribute("data-lethal", lethal ? "true" : "false");
         setZeroAACrimsonText(doc, phaseEl, phase, lethal, 2, helpers);
@@ -3163,12 +3612,15 @@
           seizeCtaLabelEl.textContent = seize.spent ? "SEIZE · SPENT" : "SEIZE · RE-AIM";
           seizeCtaSubEl.textContent = seize.spent ? "ALREADY INVOKED" : "SACRED RITE · 0 PTS · REDIRECT";
         }
+        renderYouReliquary();
+        renderEventBar();
         renderPreviewStage();
       }
 
       on(exitBtn, "click", function () { if (typeof cb.onExit === "function") cb.onExit(); });
       on(codexBtn, "click", function () { if (typeof cb.onCodex === "function") cb.onCodex(); });
       on(ledgerBtn, "click", function () { if (!state.ledgerLocked && typeof cb.onLedger === "function") cb.onLedger(); });
+      on(eventBarEl, "click", function () { if (!state.ledgerLocked && typeof cb.onLedger === "function") cb.onLedger(); });
       on(actionBtn, "click", function () { if (state.actionEnabled && typeof cb.onAction === "function") cb.onAction(); });
       on(relicsBtn, "click", function () { if (!state.relicsLocked && typeof cb.onRelics === "function") cb.onRelics(); });
       on(seizeTriggerBtn, "click", function () {
@@ -3238,6 +3690,12 @@
         openWhisperCompose: function () { if (!destroyed) setWhisperCompose(true, true); },
         closeWhisperCompose: function () { if (!destroyed) setWhisperCompose(false, true); },
         getStageMountEl: function () { return canvasSlotEl; },
+        getYouReliquaryEl: function () { return youReliquaryEl; },
+        getYouPortraitEl: function () { return youPortraitEl; },
+        getYouPipsEl: function () { return youPipsEl; },
+        getYouBadgesEl: function () { return youBadgesEl; },
+        getFxOverlayCanvas: function () { return fxOverlayCanvas; },
+        getEventBarEl: function () { return eventBarEl; },
         getState: function () { return Object.freeze(mergeLiveState(state, null)); },
         destroy: function () {
           if (destroyed) return;
@@ -3662,6 +4120,7 @@
       helpers: SHARED_HELPERS,
       computeLandingMetrics: computeLandingMetrics,
       computeWinnerMetrics: computeWinnerMetrics,
+      EventSymbols: EventSymbols,
       normalizeLivePhase: normalizeLivePhase,
       isLiveTimerLethal: isLiveTimerLethal,
       formatLiveClock: formatLiveClock

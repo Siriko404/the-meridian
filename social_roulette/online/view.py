@@ -45,7 +45,8 @@ def action_shape(action):
 
 
 def seat_view(state, seat, ex, feed=None, seating=None,
-              public_special_counts=None, handler_escrow=False):
+              public_special_counts=None, handler_escrow=False,
+              public_item_counts=None):
     me = player_by_id(state, seat)
     # immune_from = the caster ids this player is BARRED from shooting (public, like flips).
     # P1.immune_from=[3] renders "P3" above P1 → P3 put immunity on P1; clears when P1 shoots.
@@ -54,10 +55,13 @@ def seat_view(state, seat, ex, feed=None, seating=None,
                 "poison_by": p.poison_tick,
                 "immune_from": sorted(p.immunity_against)}
                for p in state.players]
-    counts = {it: 0 for it in ITEMS}
-    for p in state.players:
-        for it, c in p.inventory.items():
-            counts[it.name] += c
+    if public_item_counts is not None:
+        counts = dict(public_item_counts)
+    else:
+        counts = {it: 0 for it in ITEMS}
+        for p in state.players:
+            for it, c in p.inventory.items():
+                counts[it.name] += c
     if public_special_counts is not None:
         sp_counts = dict(public_special_counts)
     else:
@@ -82,6 +86,8 @@ def seat_view(state, seat, ex, feed=None, seating=None,
         "order": list(seating) if seating is not None else [p.id for p in state.players],
         "your_hand": {it.name: c for it, c in me.inventory.items()},
         "your_specials": {k: c for k, c in (me.specials or {}).items()},
+        # Reload-batched via public_item_counts so private self-blank draws / fines
+        # cannot be diffed by bystanders from table totals (W2-05 §2.2).
         "item_counts": counts,
         # PUBLIC aggregate (user 2026-07-10): reload-batched via public_special_counts
         # (FIX-11) or escrow-adjusted (FIX-05) so active-turn casts stay anonymous.

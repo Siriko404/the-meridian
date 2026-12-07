@@ -2857,10 +2857,10 @@
 
 .olm-chronicle-row {
   display: grid;
-  grid-template-columns: 74px 46px minmax(0, 1fr);
+  grid-template-columns: 74px 46px 18px auto minmax(0, 1fr);
   gap: 8px;
-  align-items: baseline;
-  padding: 9px 4px 9px 8px;
+  align-items: center;
+  padding: 8px 4px 8px 8px;
   margin: 0;
   background-color: var(--olm-abyss, #000000);
   /* ZERO 4-sided row boxes: strictly bottom hairline + transparent left alignment slot */
@@ -2868,6 +2868,74 @@
   border-right: 0;
   border-left: 3px solid transparent;
   border-bottom: 1px solid var(--olm-ash-dark, #444444);
+}
+
+/* Shared CS-Killfeed 1-Bit Symbol Row (Live Event Bar & Ledger Chronicle) */
+.olm-sym-row {
+  align-items: center;
+  background-color: var(--olm-abyss, #000000);
+  color: var(--olm-stark, #FFFFFF);
+  border-radius: 0;
+}
+
+.olm-sym-row--bar {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 6px 0 6px;
+  border-left: 2px solid var(--olm-stark, #FFFFFF);
+  border-bottom: 1px solid var(--olm-ash-dark, #444444);
+  white-space: nowrap;
+}
+
+.olm-sym-row--bar.olm-sym-row--lethal {
+  border-left: 3px solid var(--olm-arterial, #C8102E);
+}
+
+.olm-sym-row__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+
+.olm-sym-svg,
+.olm-sym-atlas-icon {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.olm-sym-row__target {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.olm-sym-row__delta {
+  font-family: var(--olm-font-mono, var(--ol-font-mono));
+  font-size: var(--olm-fs-micro, 10px);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--olm-stark, #FFFFFF);
+  white-space: nowrap;
+  justify-self: end;
+}
+
+.olm-sym-row__delta--lethal {
+  padding: 1px 5px;
+  background-color: var(--olm-arterial, #C8102E);
+  color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-mini-plate--self {
+  border: 1px solid var(--olm-stark, #FFFFFF);
+  color: var(--olm-stark, #FFFFFF);
+  background-color: var(--olm-abyss, #000000);
 }
 
 .olm-chronicle-row:last-child {
@@ -3261,6 +3329,76 @@
 .olm-move-action--lethal:focus-visible:not(.olm-locked):not(:disabled) .olm-move-action__title,
 .olm-move-action--lethal:focus-visible:not(.olm-locked):not(:disabled) .olm-move-action__sub {
   color: var(--olm-stark, #FFFFFF);
+}
+
+/* Primary Talk PASS TALK Action (1-Bit Monochrome, 0% Crimson) */
+.olm-move-action--primary {
+  background-color: var(--olm-stark, #FFFFFF);
+  color: var(--olm-abyss, #000000);
+  border: 2px solid var(--olm-stark, #FFFFFF);
+  outline: 1px solid var(--olm-abyss, #000000);
+  outline-offset: -5px;
+}
+
+.olm-move-action--primary .olm-move-action__title,
+.olm-move-action--primary .olm-move-action__sub,
+.olm-move-action--primary .olm-move-action__badge {
+  color: var(--olm-abyss, #000000);
+}
+
+/* Inline PASS TALK Confirmation Slab (1-Bit, 0px radius, 0 gradients/blur/dashed) */
+.olm-move-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  background-color: var(--olm-abyss, #000000);
+  color: var(--olm-stark, #FFFFFF);
+  border: 2px solid var(--olm-stark, #FFFFFF);
+  outline: 1px solid var(--olm-stark, #FFFFFF);
+  outline-offset: -5px;
+  border-radius: 0;
+}
+
+.olm-move-confirm__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.olm-move-confirm__title {
+  font-family: var(--olm-font-display, var(--ol-font-display));
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--olm-stark, #FFFFFF);
+}
+
+.olm-move-confirm__sub {
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--olm-ash-light, #888888);
+}
+
+.olm-move-confirm__actions {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  align-items: center;
+}
+
+.olm-move-waiting {
+  padding: 18px 12px;
+  text-align: center;
+  border: 1px dotted var(--olm-ash-mid, #666666);
+  color: var(--olm-ash-light, #888888);
+  font-family: var(--olm-font-micro, var(--ol-font-micro));
+  font-size: var(--olm-fs-micro, 10px);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
 }
 
 /* Recessed PASS Action */

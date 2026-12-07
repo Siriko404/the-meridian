@@ -126,7 +126,7 @@ def _advance_turn(state, from_id, skipped=False, order_before=None):
 def take_shot(state, shooter_id, target_id):
     assert_legal_shot(state, shooter_id, target_id)
     state.last_actor_id = shooter_id            # FIX-03: record actor before shot/poison cascade
-    ev = resolve_shot(state, shooter_id, target_id)
+    ev = resolve_shot(state, shooter_id, target_id)  # R7: self-blank Relic draw runs before reload_on_empty
     if ev["damage"] > 0 and shooter_id != target_id:
         key = (target_id, shooter_id)
         state.harm[key] = state.harm.get(key, 0) + ev["damage"]
@@ -159,7 +159,7 @@ def take_shot(state, shooter_id, target_id):
         ev["draws"] = reload_on_empty(state)
     if state.bonus_pending:
         state.poison_used_this_turn = False
-        return ev
+        return ev  # preserves ev["self_blank_draw"] separately from reload ev["draws"]
     _advance_turn(state, shooter_id, skipped=False)
     state.winner = winner(state)
     return ev

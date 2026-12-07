@@ -202,12 +202,12 @@ function withMockBrowser(fn) {
  * GROUP 1: pacing.js (6 Tests)
  * ========================================================================== */
 
-test("pacing.js: CHAMBER_LOAD hold is strictly within [2800, 3200] ms and non-skippable", () => {
+test("pacing.js: CHAMBER_LOAD hold is strictly within [3200, 3800] ms and non-skippable", () => {
   const spec = pacing.BEAT_SPECS.CHAMBER_LOAD;
   assert.ok(spec, "CHAMBER_LOAD beat spec must exist");
-  assert.ok(spec.minHoldMs >= 2800 && spec.minHoldMs <= 3200, `minHoldMs=${spec.minHoldMs}`);
-  assert.ok(spec.maxHoldMs >= 2800 && spec.maxHoldMs <= 3200, `maxHoldMs=${spec.maxHoldMs}`);
-  assert.ok(spec.defaultMs >= 2800 && spec.defaultMs <= 3200, `defaultMs=${spec.defaultMs}`);
+  assert.ok(spec.minHoldMs >= 3200 && spec.minHoldMs <= 3800, `minHoldMs=${spec.minHoldMs}`);
+  assert.ok(spec.maxHoldMs >= 3200 && spec.maxHoldMs <= 3800, `maxHoldMs=${spec.maxHoldMs}`);
+  assert.ok(spec.defaultMs >= 3200 && spec.defaultMs <= 3800, `defaultMs=${spec.defaultMs}`);
   assert.equal(spec.skippable, false);
 
   const q = pacing.createPacingQueue({ viewerSeat: 0 });
@@ -728,14 +728,14 @@ test("QA closure A2 (INV-51): main.js window.__olmApp.getProfile() redacts raw p
   assert.match(body, /Object\.freeze\s*\(/, "getProfile() must return a frozen sanitized object");
 });
 
-test("QA closure A3 (INV-52): choreo.js uses symmetric banner hold duration on PURGE for caster and bystander", () => {
+test("QA closure A3 (INV-52): choreo.js emits private caster PURGE banner and suppresses bystander PURGE banner", () => {
   const fs = require("node:fs");
   const choreoSrc = fs.readFileSync(path.join(JS_DIR, "choreo.js"), "utf8");
   const m = choreoSrc.match(/else\s+if\s*\(\s*type\s*===\s*["']PURGE["']\s*\)\s*\{([\s\S]*?)\}\s*else\s+if/);
   assert.ok(m, "choreo.js must contain a PURGE handler block");
   const purgeBlock = m[1];
-  const durations = [...purgeBlock.matchAll(/emitBanner\s*\([^,]+,\s*(\d+)\s*\)/g)].map((x) => Number(x[1]));
-  assert.equal(durations.length, 2, `Expected exactly 2 PURGE emitBanner calls (caster + bystander), got ${durations.length}`);
-  assert.equal(durations[0], durations[1], `PURGE caster (${durations[0]}ms) and bystander (${durations[1]}ms) banner holds must be symmetric`);
-  assert.ok(durations[0] >= 1200, `PURGE banner hold (${durations[0]}ms) should be legible`);
+  const durations = [...purgeBlock.matchAll(/emitBanner\s*\([^,]+,\s*(\d+)/g)].map((x) => Number(x[1]));
+  assert.equal(durations.length, 1, `Expected strictly 1 caster-private PURGE emitBanner call, got ${durations.length}`);
+  assert.ok(durations[0] >= 1200, `PURGE private banner hold (${durations[0]}ms) should be legible`);
+  assert.match(purgeBlock, /p\.private\s*&&\s*p\.ejected/, "PURGE banner must be gated on p.private && p.ejected");
 });

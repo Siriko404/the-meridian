@@ -66,8 +66,12 @@
   --olm-topbar-h:        40px;
   --olm-topbar-side-w:   60px;
   --olm-whispers-h:      28px;
-  --olm-dock-h:          64px;
+  --olm-dock-h:          68px;
   --olm-dock-max-w:      100%;
+  --olm-dock-you-w:      122px;
+  --olm-dock-secondary-w: 54px;
+  --olm-dock-gap:        5px;
+  --olm-dock-ctrl-gap:   4px;
   --olm-moat-y:          3px;
   --olm-moat-x:          6px;
   --olm-inset:           8px;
@@ -82,16 +86,45 @@
 }
 
 [data-olm-tier="standard-mobile"],
-[data-olm-tier="large-mobile"],
 [data-olm-tier="mobile"] {
   --olm-pad-x:           6px;
   --olm-pad-top:         6px;
   --olm-pad-bot:         6px;
   --olm-topbar-h:        42px;
   --olm-topbar-side-w:   64px;
-  --olm-whispers-h:      32px;
+  --olm-whispers-h:      30px;
   --olm-dock-h:          72px;
   --olm-dock-max-w:      100%;
+  --olm-dock-you-w:      130px;
+  --olm-dock-secondary-w: 58px;
+  --olm-dock-gap:        6px;
+  --olm-dock-ctrl-gap:   4px;
+  --olm-moat-y:          5px;
+  --olm-moat-x:          8px;
+  --olm-inset:           12px;
+  --olm-face-cell:       46px;
+  --olm-face-gap:        8px;
+  --olm-hall-max-w:      460px;
+  --olm-lobby-head-h:    84px;
+  --olm-lobby-foot-h:    100px;
+  --olm-lobby-cols:      3;
+  --olm-lobby-gap:       8px;
+  --olm-grid-gap:        8px;
+}
+
+[data-olm-tier="large-mobile"] {
+  --olm-pad-x:           6px;
+  --olm-pad-top:         6px;
+  --olm-pad-bot:         6px;
+  --olm-topbar-h:        42px;
+  --olm-topbar-side-w:   64px;
+  --olm-whispers-h:      30px;
+  --olm-dock-h:          72px;
+  --olm-dock-max-w:      100%;
+  --olm-dock-you-w:      142px;
+  --olm-dock-secondary-w: 64px;
+  --olm-dock-gap:        8px;
+  --olm-dock-ctrl-gap:   4px;
   --olm-moat-y:          5px;
   --olm-moat-x:          8px;
   --olm-inset:           12px;
@@ -111,9 +144,13 @@
   --olm-pad-bot:         10px;
   --olm-topbar-h:        44px;
   --olm-topbar-side-w:   88px;
-  --olm-whispers-h:      36px;
-  --olm-dock-h:          76px;
-  --olm-dock-max-w:      600px;
+  --olm-whispers-h:      34px;
+  --olm-dock-h:          84px;
+  --olm-dock-max-w:      744px;
+  --olm-dock-you-w:      228px;
+  --olm-dock-secondary-w: 120px;
+  --olm-dock-gap:        10px;
+  --olm-dock-ctrl-gap:   8px;
   --olm-moat-y:          6px;
   --olm-moat-x:          10px;
   --olm-inset:           20px;
@@ -134,9 +171,13 @@
   --olm-pad-bot:         12px;
   --olm-topbar-h:        44px;
   --olm-topbar-side-w:   120px;
-  --olm-whispers-h:      34px;
-  --olm-dock-h:          58px;
-  --olm-dock-max-w:      600px;
+  --olm-whispers-h:      32px;
+  --olm-dock-h:          84px;
+  --olm-dock-max-w:      880px;
+  --olm-dock-you-w:      248px;
+  --olm-dock-secondary-w: 150px;
+  --olm-dock-gap:        12px;
+  --olm-dock-ctrl-gap:   8px;
   --olm-moat-y:          5px;
   --olm-moat-x:          10px;
   --olm-inset:           16px;
@@ -157,9 +198,13 @@
   --olm-pad-bot:         16px;
   --olm-topbar-h:        48px;
   --olm-topbar-side-w:   128px;
-  --olm-whispers-h:      38px;
-  --olm-dock-h:          68px;
-  --olm-dock-max-w:      680px;
+  --olm-whispers-h:      36px;
+  --olm-dock-h:          88px;
+  --olm-dock-max-w:      960px;
+  --olm-dock-you-w:      264px;
+  --olm-dock-secondary-w: 160px;
+  --olm-dock-gap:        14px;
+  --olm-dock-ctrl-gap:   8px;
   --olm-moat-y:          8px;
   --olm-moat-x:          10px;
   --olm-inset:           24px;
@@ -177,7 +222,8 @@
 @media (max-width: 384px), (max-width: 599px) and (max-height: 699px) {
   :root:not([data-olm-tier]) {
     --olm-pad-x: 6px; --olm-pad-top: 4px; --olm-pad-bot: 4px;
-    --olm-topbar-h: 40px; --olm-topbar-side-w: 60px; --olm-whispers-h: 28px; --olm-dock-h: 64px;
+    --olm-topbar-h: 40px; --olm-topbar-side-w: 60px; --olm-whispers-h: 28px; --olm-dock-h: 68px;
+    --olm-dock-you-w: 122px; --olm-dock-secondary-w: 54px; --olm-dock-gap: 5px; --olm-dock-ctrl-gap: 4px;
     --olm-inset: 8px; --olm-face-cell: 44px; --olm-face-gap: 6px;
     --olm-lobby-head-h: 74px; --olm-lobby-foot-h: 88px; --olm-lobby-cols: 3; --olm-lobby-gap: 6px;
   }
@@ -186,8 +232,9 @@
 @media (min-width: 600px) and (max-width: 1023px) {
   :root:not([data-olm-tier]) {
     --olm-pad-x: 12px; --olm-pad-top: 10px; --olm-pad-bot: 10px;
-    --olm-topbar-h: 44px; --olm-topbar-side-w: 88px; --olm-whispers-h: 36px; --olm-dock-h: 76px;
-    --olm-dock-max-w: 600px; --olm-moat-y: 6px; --olm-moat-x: 10px;
+    --olm-topbar-h: 44px; --olm-topbar-side-w: 88px; --olm-whispers-h: 34px; --olm-dock-h: 84px;
+    --olm-dock-max-w: 744px; --olm-dock-you-w: 228px; --olm-dock-secondary-w: 120px; --olm-dock-gap: 10px; --olm-dock-ctrl-gap: 8px;
+    --olm-moat-y: 6px; --olm-moat-x: 10px;
     --olm-inset: 20px; --olm-face-cell: 86px; --olm-face-gap: 8px; --olm-hall-max-w: 640px;
     --olm-lobby-cols: 4; --olm-lobby-gap: 12px;
   }
@@ -196,8 +243,9 @@
 @media (min-width: 1024px) and (max-width: 1599px) {
   :root:not([data-olm-tier]) {
     --olm-pad-x: 16px; --olm-pad-top: 12px; --olm-pad-bot: 12px;
-    --olm-topbar-h: 44px; --olm-topbar-side-w: 120px; --olm-whispers-h: 34px; --olm-dock-h: 58px;
-    --olm-dock-max-w: 600px; --olm-moat-y: 5px; --olm-moat-x: 10px;
+    --olm-topbar-h: 44px; --olm-topbar-side-w: 120px; --olm-whispers-h: 32px; --olm-dock-h: 84px;
+    --olm-dock-max-w: 880px; --olm-dock-you-w: 248px; --olm-dock-secondary-w: 150px; --olm-dock-gap: 12px; --olm-dock-ctrl-gap: 8px;
+    --olm-moat-y: 5px; --olm-moat-x: 10px;
     --olm-inset: 16px; --olm-face-cell: 84px; --olm-face-gap: 10px; --olm-hall-max-w: 960px;
     --olm-lobby-cols: 6; --olm-lobby-gap: 14px;
   }
@@ -206,8 +254,9 @@
 @media (min-width: 1600px) {
   :root:not([data-olm-tier]) {
     --olm-pad-x: 24px; --olm-pad-top: 16px; --olm-pad-bot: 16px;
-    --olm-topbar-h: 48px; --olm-topbar-side-w: 128px; --olm-whispers-h: 38px; --olm-dock-h: 68px;
-    --olm-dock-max-w: 680px; --olm-moat-y: 8px; --olm-moat-x: 10px;
+    --olm-topbar-h: 48px; --olm-topbar-side-w: 128px; --olm-whispers-h: 36px; --olm-dock-h: 88px;
+    --olm-dock-max-w: 960px; --olm-dock-you-w: 264px; --olm-dock-secondary-w: 160px; --olm-dock-gap: 14px; --olm-dock-ctrl-gap: 8px;
+    --olm-moat-y: 8px; --olm-moat-x: 10px;
     --olm-inset: 24px; --olm-face-cell: 96px; --olm-face-gap: 10px; --olm-hall-max-w: 1120px;
     --olm-lobby-cols: 6; --olm-lobby-gap: 18px;
   }
@@ -1679,7 +1728,7 @@ button[data-locked="false"] .olm-shell-lock-tag {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 4px;
+  top: 6px;
   margin: 0 auto;
   width: fit-content;
   max-width: calc(100% - 16px);
@@ -1821,15 +1870,15 @@ button[data-locked="false"] .olm-shell-lock-tag {
   height: 100%;
 }
 
-[data-olm-mode="tablet"] .olm-shell-dock,
-[data-olm-mode="desktop"] .olm-shell-dock,
-[data-olm-mode="tablet"] #olm-live-dock,
-[data-olm-mode="desktop"] #olm-live-dock {
+[data-olm-mode="tablet"] .olm-shell-dock:not(.olm-shell-dock--reliquary),
+[data-olm-mode="desktop"] .olm-shell-dock:not(.olm-shell-dock--reliquary),
+[data-olm-mode="tablet"] #olm-live-dock:not(.olm-shell-dock--reliquary),
+[data-olm-mode="desktop"] #olm-live-dock:not(.olm-shell-dock--reliquary) {
   grid-template-columns: 156px minmax(0, 1fr) 156px;
 }
 
-[data-olm-tier="desktop-wide"] .olm-shell-dock,
-[data-olm-tier="desktop-wide"] #olm-live-dock {
+[data-olm-tier="desktop-wide"] .olm-shell-dock:not(.olm-shell-dock--reliquary),
+[data-olm-tier="desktop-wide"] #olm-live-dock:not(.olm-shell-dock--reliquary) {
   grid-template-columns: 176px minmax(0, 1fr) 176px;
 }
 
@@ -2524,4 +2573,630 @@ button:disabled:focus-visible {
   margin-bottom: 6px;
   padding: 2px 10px;
   background-color: var(--ol-abyss);
+}
+/* ============================================================================
+ * 12. TRACK 1 OVERHAUL — R2 YOUR MOVE, R4 BOTTOM-LEFT YOU DOCK, R5 EVENT BAR
+ * Strict 1-Bit Law: #000000 / #FFFFFF / #444444-#888888 / #C8102E only.
+ * Zero gradients, zero blur, zero dashed borders, zero border-radius, 0px reflow.
+ * ============================================================================ */
+
+/* Full-Shell Unclipped Layer 5B/6 FX Overlay Canvas */
+.olm-live-fx-overlay,
+#olm-live-fx-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 25;
+  pointer-events: none;
+  display: block;
+}
+
+/* R2: Active-Turn Topbar & Slab Presence */
+#olm-live-shell[data-your-move="true"][data-move-mode="talk"] #olm-live-topbar {
+  border-bottom: 2px solid var(--ol-stark);
+}
+
+#olm-live-shell[data-your-move="true"][data-move-mode="action"] #olm-live-topbar {
+  border-bottom: 2px solid var(--ol-arterial);
+}
+
+#olm-live-shell[data-your-move="true"][data-move-mode="talk"] #olm-live-turn {
+  background-color: var(--ol-stark);
+  color: var(--ol-abyss);
+  padding: 2px 8px;
+}
+
+#olm-live-shell[data-your-move="true"][data-move-mode="action"] #olm-live-turn {
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  border: 1px solid var(--ol-arterial);
+  padding: 1px 8px;
+}
+
+/* R2: Zero-Reflow Active-Turn Stage Side Rails (W2-02 B4) */
+#olm-live-shell[data-your-move="true"] #olm-live-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  border-left: 2px solid var(--ol-stark);
+  border-right: 2px solid var(--ol-stark);
+}
+
+#olm-live-shell[data-your-move="true"][data-move-mode="action"] #olm-live-stage::after {
+  border-left-color: var(--ol-arterial);
+  border-right-color: var(--ol-arterial);
+}
+
+#olm-live-shell[data-your-move="true"][data-olm-tier="compact-mobile"] #olm-live-stage::after {
+  border-left-width: 1px;
+  border-right-width: 1px;
+}
+
+/* R2: Active-Turn Stepped Frame & Corner Finials on Dock Wrap (0px box shrinkage -> 0px portrait clip) */
+#olm-live-shell[data-your-move="true"] #olm-live-dock-wrap:not([data-seize-active="true"]) {
+  outline: 2px solid var(--ol-stark);
+  outline-offset: 0px;
+}
+
+#olm-live-shell[data-your-move="true"][data-move-mode="action"] #olm-live-dock-wrap:not([data-seize-active="true"]) {
+  outline-color: var(--ol-arterial);
+}
+
+#olm-live-shell[data-your-move="true"] #olm-live-dock-wrap:not([data-seize-active="true"])::before,
+#olm-live-shell[data-your-move="true"] #olm-live-dock-wrap:not([data-seize-active="true"])::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 8px;
+  pointer-events: none;
+  z-index: 4;
+  background-repeat: no-repeat;
+  background-size: 8px 8px;
+  image-rendering: pixelated;
+}
+
+#olm-live-shell[data-your-move="true"] #olm-live-dock-wrap:not([data-seize-active="true"])::before {
+  top: 0;
+  background-image: var(--ol-corner-tl), var(--ol-corner-tr);
+  background-position: top left, top right;
+}
+
+#olm-live-shell[data-your-move="true"] #olm-live-dock-wrap:not([data-seize-active="true"])::after {
+  bottom: 0;
+  background-image: var(--ol-corner-bl), var(--ol-corner-br);
+  background-position: bottom left, bottom right;
+}
+
+#olm-live-shell[data-your-move="true"][data-move-mode="action"] #olm-live-dock-wrap:not([data-seize-active="true"])::before {
+  background-image: var(--ol-corner-tl-r), var(--ol-corner-tr-r);
+}
+
+#olm-live-shell[data-your-move="true"][data-move-mode="action"] #olm-live-dock-wrap:not([data-seize-active="true"])::after {
+  background-image: var(--ol-corner-bl-r), var(--ol-corner-br-r);
+}
+
+[data-olm-mode="tablet"] #olm-live-dock-wrap:not([data-seize-active="true"])::before,
+[data-olm-mode="tablet"] #olm-live-dock-wrap:not([data-seize-active="true"])::after,
+[data-olm-mode="desktop"] #olm-live-dock-wrap:not([data-seize-active="true"])::before,
+[data-olm-mode="desktop"] #olm-live-dock-wrap:not([data-seize-active="true"])::after {
+  height: 12px;
+  background-size: 12px 12px;
+}
+
+/* R4: Unified 2-Column Dock (Bottom-Left YOU Reliquary + Right 3-Control Bar) */
+#olm-live-dock.olm-shell-dock--reliquary {
+  display: grid;
+  grid-template-columns: var(--olm-dock-you-w, 130px) minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--olm-dock-gap, 6px);
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+}
+
+#olm-dock-controls.olm-shell-dock__controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--olm-dock-secondary-w, 58px) var(--olm-dock-secondary-w, 58px);
+  align-items: stretch;
+  gap: var(--olm-dock-ctrl-gap, 4px);
+  min-width: 0;
+  height: 100%;
+}
+
+#olm-live-dock.olm-shell-dock--reliquary #olm-dock-action,
+#olm-live-dock.olm-shell-dock--reliquary #olm-dock-relics,
+#olm-live-dock.olm-shell-dock--reliquary #olm-dock-ledger {
+  height: 100%;
+  min-height: 44px;
+  min-width: 0;
+}
+
+#olm-live-dock.olm-shell-dock--reliquary #olm-dock-action {
+  font-size: 14px;
+  letter-spacing: 0.14em;
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+
+#olm-live-dock.olm-shell-dock--reliquary #olm-dock-relics,
+#olm-live-dock.olm-shell-dock--reliquary #olm-dock-ledger {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  padding: 2px 4px;
+  gap: 2px;
+}
+
+[data-olm-tier="compact-mobile"] #olm-live-dock.olm-shell-dock--reliquary #olm-dock-action {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  padding: 2px 4px;
+  white-space: nowrap;
+}
+
+[data-olm-tier="compact-mobile"] #olm-live-dock.olm-shell-dock--reliquary #olm-dock-relics,
+[data-olm-tier="compact-mobile"] #olm-live-dock.olm-shell-dock--reliquary #olm-dock-ledger {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  padding: 2px 2px;
+}
+
+[data-olm-mode="tablet"] #olm-live-dock.olm-shell-dock--reliquary #olm-dock-action,
+[data-olm-mode="desktop"] #olm-live-dock.olm-shell-dock--reliquary #olm-dock-action {
+  font-size: 16px;
+  letter-spacing: 0.18em;
+  padding: 4px 10px;
+}
+
+[data-olm-mode="tablet"] #olm-live-dock.olm-shell-dock--reliquary #olm-dock-relics,
+[data-olm-mode="tablet"] #olm-live-dock.olm-shell-dock--reliquary #olm-dock-ledger,
+[data-olm-mode="desktop"] #olm-live-dock.olm-shell-dock--reliquary #olm-dock-relics,
+[data-olm-mode="desktop"] #olm-live-dock.olm-shell-dock--reliquary #olm-dock-ledger {
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  padding: 4px 6px;
+}
+
+/* Action Phase YOUR MOVE button: Obsidian + 2px Arterial + Pure White Ink (0 AA fringe) */
+#olm-live-shell[data-your-move="true"][data-move-mode="action"] #olm-dock-action[data-active="true"] {
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  border-color: var(--ol-arterial);
+  outline: 1px solid var(--ol-arterial);
+  outline-offset: -5px;
+}
+
+/* Strictly Inset RELICS Diamond Badge (0px protrusion into Band 4 or LEDGER) */
+#olm-live-dock.olm-shell-dock--reliquary #olm-dock-relics-badge {
+  top: 2px;
+  right: 2px;
+  width: 17px;
+  height: 17px;
+  z-index: 3;
+}
+
+[data-olm-mode="tablet"] #olm-live-dock.olm-shell-dock--reliquary #olm-dock-relics-badge,
+[data-olm-mode="desktop"] #olm-live-dock.olm-shell-dock--reliquary #olm-dock-relics-badge {
+  width: 21px;
+  height: 21px;
+}
+
+/* R4: Bottom-Left YOU Reliquary */
+.olm-you-reliquary,
+#olm-you-reliquary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  min-width: 0;
+  padding: 2px 4px;
+  background-color: var(--ol-abyss);
+  border: 1px solid var(--ol-ash-light);
+  overflow: hidden;
+  user-select: none;
+}
+
+[data-olm-mode="tablet"] .olm-you-reliquary,
+[data-olm-mode="desktop"] .olm-you-reliquary {
+  padding: 2px 6px;
+  gap: 6px;
+}
+
+.olm-you-reliquary[data-active="true"] {
+  border: 2px solid var(--ol-stark);
+  outline: 1px solid var(--ol-stark);
+  outline-offset: -5px;
+}
+
+.olm-you-reliquary[data-active="true"][data-move-mode="action"],
+.olm-you-reliquary[data-lethal-target="true"] {
+  border: 2px solid var(--ol-arterial);
+  outline: 1px solid var(--ol-arterial);
+  outline-offset: -5px;
+}
+
+.olm-you-reliquary[data-active="true"]::before,
+.olm-you-reliquary[data-active="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 6px;
+  pointer-events: none;
+  z-index: 3;
+  background-repeat: no-repeat;
+  background-size: 6px 6px;
+  image-rendering: pixelated;
+}
+
+.olm-you-reliquary[data-active="true"]::before {
+  top: 0;
+  background-image: var(--ol-corner-tl), var(--ol-corner-tr);
+  background-position: top left, top right;
+}
+
+.olm-you-reliquary[data-active="true"]::after {
+  bottom: 0;
+  background-image: var(--ol-corner-bl), var(--ol-corner-br);
+  background-position: bottom left, bottom right;
+}
+
+.olm-you-reliquary[data-active="true"][data-move-mode="action"]::before {
+  background-image: var(--ol-corner-tl-r), var(--ol-corner-tr-r);
+}
+
+.olm-you-reliquary[data-active="true"][data-move-mode="action"]::after {
+  background-image: var(--ol-corner-bl-r), var(--ol-corner-br-r);
+}
+
+.olm-you-reliquary[data-pick-legal="true"] {
+  cursor: pointer;
+  border: 2px solid var(--ol-stark);
+}
+
+.olm-you-reliquary[data-pick-legal="true"][data-pick-mode="shoot"] {
+  border-color: var(--ol-arterial);
+}
+
+.olm-you-reliquary__well {
+  flex: 0 0 auto;
+  padding: 2px;
+  border: 0;
+  background-color: var(--ol-abyss);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.olm-you-reliquary__portrait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--ol-abyss);
+  overflow: hidden;
+}
+
+.olm-you-reliquary__meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.olm-you-reliquary__header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.olm-you-reliquary__name {
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.olm-you-reliquary[data-side="saint"] .olm-you-reliquary__name {
+  background-color: var(--ol-stark);
+  color: var(--ol-abyss);
+}
+
+.olm-you-reliquary[data-side="sinner"] .olm-you-reliquary__name {
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  border-top: 1px solid var(--ol-ash-mid);
+  border-bottom: 1px solid var(--ol-ash-mid);
+}
+
+.olm-you-reliquary[data-side="ffa"] .olm-you-reliquary__name {
+  background-color: var(--ol-abyss);
+  color: var(--ol-stark);
+  border: 1px solid var(--ol-ash-light);
+}
+
+.olm-you-reliquary__tag {
+  flex: 0 0 auto;
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  color: var(--ol-ash-light);
+}
+
+.olm-you-reliquary__pips {
+  display: flex;
+  align-items: center;
+  min-height: 11px;
+}
+
+.olm-you-reliquary__badges {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 11px;
+  overflow: hidden;
+}
+
+[data-olm-tier="large-mobile"] .olm-you-reliquary__badges,
+[data-olm-mode="tablet"] .olm-you-reliquary__badges,
+[data-olm-mode="desktop"] .olm-you-reliquary__badges {
+  gap: 3px;
+}
+
+/* Claimed 0% #FFFFFF Lock (W2-03 §1.1) */
+.olm-you-reliquary[data-claimed="true"] {
+  border: 1px dotted var(--ol-ash-mid);
+  outline: none;
+}
+
+.olm-you-reliquary[data-claimed="true"]::before,
+.olm-you-reliquary[data-claimed="true"]::after {
+  content: none !important;
+}
+
+.olm-you-reliquary[data-claimed="true"] .olm-you-reliquary__name,
+.olm-you-reliquary[data-claimed="true"] .olm-you-reliquary__tag {
+  background-color: var(--ol-abyss) !important;
+  color: var(--ol-ash-mid) !important;
+  border-color: var(--ol-ash-dark) !important;
+}
+
+/* R5: Compact Symbol-Driven Live Event Bar (CS-Killfeed Grammar) */
+.olm-eventbar,
+#olm-live-eventbar {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  max-width: min(260px, calc(100% - 16px));
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.olm-eventbar[hidden],
+#olm-live-eventbar[hidden] {
+  display: none;
+}
+
+[data-olm-mode="tablet"] .olm-eventbar,
+[data-olm-mode="desktop"] .olm-eventbar {
+  max-width: 310px;
+}
+
+.olm-sym-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  max-width: 100%;
+  padding: 0 6px;
+  background-color: var(--ol-abyss);
+  border: 1px solid var(--ol-ash-dark);
+  border-left: 2px solid var(--ol-stark);
+  font-family: var(--ol-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ol-stark);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+[data-olm-mode="tablet"] .olm-sym-row[data-mode="bar"],
+[data-olm-mode="desktop"] .olm-sym-row[data-mode="bar"] {
+  height: 22px;
+}
+
+.olm-sym-row[data-lethal="true"] {
+  border-left-color: var(--ol-arterial);
+}
+
+.olm-sym-row__stamp {
+  color: var(--ol-ash-light);
+}
+
+.olm-sym-row__actor,
+.olm-sym-row__target {
+  color: var(--ol-stark);
+}
+
+.olm-sym-row__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.olm-sym-row__delta {
+  color: var(--ol-ash-light);
+}
+
+/* Solid Arterial Pill + Pure White Ink (0 AA Crimson Fringe — W2-07 C2) */
+.olm-sym-row[data-lethal="true"] .olm-sym-row__delta {
+  background-color: var(--ol-arterial);
+  color: var(--ol-stark);
+  padding: 1px 4px;
+}
+/* ============================================================================
+ * 13. WAVE 7 FIXES — BUG-W6-01 (MOBILE DOCK 0-OVERLAP) & BUG-W6-02 (TOPBAR)
+ * Strict 1-Bit Law: #000000 / #FFFFFF / #444444-#888888 / #C8102E only.
+ * ============================================================================ */
+
+/* BUG-W6-02: Clean mobile topbar flex/auto-grid spacing (>= 6px abyss moat around status pill) */
+@media (max-width: 767px) {
+  #olm-live-topbar,
+  .olm-shell-topbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+
+  #olm-live-exit,
+  .olm-shell-topbar__exit {
+    min-width: 0;
+    padding: 0 6px;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+  }
+
+  #olm-live-codex,
+  .olm-shell-topbar__help {
+    min-width: 34px;
+    padding: 0 6px;
+  }
+
+  #olm-live-status,
+  .olm-shell-topbar__center {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  #olm-live-turn,
+  .olm-shell-topbar__phase {
+    max-width: 100%;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #olm-live-shell[data-your-move="true"][data-move-mode="talk"] #olm-live-turn,
+  #olm-live-shell[data-your-move="true"][data-move-mode="action"] #olm-live-turn {
+    padding: 1px 6px;
+  }
+
+  /* BUG-W6-01: Mobile bottom dock — compact bottom-left YOU Reliquary + 2-row right-side controls
+   * Guaranteed 0px overlap & 0px horizontal/vertical overflow at 375px, 390px, and 430px. */
+  #olm-live-dock.olm-shell-dock--reliquary {
+    grid-template-columns: clamp(114px, 34%, 138px) minmax(0, 1fr);
+    gap: 6px;
+    align-items: stretch;
+  }
+
+  #olm-you-reliquary,
+  .olm-you-reliquary {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: 2px 4px;
+    gap: 4px;
+  }
+
+  .olm-you-reliquary__portrait,
+  .olm-you-reliquary__portrait canvas {
+    max-width: 36px;
+    max-height: 36px;
+  }
+
+  #olm-dock-controls.olm-shell-dock__controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 3px 4px;
+    min-width: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  #olm-live-dock.olm-shell-dock--reliquary #olm-dock-action,
+  #olm-live-dock.olm-shell-dock--reliquary #olm-dock-relics,
+  #olm-live-dock.olm-shell-dock--reliquary #olm-dock-ledger {
+    min-height: 0;
+    min-width: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  #olm-live-dock.olm-shell-dock--reliquary #olm-dock-action {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    flex-direction: row;
+    gap: 4px;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    padding: 0 6px;
+    outline-offset: -3px;
+  }
+
+  #olm-live-dock.olm-shell-dock--reliquary #olm-dock-action-sub {
+    display: none;
+  }
+
+  #olm-live-dock.olm-shell-dock--reliquary #olm-dock-relics {
+    grid-column: 1;
+    grid-row: 2;
+    flex-direction: row;
+    justify-content: center;
+    gap: 4px;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    padding: 0 18px 0 4px;
+  }
+
+  #olm-live-dock.olm-shell-dock--reliquary #olm-dock-ledger {
+    grid-column: 2;
+    grid-row: 2;
+    flex-direction: row;
+    justify-content: center;
+    gap: 4px;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    padding: 0 4px;
+  }
+
+  #olm-live-dock.olm-shell-dock--reliquary #olm-dock-relics-icon,
+  #olm-live-dock.olm-shell-dock--reliquary #olm-dock-ledger-icon {
+    display: none;
+  }
+
+  #olm-live-dock.olm-shell-dock--reliquary #olm-dock-relics-badge {
+    top: 50%;
+    right: 2px;
+    transform: translateY(-50%);
+    width: 15px;
+    height: 15px;
+  }
 }

@@ -205,10 +205,10 @@ test("6. eye_vfx.js enforces 100% Rite Silence Law (0 VISION/INQUEST/SEIZE/DRAGN
 });
 
 test("7. pacing.js enforces CHAMBER_LOAD >= 2800ms, major holds >= 1600ms, and zero Rite beats", () => {
-  assert.ok(PACING.BEAT_SPECS.CHAMBER_LOAD.minHoldMs >= 2800,
-    "CHAMBER_LOAD minHoldMs must be >= 2800ms");
-  assert.ok(PACING.BEAT_SPECS.CHAMBER_LOAD.maxHoldMs <= 3200,
-    "CHAMBER_LOAD maxHoldMs must be <= 3200ms");
+  assert.ok(PACING.BEAT_SPECS.CHAMBER_LOAD.minHoldMs >= 3200,
+    "CHAMBER_LOAD minHoldMs must be >= 3200ms");
+  assert.ok(PACING.BEAT_SPECS.CHAMBER_LOAD.maxHoldMs <= 3800,
+    "CHAMBER_LOAD maxHoldMs must be <= 3800ms");
   assert.ok(PACING.getDefaultConfig().minMajorActionHoldMs >= 1600,
     "minMajorActionHoldMs must be >= 1600ms");
 
@@ -256,7 +256,7 @@ test("8. sheets_v2.js enforces single-dispatch guard, Trade bluff secrecy, Inque
     { type: "flip", actor: 0, target: 1, to_team: "SAINTS" },
     { roster: { 0: "A.B.", 1: "C.D." } }
   );
-  assert.ok(flipDecree && flipDecree.text.includes("TO SAINT"),
+  assert.ok(flipDecree && /(?:TO|→)\s*SAINT/.test(flipDecree.text),
     "Ledger flip decree must recognize plural SAINTS");
 });
 

@@ -9,9 +9,11 @@
  * Hard Invariants:
  *   - ZERO audio calls (0 AUDIO.* references).
  *   - ZERO Rite Eye/board animations (VISION/DRAGNET, INQUEST/WARRANT, SEIZE/HANDLER, inquest_empty).
- *   - Private `searched` and `trade_private` events emit toast-only via `onBanner` (zero Eye FX).
- *   - CHAMBER_LOAD holds >= 2800ms and <= 3200ms (default 3000ms), non-skippable, and scrubs
+ *   - Private `searched`, `trade_private`, and `self_blank_draw` events emit toast-only via `onBanner` (zero Eye FX).
+ *   - CHAMBER_LOAD holds >= 3200ms and <= 3800ms (default 3500ms), non-skippable, and scrubs
  *     Eye FX on completion so ZERO persistent chamber hints remain.
+ *   - FINE_STING maps public `fine` events to exact `ev.seat` (`seat.id`) (~1050ms, 0 item leak).
+ *   - Routine text banners suppressed in favor of structured public symbol-feed items (`onFeedItem` / `onBeatStart`).
  *   - Major action holds enforce >= 1600ms via OLMPacing; CHOREO.skip() only skips skippable
  *     PHASE_BANNER beats past minHoldMs and NEVER truncates CHAMBER_LOAD or major holds.
  *   - Non-Eye beats (VENOM_BLEED, PHASE_BANNER) are routed to board callouts/micro-FX/banners,
@@ -29,7 +31,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : this), function (global) {
   "use strict";
 
-  // Exact 14 rituals permitted on OLMEyeVFX (6 Relics + 8 Match rituals; 0 Rites)
+  // Exact 15 rituals permitted on OLMEyeVFX (6 Relics + 9 Match rituals incl. FINE_STING; 0 Rites)
   var EYE_RITUAL_SET = Object.freeze({
     CHALICE: true,
     VENOM: true,
@@ -41,17 +43,27 @@
     AIMING: true,
     SHOT_BLANK: true,
     SHOT_LIVE: true,
+    FINE_STING: true,
     SOUL_CLAIMED: true,
     TRADE_EXCHANGE: true,
     CONVERT: true,
     WINNER_JUDGMENT: true
   });
 
-  // Strictly silent wire event types (never produce Eye or board beats)
+  // Strictly silent wire event types (never produce Eye, board beats, or public feed rows)
   var SILENT_WIRE_TYPES = Object.freeze({
     special: true,
     inquest_empty: true,
-    tutorial_done: true
+    tutorial_done: true,
+    draw: true,
+    vision: true,
+    inquest: true,
+    seize: true,
+    dragnet: true,
+    warrant: true,
+    handler: true,
+    handler_seize: true,
+    warrant_pick: true
   });
 
   var _boundBoard = null;
@@ -84,12 +96,200 @@
     return String(en || "");
   }
 
-  function emitBanner(text, ms) {
+  function emitBanner(text, ms, kind) {
     if (!text) return;
     var fn = _boundOpts && typeof _boundOpts.onBanner === "function" ? _boundOpts.onBanner : null;
     if (fn) {
-      try { fn(String(text), ms || 1600); } catch (_) { /* non-fatal UI hook */ }
+      try { fn(String(text), ms || 1600, kind || "system"); } catch (_) { /* non-fatal UI hook */ }
     }
+  }
+
+  function emitFeedItem(item, beat, nextView) {
+    if (!item) return;
+    var fn = _boundOpts && typeof _boundOpts.onFeedItem === "function" ? _boundOpts.onFeedItem : null;
+    if (fn) {
+      try { fn(item, beat || null, nextView || null); } catch (_) { /* non-fatal UI hook */ }
+    }
+  }
+
+  /* Strictly public-parity structured symbol-feed projection (0 Rite / PURGE / OMEN / chamber / self-blank item leaks) */
+  function buildPublicFeedItem(beat) {
+    if (!beat || !beat.type) return null;
+    var type = beat.type;
+    var p = beat.payload || {};
+
+    if (type === "SHOT_LIVE") {
+      var dmg = p.damage != null ? p.damage : 1;
+      var isSelfLive = p.actor != null && p.target != null && String(p.actor) === String(p.target);
+      return Object.freeze({
+        kind: "shot_live",
+        actor: p.actor != null ? p.actor : null,
+        target: isSelfLive ? "SELF" : (p.target != null ? p.target : null),
+        iconKey: "SHOT_LIVE",
+        delta: p.killed ? "☠" : ("-" + dmg + "♥"),
+        lethal: true
+      });
+    }
+    if (type === "SHOT_BLANK") {
+      var isSelfBlank = Boolean(p.selfShot || (p.actor != null && p.target != null && String(p.actor) === String(p.target)));
+      return Object.freeze({
+        kind: isSelfBlank ? "self_blank" : "shot_blank",
+        actor: p.actor != null ? p.actor : null,
+        target: isSelfBlank ? "SELF" : (p.target != null ? p.target : null),
+        iconKey: isSelfBlank ? "SELF_BLANK" : "SHOT_BLANK",
+        delta: isSelfBlank ? "+1↻" : "∅",
+        lethal: false
+      });
+    }
+    if (type === "SOUL_CLAIMED") {
+      return Object.freeze({
+        kind: "elimination",
+        actor: p.target != null ? p.target : (p.actor != null ? p.actor : null),
+        target: null,
+        iconKey: "SKULL_CLAIMED",
+        delta: "CLAIMED",
+        lethal: true
+      });
+    }
+    if (type === "VENOM_BLEED") {
+      var vDmg = p.damage != null ? p.damage : 1;
+      return Object.freeze({
+        kind: "tick",
+        actor: "SYS",
+        target: p.target != null ? p.target : null,
+        iconKey: "VENOM",
+        delta: p.killed ? "☠" : ("-" + vDmg + "♥"),
+        lethal: true
+      });
+    }
+    if (type === "FINE_STING") {
+      var fSeat = p.seat != null ? p.seat : (p.target != null ? p.target : p.actor);
+      return Object.freeze({
+        kind: "fine",
+        actor: fSeat != null ? fSeat : null,
+        target: null,
+        iconKey: "FINE_BURN",
+        delta: "-1◆",
+        lethal: false
+      });
+    }
+    if (type === "CHALICE") {
+      return Object.freeze({
+        kind: "item",
+        item: "PASSPORT",
+        actor: p.actor != null ? p.actor : null,
+        target: null,
+        iconKey: "CHALICE",
+        delta: "+1♥",
+        lethal: false
+      });
+    }
+    if (type === "VENOM") {
+      return Object.freeze({
+        kind: "item",
+        item: "POISON",
+        actor: p.actor != null ? p.actor : null,
+        target: null,
+        iconKey: "VENOM",
+        delta: "ARMED",
+        lethal: true
+      });
+    }
+    if (type === "TOLL") {
+      return Object.freeze({
+        kind: "item",
+        item: "SHAKEDOWN",
+        actor: p.actor != null ? p.actor : null,
+        target: p.target != null ? p.target : null,
+        iconKey: "TOLL",
+        delta: "TOLL",
+        lethal: false
+      });
+    }
+    if (type === "PURGE") {
+      // Neutral public icon only — strictly NEVER reads p.ejected
+      return Object.freeze({
+        kind: "item",
+        item: "MAGNET",
+        actor: p.actor != null ? p.actor : null,
+        target: null,
+        iconKey: "PURGE",
+        delta: "EJECT",
+        lethal: false
+      });
+    }
+    if (type === "OMEN") {
+      // Cast icon only — strictly NEVER reads p.scan or p.allLive
+      return Object.freeze({
+        kind: "item",
+        item: "GEIGER",
+        actor: p.actor != null ? p.actor : null,
+        target: null,
+        iconKey: "OMEN",
+        delta: "CAST",
+        lethal: false
+      });
+    }
+    if (type === "OATH") {
+      return Object.freeze({
+        kind: "item",
+        item: "TERMS",
+        actor: p.actor != null ? p.actor : null,
+        target: p.target != null ? p.target : null,
+        iconKey: "OATH",
+        delta: "OATH",
+        lethal: false
+      });
+    }
+    if (type === "TRADE_EXCHANGE") {
+      // Public parity: never leaks traded item names
+      return Object.freeze({
+        kind: "trade",
+        actor: p.actor != null ? p.actor : null,
+        target: p.target != null ? p.target : null,
+        iconKey: "TRADE_SWAP",
+        delta: "⇄",
+        lethal: false
+      });
+    }
+    if (type === "CONVERT") {
+      var rawTeam = String(p.newTeam || "").toUpperCase();
+      var sideTok = (rawTeam === "RED" || rawTeam === "SAINT" || rawTeam === "SAINTS") ? "→SNT" : (rawTeam ? "→SNR" : "⇆");
+      var isSelfConv = p.actor != null && p.target != null && String(p.actor) === String(p.target);
+      return Object.freeze({
+        kind: "flip",
+        actor: p.actor != null ? p.actor : null,
+        target: isSelfConv ? "SELF" : (p.target != null ? p.target : null),
+        iconKey: "CONVERT",
+        delta: sideTok,
+        lethal: false
+      });
+    }
+    if (type === "PHASE_BANNER") {
+      if (p.kind === "tax") {
+        return Object.freeze({
+          kind: "tax",
+          actor: p.actor != null ? p.actor : null,
+          target: null,
+          iconKey: "TOLL",
+          delta: p.tier === 6 ? "6P" : (p.tier === 4 ? "4P" : "SKIP"),
+          lethal: false
+        });
+      }
+      if (p.kind === "skip") {
+        return Object.freeze({
+          kind: "skip",
+          actor: p.target != null ? p.target : (p.actor != null ? p.actor : null),
+          target: null,
+          iconKey: "SKIP",
+          delta: "SKIP",
+          lethal: false
+        });
+      }
+      return null;
+    }
+    // CHAMBER_LOAD, AIMING, WINNER_JUDGMENT, and any unknown/Rite type emit 0 Event Bar rows
+    return null;
   }
 
   function nowMs() {
@@ -162,15 +362,31 @@
     var type = beat.type;
     var p = beat.payload || {};
 
-    // 1. Permitted Eye Rituals (14 canonical rituals only; 0 Rites, 0 VENOM_BLEED, 0 PHASE_BANNER)
+    // 0. Anti-spoiler beat-start & structured public symbol-feed hooks (Event Bar / Chronicle)
+    var onBeatStart = _boundOpts && typeof _boundOpts.onBeatStart === "function" ? _boundOpts.onBeatStart : null;
+    if (onBeatStart) {
+      try { onBeatStart(beat, nextView, roster); } catch (_) { /* non-fatal UI hook */ }
+    }
+    var feedItem = buildPublicFeedItem(beat);
+    if (feedItem) {
+      emitFeedItem(feedItem, beat, nextView);
+    }
+
+    // 1. Permitted Eye Rituals (15 canonical rituals only; 0 Rites, 0 VENOM_BLEED, 0 PHASE_BANNER)
     if (EYE_RITUAL_SET[type] && board && typeof board.triggerEyeRitual === "function") {
       var eyePayload = (typeof beat.durationMs === "number" && beat.durationMs > 0)
         ? Object.assign({ durationMs: beat.durationMs }, p)
-        : p;
+        : Object.assign({}, p);
+      if (type === "FINE_STING") {
+        var fSeatId = p.seat != null ? p.seat : (p.target != null ? p.target : p.actor);
+        eyePayload.seat = fSeatId;
+        eyePayload.actor = fSeatId;
+        eyePayload.target = fSeatId;
+      }
       board.triggerEyeRitual(type, eyePayload);
     }
 
-    // 2. Synchronized MicroFX, Camera Trauma, Diegetic Callouts & Banners
+    // 2. Synchronized MicroFX, Camera Trauma, Diegetic Callouts & Critical Private Notices
     var spawnFx = (board && typeof board.spawnMicroFX === "function") ? board.spawnMicroFX.bind(board) : null;
     var addTrauma = (board && typeof board.addTrauma === "function") ? board.addTrauma.bind(board) : null;
     var addCallout = (board && typeof board.addCallout === "function") ? board.addCallout.bind(board) : null;
@@ -186,8 +402,20 @@
       }
     } else if (type === "SHOT_BLANK") {
       if (addTrauma) addTrauma(1);
-      if (p.selfShot && p.bonus && nextView && nextView.bonus && nextView.winner == null) {
-        emitBanner("CLICK \u00b7 BONUS TURN \u2014 " + seatName(p.actor, roster), 1600);
+      // Bystanders see Event Bar row only; shooter receives crisp private notice
+      if (
+        p.selfShot && p.bonus && nextView && nextView.bonus &&
+        nextView.winner == null && nextView.you != null &&
+        String(p.actor) === String(nextView.you)
+      ) {
+        emitBanner("SELF-BLANK \u00b7 BONUS TURN", 1600, "private");
+      }
+    } else if (type === "FINE_STING") {
+      var fineSeat = p.seat != null ? p.seat : (p.target != null ? p.target : p.actor);
+      // Sharper/smaller than SHOT_LIVE: trauma 2, no pip_shatter, no #banner, 0 relic identity (D14)
+      if (addTrauma) addTrauma(2);
+      if (addCallout && fineSeat != null) {
+        addCallout(fineSeat, "FINED", "TAXED", 1200);
       }
     } else if (type === "SOUL_CLAIMED") {
       if (spawnFx && p.target != null) {
@@ -217,65 +445,33 @@
       if (spawnFx && p.target != null) {
         spawnFx("status_stamp", { seatId: p.target, status: "TOLL" });
       }
-      if (addCallout && p.target != null) {
-        addCallout(p.target, "TAXED", "TAXED", 1600);
-      }
     } else if (type === "OATH") {
       if (spawnFx && p.target != null) {
         spawnFx("status_stamp", { seatId: p.target, status: "OATH" });
-      }
-      if (addCallout && p.target != null) {
-        addCallout(p.target, "SWORN", "SWORN", 1600);
       }
     } else if (type === "VENOM") {
       if (spawnFx && p.actor != null) {
         spawnFx("status_stamp", { seatId: p.actor, status: "VENOM" });
       }
     } else if (type === "PURGE") {
+      // Private caster notice ONLY; bystanders see neutral Event Bar symbol row
       if (p.private && p.ejected) {
-        emitBanner("PURGED \u00b7 " + p.ejected + " \u2014 ONLY YOU SAW IT", 1500);
-      } else {
-        emitBanner("ROUND PURGED", 1500);
+        emitBanner("PURGE \u00b7 " + p.ejected + " (PRIVATE)", 1800, "private");
       }
     } else if (type === "OMEN") {
-      if (!p.private && p.actor != null) {
-        emitBanner(seatName(p.actor, roster) + " READ AN OMEN", 1400);
-      }
-    } else if (type === "CONVERT") {
-      if (p.actor != null && p.target != null) {
-        emitBanner(
-          p.actor === p.target
-            ? seatName(p.actor, roster) + " SWITCHED SIDES"
-            : seatName(p.actor, roster) + " CONVERTED " + seatName(p.target, roster),
-          1600
-        );
-      }
-    } else if (type === "TRADE_EXCHANGE") {
-      if (p.actor != null && p.target != null) {
-        emitBanner(seatName(p.actor, roster) + " AND " + seatName(p.target, roster) + " TRADED", 1500);
-      }
-    } else if (type === "PHASE_BANNER") {
-      if (p.kind === "tax" && p.actor != null) {
-        emitBanner(
-          p.tier === 6 ? seatName(p.actor, roster) + " PAID THE TOLL"
-            : p.tier === 4 ? seatName(p.actor, roster) + " PAID FOR SILENCE"
-            : seatName(p.actor, roster) + " SKIPPED THE TOLL",
-          1400
-        );
-      } else if (p.kind === "skip" && p.target != null) {
-        emitBanner(seatName(p.target, roster) + " SKIPPED", 1400);
-      } else if (p.kind === "fine" && p.actor != null) {
-        emitBanner(seatName(p.actor, roster) + " FINED", 1400);
-      } else if (p.kind === "draw") {
-        emitBanner("REFILL", 1400);
+      // Private caster live-count notice ONLY; bystanders see cast icon in Event Bar
+      if (p.private && p.scan && p.scan.of > 0) {
+        emitBanner("OMEN \u00b7 " + p.scan.live + "/" + p.scan.of + " LIVE (PRIVATE)", 2000, "private");
       }
     }
+    // CONVERT, TRADE_EXCHANGE, PHASE_BANNER (tax/skip): routine #banner suppressed -> Event Bar symbol rows
   }
 
   function handlePrivateToastEvent(ev) {
     if (!ev || !ev.type) return false;
-    if (ev.type === "searched") {
-      // Strict zero Eye reaction on private victim search note
+    var t = String(ev.type).toLowerCase();
+    if (t === "searched") {
+      // Strict zero Eye reaction & zero public feed row on private victim search note
       var T = getTheme();
       var takenName = ev.taken
         ? ((T && T.ITEMS && T.ITEMS[ev.taken] && T.ITEMS[ev.taken].name) ||
@@ -283,16 +479,28 @@
            String(ev.taken))
         : null;
       emitBanner(
-        takenName ? ("SEARCHED \u2014 YOUR " + takenName + " IS GONE") : "YOUR RELICS WERE SEARCHED",
-        1800
+        takenName ? ("SEARCHED \u00b7 " + takenName + " TAKEN") : "SEARCHED \u00b7 NOTHING TAKEN",
+        2000,
+        "private"
       );
       return true;
     }
-    if (ev.type === "trade_private") {
-      // Strict zero Eye reaction on private trade decline/cancel
+    if (t === "trade_private") {
+      // Strict zero Eye reaction & zero public feed row on private trade decline/cancel
       emitBanner(
-        ev.kind === "cancelled" ? "TRADE VOID \u2014 MISSING RELICS" : "OFFER DECLINED",
-        1600
+        ev.kind === "cancelled" ? "OFFER VOID" : "OFFER DECLINED",
+        1600,
+        "private"
+      );
+      return true;
+    }
+    if (t === "self_blank_draw") {
+      // Shooter-private self-blank relic notice (0 Eye FX, 0 public Event Bar / Chronicle row)
+      var drawnName = ev.item ? itemName(ev.item) : "RELIC";
+      emitBanner(
+        ev.received ? ("SELF-BLANK \u00b7 +1 " + String(drawnName).toUpperCase()) : "SELF-BLANK \u00b7 VAULT FULL",
+        1800,
+        "private"
       );
       return true;
     }
@@ -388,7 +596,7 @@
       if (queue) {
         safeEnqueueBatch(queue, [{
           type: "CHAMBER_LOAD",
-          durationMs: 3000,
+          durationMs: 3500,
           payload: {
             total: announce.total,
             live: announce.live,
@@ -406,7 +614,7 @@
             reload: false
           });
         }
-        await waitFallbackMs(3000);
+        await waitFallbackMs(3500);
       }
     } finally {
       _playing = false;
@@ -473,18 +681,17 @@
         await drainPacingQueue(board, queue, nextView, roster);
       }
 
-      // Post-cascade public notifications
-      if (sawReload && lastPurgeActor != null && nextView && lastPurgeActor === nextView.current && nextView.winner == null) {
-        emitBanner(
-          lastPurgeActor === nextView.you
-            ? "STILL YOUR SHOT"
-            : (seatName(lastPurgeActor, roster) + " STILL SHOOTS"),
-          1400
-        );
-      }
+      // Post-cascade public notifications (routine banners suppressed -> structured symbol feed)
       if (prevView && prevView.teams_active && nextView && !nextView.teams_active && nextView.winner == null) {
-        var T = getTheme();
-        emitBanner((T && T.COPY && T.COPY.dissolved) || "NO SIDES LEFT \u00b7 FREE FOR ALL", 2000);
+        emitBanner("FREE FOR ALL \u00b7 NO SIDES", 2000, "phase");
+        emitFeedItem(Object.freeze({
+          kind: "ffa",
+          actor: "SYS",
+          target: null,
+          iconKey: "FFA",
+          delta: "FFA",
+          lethal: false
+        }), null, nextView);
       }
       var ThemeObj = getTheme();
       if (ThemeObj && ThemeObj.ITEMS && nextView && nextView.use_limit != null) {
@@ -494,12 +701,17 @@
           var was = prevView && prevView.use_counts ? (prevView.use_counts[en] || 0) : 0;
           var now = nextView.use_counts ? (nextView.use_counts[en] || 0) : 0;
           if (now >= nextView.use_limit && was < nextView.use_limit) {
-            emitBanner(itemName(en) + " SEALED \u2014 TABLE LIMIT", 1400);
+            emitFeedItem(Object.freeze({
+              kind: "sealed",
+              actor: "SYS",
+              target: null,
+              item: en,
+              iconKey: en,
+              delta: "SEALED",
+              lethal: false
+            }), null, nextView);
           }
         }
-      }
-      if (nextView && nextView.extra_turn && nextView.winner == null) {
-        emitBanner("EXTRA TURN \u00b7 " + seatName(nextView.current, roster), 1400);
       }
     } finally {
       _playing = false;

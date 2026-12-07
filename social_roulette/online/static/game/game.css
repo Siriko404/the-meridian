@@ -41,6 +41,24 @@
   display: block;
 }
 
+#banner[data-notice-kind="private"] {
+  background-color: var(--ol-abyss, #000000);
+  color: var(--ol-stark, #FFFFFF);
+  border: var(--ol-beam, 2px) solid var(--ol-stark, #FFFFFF);
+  outline: var(--ol-hair, 1px) solid var(--ol-ash-mid, #666666);
+  outline-offset: 1px;
+  padding: 5px 12px;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+}
+
+#banner[data-notice-kind="phase"] {
+  background-color: var(--ol-stark, #FFFFFF);
+  color: var(--ol-abyss, #000000);
+  border: var(--ol-beam, 2px) solid var(--ol-abyss, #000000);
+  outline: var(--ol-hair, 1px) solid var(--ol-stark, #FFFFFF);
+}
+
 /* ================= INTERACTIVE TUTORIAL COACH COMPATIBILITY ================= */
 #tut-coach-root {
   position: fixed;
@@ -132,7 +150,7 @@
   flex: 1;
   min-width: 0;
   text-align: center;
-  font-family: var(--ol-font-deco, "Cinzel", Georgia, serif);
+  font-family: var(--ol-font-display);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -342,7 +360,7 @@
   padding: 7px 4px;
   background-color: var(--ol-abyss, #000000);
   border: var(--ol-hair, 1px) solid var(--ol-stark, #FFFFFF);
-  font-family: var(--ol-font-deco, "Cinzel", Georgia, serif);
+  font-family: var(--ol-font-display);
   font-size: 12px;
   letter-spacing: 0.14em;
   color: var(--ol-stark, #FFFFFF);

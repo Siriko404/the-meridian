@@ -344,12 +344,13 @@
     const period = dotted ? (dashOn + dashOff) : 0;
     let step = 0;
 
+    const maskFn = o.maskFn || null;
     const plot4 = function (x, y) {
       if (!period || (step % period) < dashOn) {
-        p.px(icx + x, icy + y, norm, o);
-        p.px(icx - x, icy + y, norm, o);
-        p.px(icx + x, icy - y, norm, o);
-        p.px(icx - x, icy - y, norm, o);
+        if (!maskFn || !maskFn(icx + x, icy + y)) p.px(icx + x, icy + y, norm, o);
+        if (!maskFn || !maskFn(icx - x, icy + y)) p.px(icx - x, icy + y, norm, o);
+        if (!maskFn || !maskFn(icx + x, icy - y)) p.px(icx + x, icy - y, norm, o);
+        if (!maskFn || !maskFn(icx - x, icy - y)) p.px(icx - x, icy - y, norm, o);
       }
       step++;
     };
@@ -1022,6 +1023,164 @@
     [-1,  4, false, 0.84, 3, 2]
   ]);
 
+  const _warnedAnchorKeys = Object.create(null);
+  function warnMissingAnchor(reason, seatId) {
+    const k = String(reason) + ":" + String(seatId);
+    if (_warnedAnchorKeys[k]) return;
+    _warnedAnchorKeys[k] = true;
+    if (typeof console !== "undefined" && typeof console.warn === "function") {
+      console.warn("[OLMEyeVFX] Anchor lookup failed (" + reason + ") for seatId=" + String(seatId));
+    }
+  }
+
+  /**
+   * Canonical exclusive seat-ID anchor resolver.
+   * Consumes anchorsById[String(seatId)] ONLY. Zero array-index fallbacks,
+   * zero synthetic coordinates, zero hardcoded halfW/halfH.
+   * Canonical coordinates: x/y = frameRect top-left; cx/cy = frameRect center.
+   */
+  function resolveAnchorById(anchorsById, seatId) {
+    if (seatId === null || seatId === undefined) return null;
+    if (!anchorsById || typeof anchorsById !== "object" || Array.isArray(anchorsById)) {
+      warnMissingAnchor("invalid_map", seatId);
+      return null;
+    }
+    const key = String(seatId);
+    if (!Object.prototype.hasOwnProperty.call(anchorsById, key)) {
+      warnMissingAnchor("missing_key", key);
+      return null;
+    }
+    const raw = anchorsById[key];
+    if (!raw || typeof raw !== "object") {
+      warnMissingAnchor("empty_entry", key);
+      return null;
+    }
+    let rect = null;
+    if (raw.frameRect && Number.isFinite(raw.frameRect.w) && Number.isFinite(raw.frameRect.h)) {
+      rect = raw.frameRect;
+    } else if (raw.flashRect && Number.isFinite(raw.flashRect.w) && Number.isFinite(raw.flashRect.h)) {
+      rect = raw.flashRect;
+    } else if (raw.recoilBounds && Number.isFinite(raw.recoilBounds.w) && Number.isFinite(raw.recoilBounds.h)) {
+      rect = raw.recoilBounds;
+    } else if (Number.isFinite(raw.x) && Number.isFinite(raw.y) && Number.isFinite(raw.w) && Number.isFinite(raw.h)) {
+      rect = { x: raw.x, y: raw.y, w: raw.w, h: raw.h };
+    }
+    let cx = null;
+    let cy = null;
+    if (Number.isFinite(raw.cx) && Number.isFinite(raw.cy)) {
+      cx = Math.round(raw.cx);
+      cy = Math.round(raw.cy);
+    } else if (raw.center && Number.isFinite(raw.center.x) && Number.isFinite(raw.center.y)) {
+      cx = Math.round(raw.center.x);
+      cy = Math.round(raw.center.y);
+    } else if (raw.portraitCenter && Number.isFinite(raw.portraitCenter.x) && Number.isFinite(raw.portraitCenter.y)) {
+      cx = Math.round(raw.portraitCenter.x);
+      cy = Math.round(raw.portraitCenter.y);
+    } else if (rect && Number.isFinite(rect.x) && Number.isFinite(rect.y)) {
+      cx = Math.round(rect.x + rect.w * 0.5);
+      cy = Math.round(rect.y + rect.h * 0.5);
+    }
+    if (cx === null || cy === null || !rect || rect.w <= 0 || rect.h <= 0) {
+      warnMissingAnchor("malformed_anchor", key);
+      return null;
+    }
+    const w = Math.round(rect.w);
+    const h = Math.round(rect.h);
+    const boxX = Number.isFinite(rect.x) ? Math.round(rect.x) : Math.round(cx - w * 0.5);
+    const boxY = Number.isFinite(rect.y) ? Math.round(rect.y) : Math.round(cy - h * 0.5);
+    const halfW = Number.isFinite(raw.halfW) && raw.halfW > 0 ? Math.round(raw.halfW) : Math.round(w * 0.5);
+    const halfH = Number.isFinite(raw.halfH) && raw.halfH > 0 ? Math.round(raw.halfH) : Math.round(h * 0.5);
+    return {
+      seatId: key,
+      id: raw.id !== undefined ? raw.id : seatId,
+      cx: cx,
+      cy: cy,
+      x: boxX,
+      y: boxY,
+      boxX: boxX,
+      boxY: boxY,
+      w: w,
+      h: h,
+      halfW: halfW,
+      halfH: halfH,
+      frameRect: raw.frameRect || { x: boxX, y: boxY, w: w, h: h },
+      portraitCenter: raw.portraitCenter || { x: cx, y: cy },
+      center: raw.center || { x: cx, y: cy },
+      sightlineRoot: raw.sightlineRoot || null,
+      crownApex: raw.crownApex || null,
+      pipCenters: raw.pipCenters || null,
+      badgeSlots: raw.badgeSlots || null,
+      slashEndpoints: raw.slashEndpoints || null,
+      flashRect: raw.flashRect || raw.frameRect || { x: boxX, y: boxY, w: w, h: h },
+      recoilBounds: raw.recoilBounds || null,
+      isDockProjected: Boolean(raw.isDockProjected || raw.inDomDock),
+      inDomDock: Boolean(raw.inDomDock || raw.isDockProjected)
+    };
+  }
+
+  /**
+   * Layer 1 Concentric 1-Bit Heartbeat Aura (drawn directly onto stage target in renderBase,
+   * strictly clipped against plaqueMoatBBox so expanded rings never clip on _workSurface).
+   */
+  function drawHeartbeatRings(target, geom, hb, opts) {
+    if (!target || !geom || !hb || !hb.active) return;
+    const o = opts || {};
+    const k = geom.pixelScale || 1;
+    const cx = geom.eyeCenterX;
+    const cy = geom.eyeCenterY;
+    const moatRx = Math.round(geom.hw * 1.15);
+    const moatRy = Math.round(geom.hh * 1.46);
+    const u = clamp(hb.urgency || 0, 0, 1);
+    const phi = hb.phase || 0;
+    const isCrimson = Boolean(hb.crimson);
+    const ringColor = isCrimson ? PALETTE.ARTERIAL : PALETTE.STARK;
+    const plaqueMoat = geom.plaqueMoatBBox || null;
+    const maskFn = plaqueMoat
+      ? function (x, y) {
+          return x >= plaqueMoat.x && x < plaqueMoat.x + plaqueMoat.w &&
+                 y >= plaqueMoat.y && y < plaqueMoat.y + plaqueMoat.h;
+        }
+      : null;
+
+    if (o.reducedMotion) {
+      if (phi < 0.14) {
+        drawMidpointEllipse(target, cx, cy, moatRx + 4 * k, moatRy + 4 * k, ringColor, {
+          dotted: true, dashOn: 1, dashOff: 2, lethal: isCrimson, maskFn: maskFn
+        });
+      }
+      return;
+    }
+
+    const dotted = !(u >= 0.85 && phi < 0.08);
+    const dashOn = u < 0.55 ? 1 : 2;
+    const dashOff = u < 0.55 ? 3 : 2;
+
+    // Primary systolic lub ring: phi in [0.00, 0.38)
+    if (phi >= 0 && phi < 0.38) {
+      const rExp = Math.round((phi / 0.38) * (6 + 10 * u) * k);
+      const rx = moatRx + Math.max(2 * k, rExp);
+      const ry = moatRy + Math.max(2 * k, Math.round(rExp * 0.88));
+      drawMidpointEllipse(target, cx, cy, rx, ry, ringColor, {
+        dotted: dotted, dashOn: dashOn, dashOff: dashOff, lethal: isCrimson, maskFn: maskFn
+      });
+      if (isCrimson && u >= 0.70 && phi < 0.08) {
+        drawMidpointEllipse(target, cx, cy, Math.max(moatRx + k, rx - 2 * k), Math.max(moatRy + k, ry - 2 * k), PALETTE.STARK, {
+          dotted: true, dashOn: 1, dashOff: 3, maskFn: maskFn
+        });
+      }
+    }
+
+    // Secondary diastolic dub echo ring: active when u >= 0.40 or crimson action phase, phi in [0.24, 0.56)
+    if ((u >= 0.40 || isCrimson) && phi >= 0.24 && phi < 0.56) {
+      const rExp2 = Math.round(((phi - 0.24) / 0.32) * (4 + 7 * u) * k);
+      const rx2 = moatRx + Math.max(2 * k, rExp2);
+      const ry2 = moatRy + Math.max(2 * k, Math.round(rExp2 * 0.88));
+      drawMidpointEllipse(target, cx, cy, rx2, ry2, ringColor, {
+        dotted: true, dashOn: 1, dashOff: u >= 0.70 ? 2 : 3, lethal: isCrimson, maskFn: maskFn
+      });
+    }
+  }
+
   function defaultPose() {
     return {
       baseState: "idle",
@@ -1032,13 +1191,19 @@
       gazeX: 0,
       gazeY: 0,
       pupilScale: 1.0,
+      pupilStyle: "circle",
+      slitWidth: 3,
+      slitCollarPx: 3,
+      slitCollarDensity: 0.50,
       showReticleNotches: false,
       irisTickPulse: 0,
       irisTickPhase: 0,
       irisTickCrimson: false,
+      sunburstCrimson: false,
       sunburstReachMult: 0.82,
       sunburstPulsePhase: 0,
-      gazeTickAngle: null
+      gazeTickAngle: null,
+      recoilX: 0
     };
   }
 
@@ -1210,7 +1375,7 @@
         if (t1 <= t0 + 3) continue;
         // Extend outer tip only
         const tMid = t0 + (t1 - t0) * 0.65;
-        const useCrimson = Boolean(pose.irisTickCrimson && def[2] && i < 4);
+        const useCrimson = Boolean((isLive || pose.sunburstCrimson || pose.irisTickCrimson) && def[2] && i < 4);
         drawPixelLine(
           surface,
           cx + ux * tMid, cy + uy * tMid,
@@ -1232,8 +1397,47 @@
       });
     }
 
-    // 3. Pupil Core Modulation (dilation / constriction / cardinal reticle notches)
-    if (!isLive && !isJudgment && (Math.abs(pupilScale - 1.0) > 0.03 || pose.showReticleNotches)) {
+    // 3a. Vertical Serpentine / Snake-Slit Pupil (Action / Aiming / FINE_STING — crisp 1-bit integer)
+    const isSlitPupil = (pose.pupilStyle === "slit" || pose.pupilStyle === "lancet");
+    if (isSlitPupil && !isJudgment && open > 0.20) {
+      const rClear = Math.ceil(ri * 0.48);
+      for (let dy = -rClear; dy <= rClear; dy++) {
+        const y = iy + dy;
+        for (let dx = -rClear; dx <= rClear; dx++) {
+          const x = ix + dx;
+          const rn = Math.hypot(dx, dy) / ri;
+          if (rn <= 0.46) {
+            surface.px(x, y, bayer8Bit(x, y, 0.25) ? RGBA.ARTERIAL : RGBA.ABYSS);
+          }
+        }
+      }
+      const slitHalfH = Math.max(4, Math.round(ri * 0.82));
+      const wSlit = clamp(Math.round(pose.slitWidth != null ? pose.slitWidth : 3), 1, 7);
+      const collarPx = clamp(Math.round(pose.slitCollarPx != null ? pose.slitCollarPx : 3), 1, 6);
+      const collarDens = clamp(pose.slitCollarDensity != null ? pose.slitCollarDensity : 0.50, 0.125, 0.875);
+      const maxR = ri * 0.86;
+      for (let dy = -slitHalfH; dy <= slitHalfH; dy++) {
+        const y = iy + dy;
+        const v = Math.abs(dy) / slitHalfH;
+        const halfSlit = wSlit <= 1 ? 0 : Math.max(0, Math.floor((wSlit * 0.5) * Math.pow(Math.max(0, 1 - v * v), 0.85)));
+        const maxDx = halfSlit + 1 + collarPx;
+        for (let dx = -maxDx; dx <= maxDx; dx++) {
+          const x = ix + dx;
+          if (Math.hypot(dx, dy) > maxR) continue;
+          const adx = Math.abs(dx);
+          if (adx <= halfSlit) {
+            surface.px(x, y, RGBA.ABYSS);
+          } else if (adx === halfSlit + 1) {
+            surface.px(x, y, RGBA.ARTERIAL);
+          } else if (bayer4Bit(x, y, collarDens)) {
+            surface.px(x, y, RGBA.ARTERIAL);
+          }
+        }
+      }
+    }
+
+    // 3b. Circular Pupil Core Modulation (dilation / constriction / cardinal reticle notches)
+    if (!isSlitPupil && !isLive && !isJudgment && (Math.abs(pupilScale - 1.0) > 0.03 || pose.showReticleNotches)) {
       const basePRad = (pose.baseState === "watchful" ? 0.25 : 0.40);
       const pRad = clamp(basePRad * pupilScale, 0.16, 0.52);
       const rMax = Math.ceil(ri * 0.48);
@@ -1418,19 +1622,38 @@
     let context = {
       phase: "TALK",
       livingCount: 5,
-      remainingMs: 30000,
+      remainingMs: null,
+      phaseRemainingMs: null,
+      phaseTotalMs: 60000,
       stallMs: 0,
       viewerSeat: null,
-      activeSeat: 0,
+      activeSeat: null,
+      currentSeat: null,
       activeSpeakerSeat: null,
+      gazeTargetSeat: null,
+      youSeat: null,
+      isYourMove: false,
+      hoverSeat: null,
+      allowAimGaze: false,
+      held: false,
+      reducedMotion: false,
       whisperAgeMs: Infinity,
       winnerSeat: null,
       eyeCenterX: (preset.w - 1) >> 1,
       eyeCenterY: preset.cy,
+      anchorsById: null,
       seats: []
     };
 
     let clockMs = 0;
+    let hbPhase = 0;
+    let hbBpm = 52;
+    let hbUrgency = 0;
+    let hbImpulse = 0;
+    let hbAmp = 0;
+    let hbActive = false;
+    let hbCrimson = false;
+    let lastPhaseKey = "talk";
     let activeBehavior = "idle";
     let microAction = null; // { type: 'heavy_blink' | 'double_blink' | 'curious_glance' | 'pupil_dilation', elapsedMs, durationMs, targetSeat }
     let nextBlinkInMs = 3800 + Math.round(rng() * 3200);
@@ -1444,19 +1667,25 @@
     let _baseCacheKey = null;
     let _workSurface = createSurface(preset.w, preset.h, RGBA.ABYSS);
 
+    function normalizePhaseKey(rawPhase) {
+      const p = String(rawPhase || "talk").trim().toLowerCase();
+      if (p === "aiming") return "aiming";
+      if (p === "decision" || p === "decide" || p === "bonus" || p === "tax" || p === "toll") return "decision";
+      return "talk";
+    }
+
     function findSeatById(id) {
-      if (id === null || id === undefined || !context.seats) return null;
-      for (let i = 0; i < context.seats.length; i++) {
-        const s = context.seats[i];
-        if (s && (s.id === id || s.index === id || i === id)) return s;
-      }
-      return null;
+      if (id === null || id === undefined) return null;
+      return resolveAnchorById(context.anchorsById, id);
     }
 
     function seatToGaze(seat, scaleFactor) {
-      if (!seat || !isFinite(seat.x) || !isFinite(seat.y)) return { gx: 0, gy: 0, angle: null };
-      const dx = seat.x - context.eyeCenterX;
-      const dy = seat.y - context.eyeCenterY;
+      if (!seat) return { gx: 0, gy: 0, angle: null };
+      const sx = Number.isFinite(seat.cx) ? seat.cx : (seat.center && Number.isFinite(seat.center.x) ? seat.center.x : null);
+      const sy = Number.isFinite(seat.cy) ? seat.cy : (seat.center && Number.isFinite(seat.center.y) ? seat.center.y : null);
+      if (sx === null || sy === null) return { gx: 0, gy: 0, angle: null };
+      const dx = sx - context.eyeCenterX;
+      const dy = sy - context.eyeCenterY;
       const dist = Math.hypot(dx, dy);
       if (!isFinite(dist) || dist < 1) return { gx: 0, gy: 0, angle: null };
       const sf = scaleFactor !== undefined ? scaleFactor : 1.0;
@@ -1465,6 +1694,35 @@
         gy: clamp((dy / dist) * sf, -1, 1),
         angle: Math.atan2(dy, dx)
       };
+    }
+
+    function resolveOrthogonalGazeSeatId(phaseKey, speakerActive) {
+      if (context.allowAimGaze && context.hoverSeat !== null && context.hoverSeat !== undefined) {
+        return context.hoverSeat;
+      }
+      if (context.isYourMove && context.youSeat !== null && context.youSeat !== undefined) {
+        return context.youSeat;
+      }
+      if (context.gazeTargetSeat !== null && context.gazeTargetSeat !== undefined) {
+        return context.gazeTargetSeat;
+      }
+      if (phaseKey === "talk" && speakerActive && context.activeSpeakerSeat !== null && context.activeSpeakerSeat !== undefined) {
+        return context.activeSpeakerSeat;
+      }
+      if (context.currentSeat !== null && context.currentSeat !== undefined) {
+        return context.currentSeat;
+      }
+      if (context.activeSeat !== null && context.activeSeat !== undefined) {
+        return context.activeSeat;
+      }
+      return null;
+    }
+
+    function hashIntLocal(n) {
+      let x = (n | 0) ^ 0x45d9f3b;
+      x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+      x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+      return (x ^ (x >>> 16)) >>> 0;
     }
 
     function getLowGraceSeats() {
@@ -1496,7 +1754,8 @@
 
       if (canonicalId === "curious_glance") {
         const lowSeats = getLowGraceSeats();
-        const seat = findSeatById(pay.targetSeat) || lowSeats[0] || targetSeat || { x: context.eyeCenterX + 120, y: context.eyeCenterY + 30 };
+        const lowAnchor = lowSeats.length ? findSeatById(lowSeats[0].id) : null;
+        const seat = findSeatById(pay.targetSeat) || lowAnchor || targetSeat || null;
         const g = seatToGaze(seat, 0.78);
         const tiltSign = g.gx >= 0 ? 1 : -1;
         const maxTilt = preset.compact ? 1 : 2;
@@ -1528,7 +1787,7 @@
       if (canonicalId === "speaker_tracking") {
         const spkSeat = findSeatById(pay.speakerSeat !== undefined ? pay.speakerSeat : context.activeSpeakerSeat)
           || targetSeat
-          || { x: context.eyeCenterX - 120, y: context.eyeCenterY - 40 };
+          || null;
         const g = seatToGaze(spkSeat, 1.0);
         if (t < 0.06) {
           const k = t / 0.06;
@@ -1686,15 +1945,72 @@
         context.whisperAgeMs += dt;
       }
 
+      const phaseKey = normalizePhaseKey(context.phase);
+      const isAimingPhase = (phaseKey === "aiming");
+      const isDecisionPhase = (phaseKey === "decision");
+      const isActionPhase = (isAimingPhase || isDecisionPhase);
+
+      // Snap hbPhase = 0 on transition into aiming (or talk -> decision) for 0ms systolic lub pulse
+      if (phaseKey !== lastPhaseKey) {
+        if (isAimingPhase || (lastPhaseKey === "talk" && isDecisionPhase)) {
+          hbPhase = 0;
+        }
+        lastPhaseKey = phaseKey;
+      }
+
+      const remRaw = context.phaseRemainingMs !== undefined && context.phaseRemainingMs !== null
+        ? context.phaseRemainingMs
+        : context.remainingMs;
+      const defaultTotal = isAimingPhase ? 5000 : (isDecisionPhase ? 30000 : 60000);
+      const totalMs = (typeof context.phaseTotalMs === "number" && isFinite(context.phaseTotalMs) && context.phaseTotalMs > 0)
+        ? context.phaseTotalMs
+        : defaultTotal;
+      const timerActive = Boolean(
+        typeof remRaw === "number" && isFinite(remRaw) && remRaw >= 0 &&
+        context.winnerSeat === null && !context.held
+      );
+      const remMs = timerActive ? Math.max(0, remRaw) : null;
+      const u = timerActive ? clamp(1 - (remMs / Math.max(1, totalMs)), 0, 1) : 0;
+
+      // Smooth phase-integrated lub-dub BPM oscillator (zero discontinuities across 10s/5s)
+      hbUrgency = u;
+      hbBpm = isAimingPhase
+        ? lerp(108, 168, Math.pow(u, 1.35))
+        : (isDecisionPhase
+          ? lerp(64, 148, Math.pow(u, 1.55))
+          : lerp(52, 142, Math.pow(u, 1.65)));
+      if (timerActive || isActionPhase) {
+        hbPhase = (hbPhase + (dt / 1000) * (hbBpm / 60)) % 1.0;
+        hbActive = true;
+      } else {
+        hbActive = false;
+      }
+
+      const phi = hbPhase;
+      const dubEnabled = (u >= 0.40 || isActionPhase);
+      if (!hbActive) {
+        hbImpulse = 0;
+      } else if (phi < 0.08) {
+        hbImpulse = 1.00;
+      } else if (phi < 0.14) {
+        hbImpulse = 0.50;
+      } else if (phi < 0.24) {
+        hbImpulse = 0.00;
+      } else if (phi < 0.29 && dubEnabled) {
+        hbImpulse = 0.72;
+      } else if (phi < 0.34 && dubEnabled) {
+        hbImpulse = 0.35;
+      } else {
+        hbImpulse = 0.00;
+      }
+      hbAmp = hbImpulse * (0.35 + 0.65 * u);
+      hbCrimson = isActionPhase;
+
       const endgameActive = (
         typeof context.livingCount === "number" &&
         context.livingCount <= 3 &&
         context.livingCount > 1 &&
         context.winnerSeat === null
-      );
-      const impatientActive = (
-        (typeof context.remainingMs === "number" && context.remainingMs > 0 && context.remainingMs < 10000) ||
-        (typeof context.stallMs === "number" && context.stallMs >= 12000)
       );
       const speakerActive = (
         context.activeSpeakerSeat !== null &&
@@ -1702,30 +2018,18 @@
         context.whisperAgeMs < 3200
       );
 
-      // P1: impatient_glare
-      if (impatientActive) {
-        activeBehavior = "impatient_glare";
-        const isLethalPhase = String(context.phase || "TALK").toUpperCase() !== "TALK";
-        const tierB = (isLethalPhase && typeof context.remainingMs === "number" && context.remainingMs > 0 && context.remainingMs <= 5000);
-        const period = tierB ? 500 : 1000;
-        pose = evaluateBehaviorAt("impatient_glare", (clockMs % period) / period, { remainingMs: context.remainingMs, phase: context.phase });
-        if (endgameActive) {
-          pose.browShadowDepth = Math.max(pose.browShadowDepth, 6);
-        }
-        return;
-      }
-
-      // Advance periodic micro-actions (blinks & curious glance)
+      // Advance periodic micro-actions (suppressed in aiming or final 6s urgent talk)
+      const suppressBlinks = isAimingPhase || (timerActive && remMs <= 6000);
       nextBlinkInMs -= dt;
       nextDoubleBlinkInMs -= dt;
       nextGlanceInMs -= dt;
 
       if (microAction) {
         microAction.elapsedMs += dt;
-        if (microAction.elapsedMs >= microAction.durationMs) {
+        if (microAction.elapsedMs >= microAction.durationMs || suppressBlinks) {
           microAction = null;
         }
-      } else {
+      } else if (!suppressBlinks) {
         if (nextDoubleBlinkInMs <= 0) {
           microAction = { type: "double_blink", elapsedMs: 0, durationMs: 1680 };
           nextDoubleBlinkInMs = (endgameActive ? 5500 : 9500) + Math.round(rng() * (endgameActive ? 3500 : 6500));
@@ -1733,7 +2037,7 @@
         } else if (nextBlinkInMs <= 0) {
           microAction = { type: "heavy_blink", elapsedMs: 0, durationMs: 440 };
           nextBlinkInMs = (speakerActive ? 5000 : 3800) + Math.round(rng() * 3400);
-        } else if (!speakerActive && nextGlanceInMs <= 0) {
+        } else if (!speakerActive && !context.isYourMove && nextGlanceInMs <= 0) {
           const lowSeats = getLowGraceSeats();
           if (lowSeats.length > 0) {
             const pick = lowSeats[Math.floor(rng() * lowSeats.length)];
@@ -1743,31 +2047,102 @@
         }
       }
 
-      // Base posture: P3 speaker_tracking > P2 endgame_tension > ambient idle
-      if (speakerActive) {
-        activeBehavior = "speaker_tracking";
-        const tSpk = clamp(context.whisperAgeMs / 3160, 0, 1);
-        pose = evaluateBehaviorAt("speaker_tracking", tSpk, { speakerSeat: context.activeSpeakerSeat });
+      // Build unified phase + heartbeat posture
+      pose = defaultPose();
+      const baseBrow = u < 0.40 ? 0 : (u < 0.68 ? 1 : (u < 0.85 ? 2 : 3));
+      const lubBrowBoost = (hbActive && phi < 0.08) ? 1 : 0;
+      const baseShadow = u < 0.45 ? 0 : (u < 0.75 ? 2 : (u < 0.90 ? 4 : 6));
+
+      if (isActionPhase) {
+        // Instant snap to arterial #C8102E vertical snake-slit pupil (decision & aiming)
+        activeBehavior = isAimingPhase ? "aiming_heartbeat" : "action_heartbeat";
+        pose.baseState = "live";
+        pose.pupilStyle = "slit";
+        pose.irisTickCrimson = true;
+        pose.sunburstCrimson = true;
+        pose.open = isAimingPhase ? 1.06 : lerp(0.98, 1.04, u);
+        pose.browDropPx = clamp(Math.max(isAimingPhase ? 2 : 1, baseBrow) + lubBrowBoost, 0, 4);
+        pose.browShadowDepth = Math.max(isAimingPhase ? 4 : 2, baseShadow);
+        const onLub = hbActive && phi < 0.08;
+        const onDub = hbActive && phi >= 0.24 && phi < 0.34;
+        pose.slitWidth = (onLub && u < 0.80) ? 5 : ((onDub || u >= 0.80) ? 1 : 3);
+        pose.slitCollarPx = (isAimingPhase && timerActive && remMs <= 1500) ? 4 : 3;
+        pose.slitCollarDensity = (isAimingPhase && timerActive && remMs <= 1500)
+          ? (onLub ? 0.75 : 0.50)
+          : (onLub ? 0.625 : 0.45);
+        pose.irisTickPulse = 0.55 + 0.45 * hbAmp;
+        pose.irisTickPhase = Math.floor(phi * 24) % 24;
+        const burstHz = u >= 0.70 ? 12 : 8;
+        pose.sunburstPulsePhase = Math.floor((clockMs / 1000) * burstHz) & 1;
+        pose.sunburstReachMult = lerp(1.04, 1.18, u);
+        if (isAimingPhase && !context.reducedMotion && timerActive && remMs <= 1500 && onLub) {
+          pose.recoilX = (hashIntLocal(Math.floor(clockMs / 60)) & 1) ? 1 : -1;
+        }
+      } else {
+        // TALK phase: STRICTLY monochrome #FFFFFF (0% #C8102E)
+        activeBehavior = timerActive ? (u >= 0.78 ? "talk_urgent" : (u >= 0.45 ? "talk_alert" : "talk_calm")) : "idle";
+        pose.baseState = u < 0.25 ? "idle" : "watchful";
+        pose.pupilStyle = "circle";
+        pose.irisTickCrimson = false;
+        pose.sunburstCrimson = false;
+        pose.browDropPx = clamp(baseBrow + lubBrowBoost, 0, 4);
+        pose.browShadowDepth = baseShadow;
+        if (u < 0.45) {
+          pose.open = lerp(0.90, 0.96, u / 0.45);
+          pose.pupilScale = lerp(0.94, 0.86, hbAmp);
+        } else if (u < 0.78) {
+          pose.open = lerp(0.96, 0.86, (u - 0.45) / 0.33);
+          pose.pupilScale = lerp(0.86, 0.74, hbAmp);
+          pose.showReticleNotches = true;
+          pose.irisTickPulse = 0.45 + 0.55 * hbAmp;
+          pose.irisTickPhase = Math.floor(phi * 24) % 24;
+        } else {
+          pose.open = lerp(0.80, 0.74, (u - 0.78) / 0.22);
+          pose.pupilScale = lerp(0.72, 0.62, hbAmp);
+          pose.showReticleNotches = true;
+          pose.irisTickPulse = 0.55 + 0.45 * hbAmp;
+          pose.irisTickPhase = Math.floor(phi * 24) % 24;
+        }
+        pose.sunburstReachMult = lerp(0.82, 0.98, u) + hbAmp * 0.04;
+      }
+
+      // Orthogonal gaze lock via strict anchorsById[String(seatId)]
+      const gazeSeatId = resolveOrthogonalGazeSeatId(phaseKey, speakerActive);
+      const gazeAnchor = findSeatById(gazeSeatId);
+      if (gazeAnchor) {
+        const gScale = isAimingPhase ? 0.96 : (u >= 0.45 ? 0.96 : 0.92);
+        const g = seatToGaze(gazeAnchor, gScale);
+        pose.gazeX = g.gx;
+        pose.gazeY = g.gy;
+        pose.gazeTickAngle = g.angle;
       } else if (endgameActive) {
-        activeBehavior = "endgame_tension";
         endgameLockTimerMs += dt;
         const living = getLivingSeats();
         if (endgameLockTimerMs >= 2000 && living.length > 0) {
           endgameLockTimerMs = 0;
           endgameTargetIdx = (endgameTargetIdx + 1) % living.length;
         }
-        pose = evaluateBehaviorAt("endgame_tension", (clockMs % 2400) / 2400, {});
         if (living.length > 0) {
-          const g = seatToGaze(living[endgameTargetIdx % living.length], 0.94);
+          const livingAnchor = findSeatById(living[endgameTargetIdx % living.length].id);
+          const g = seatToGaze(livingAnchor, 0.94);
           pose.gazeX = g.gx;
           pose.gazeY = g.gy;
+          pose.gazeTickAngle = g.angle;
         }
-      } else {
-        activeBehavior = "idle";
-        pose = defaultPose();
       }
 
-      // Overlay active micro-action (blink / double_blink / curious_glance)
+      // Deterministic integer micro-saccades (disabled under reducedMotion)
+      if (!context.reducedMotion && timerActive && u >= 0.55) {
+        const stepMs = u >= 0.82 ? 90 : 200;
+        const h = hashIntLocal(Math.floor(clockMs / stepMs));
+        const mag = u >= 0.82 ? 0.09 : 0.05;
+        const jx = ((h & 3) - 1) * mag;
+        const jy = (((h >> 2) & 3) - 1) * mag;
+        pose.gazeX = clamp(pose.gazeX + jx, -1, 1);
+        pose.gazeY = clamp(pose.gazeY + jy, -1, 1);
+      }
+
+      // Overlay active micro-action (blink / double_blink / curious_glance) without clobbering slit/crimson
       if (microAction) {
         const tMic = clamp(microAction.elapsedMs / microAction.durationMs, 0, 1);
         const mPose = evaluateBehaviorAt(microAction.type, tMic, { targetSeat: microAction.targetSeat });
@@ -1781,7 +2156,7 @@
           pose.browDropPx = Math.max(pose.browDropPx, mPose.browDropPx);
           pose.browShadowDepth = Math.max(pose.browShadowDepth, mPose.browShadowDepth);
           pose.pupilScale = Math.min(pose.pupilScale, mPose.pupilScale);
-        } else if (microAction.type === "curious_glance" && !speakerActive) {
+        } else if (microAction.type === "curious_glance" && !speakerActive && !context.isYourMove && !isActionPhase) {
           activeBehavior = "curious_glance";
           pose.gazeX = mPose.gazeX;
           pose.gazeY = mPose.gazeY;
@@ -1791,7 +2166,7 @@
         }
       }
 
-      // Apply persistent P2 endgame_tension shadow & sunburst cadence even over speaker/blinks
+      // Persistent P2 endgame_tension shadow & sunburst cadence
       if (endgameActive) {
         pose.browDropPx = Math.max(pose.browDropPx, 2);
         pose.browShadowDepth = Math.max(pose.browShadowDepth, 6);
@@ -1910,6 +2285,17 @@
       rasterizePose: rasterizePose,
       renderToTarget: renderToTarget,
       getPose: function () { return Object.assign({}, pose); },
+      getHeartbeatState: function () {
+        return {
+          active: hbActive,
+          phase: hbPhase,
+          bpm: hbBpm,
+          urgency: hbUrgency,
+          impulse: hbImpulse,
+          amp: hbAmp,
+          crimson: hbCrimson
+        };
+      },
       getState: function () {
         return {
           activeBehavior: activeBehavior,
@@ -1954,6 +2340,8 @@
     drawBitmapText: drawBitmapText,
     rectsIntersect: rectsIntersect,
     computeEyeGeometry: computeEyeGeometry,
+    resolveAnchorById: resolveAnchorById,
+    drawHeartbeatRings: drawHeartbeatRings,
     drawAltarPlaque: drawAltarPlaque,
     getSeatPositions: getSeatPositions,
     resolveIdleBehavior: resolveIdleBehavior,
@@ -2330,9 +2718,9 @@
       if (Array.isArray(stateSeats)) {
         for (var i = 0; i < stateSeats.length; i++) {
           var item = stateSeats[i];
-          if (item && (item.id === pos.id || item.seat === pos.id || i === idx)) {
+          if (item && (String(item.id) === String(pos.id) || (item.seat !== undefined && String(item.seat) === String(pos.id)))) {
             raw = item;
-            if (item.id === pos.id || item.seat === pos.id) break;
+            break;
           }
         }
       }
@@ -2416,7 +2804,13 @@
     var resolved = positions.map(function (pos, idx) {
       var cw = monolithW;
       var ch = monolithH;
-      var rawMatch = (rawSeats && rawSeats[idx]) ? rawSeats[idx] : null;
+      var rawMatch = null;
+      if (rawSeats) {
+        for (var rmi = 0; rmi < rawSeats.length; rmi++) {
+          var rItem = rawSeats[rmi];
+          if (rItem && String(rItem.id) === String(pos.id)) { rawMatch = rItem; break; }
+        }
+      }
       var hasExplicitXY = Boolean(rawMatch && isFinite(rawMatch.x) && isFinite(rawMatch.y));
       var sx = hasExplicitXY ? Math.round(rawMatch.x) : clamp(Math.round(pos.x), marginX + (cw >> 1), W - marginX - (cw >> 1));
       var sy = hasExplicitXY ? Math.round(rawMatch.y) : clamp(Math.round(pos.y), marginY + (ch >> 1), H - marginY - (ch >> 1));
@@ -3295,38 +3689,34 @@
     };
   }
 
-  function getSeatAnchor(state, geo, seatId, fallbackSlot) {
-    var anchors = state && (state.seatAnchors || state.seats);
-    if (anchors && seatId != null) {
-      var a = Array.isArray(anchors) ? anchors[seatId] : anchors[seatId];
-      if (!a && Array.isArray(anchors)) {
-        for (var i = 0; i < anchors.length; i++) {
-          if (anchors[i] && (anchors[i].id === seatId || anchors[i].seat === seatId)) {
-            a = anchors[i];
-            break;
-          }
-        }
-      }
-      if (a && Number.isFinite(a.x) && Number.isFinite(a.y)) {
-        return {
-          x: Math.round(a.x),
-          y: Math.round(a.y),
-          halfW: Math.round(a.halfW || (a.w ? a.w * 0.5 : (geo.W >= 760 ? 40 : 22))),
-          halfH: Math.round(a.halfH || (a.h ? a.h * 0.5 : (geo.W >= 760 ? 52 : 26)))
-        };
-      }
+  function toRelicCenterAnchor(a) {
+    if (!a) return null;
+    return {
+      seatId: a.seatId,
+      x: a.cx,
+      y: a.cy,
+      cx: a.cx,
+      cy: a.cy,
+      halfW: a.halfW,
+      halfH: a.halfH,
+      boxX: a.x,
+      boxY: a.y,
+      w: a.w,
+      h: a.h,
+      frameRect: a.frameRect,
+      recoilBounds: a.recoilBounds
+    };
+  }
+
+  function getSeatAnchor(core, state, seatId) {
+    if (seatId === null || seatId === undefined) return null;
+    if (core && typeof core.resolveAnchorById === 'function') {
+      return toRelicCenterAnchor(core.resolveAnchorById(state && state.anchorsById, seatId));
     }
-    // Deterministic fallback anchors strictly clear of Eye & Altar Plaque
-    var isDesktop = geo.W >= 760;
-    var hw = isDesktop ? 40 : 22;
-    var hh = isDesktop ? 52 : 26;
-    if (fallbackSlot === 'left') {
-      return { x: Math.round(geo.W * 0.16), y: Math.round(geo.cy + (isDesktop ? 16 : 8)), halfW: hw, halfH: hh };
+    if (core && typeof core.getSeatAnchor === 'function') {
+      return toRelicCenterAnchor(core.getSeatAnchor(seatId));
     }
-    if (fallbackSlot === 'right') {
-      return { x: Math.round(geo.W * 0.84), y: Math.round(geo.cy + (isDesktop ? 16 : 8)), halfW: hw, halfH: hh };
-    }
-    return { x: Math.round(geo.W * 0.82), y: Math.round(geo.cy + (isDesktop ? 20 : 10)), halfW: hw, halfH: hh };
+    return null;
   }
 
   function gazeToward(geo, ax, ay) {
@@ -3356,7 +3746,14 @@
     var geo = resolveGeometry(core, ctx, state);
     var casterSeat = Number.isInteger(p.casterSeat) ? p.casterSeat : (Number.isInteger(p.actor) ? p.actor : 0);
     var targetSeat = Number.isInteger(p.targetSeat) ? p.targetSeat : casterSeat;
-    var anchor = getSeatAnchor(state, geo, targetSeat, 'right');
+    var anchor = getSeatAnchor(core, state, targetSeat);
+    if (!anchor) {
+      return {
+        eyeMod: { state: 'watchful', open: 0.94, gazeX: 0, gazeY: 0, beam: false },
+        plaque: { text: 'CHALICE', locked: false, lethal: false },
+        missingAnchor: true
+      };
+    }
     var mask = makeExclusionMask(geo, null);
     var seed = (casterSeat * 31 + 17) | 0;
 
@@ -3452,16 +3849,22 @@
             if (adx <= mHalfW && ady <= mHalfH && (adx + ady <= mHalfW + mHalfH - chamfer)) {
               continue;
             }
-            // Exclude non-target bystander seats so CHALICE pillar never stomps unrelated reliquaries (P0-V5)
+            // Exclude non-target bystander seats strictly via anchorsById (zero Array/hardcoded 40/52)
             var hitOtherSeat = false;
-            var allSeatsC = state && (state.seatAnchors || state.seats);
-            if (Array.isArray(allSeatsC)) {
-              for (var siC = 0; siC < allSeatsC.length; siC++) {
-                var stC = allSeatsC[siC];
-                if (!stC || stC.id === targetSeat || !isFinite(stC.x) || !isFinite(stC.y)) continue;
-                var shw = (stC.cardW ? stC.cardW * 0.5 : 40) + 6;
-                var shh = (stC.cardH ? stC.cardH * 0.5 : 52) + 6;
-                if (Math.abs(x - stC.x) <= shw && Math.abs(y - stC.y) <= shh) { hitOtherSeat = true; break; }
+            var byMap = state && state.anchorsById;
+            if (byMap && typeof byMap === 'object' && !Array.isArray(byMap)) {
+              var targetKey = String(targetSeat);
+              var byKeys = Object.keys(byMap);
+              for (var siC = 0; siC < byKeys.length; siC++) {
+                var bKey = byKeys[siC];
+                if (bKey === targetKey) continue;
+                var bRaw = byMap[bKey];
+                var bBox = bRaw && (bRaw.recoilBounds || bRaw.frameRect || bRaw.flashRect);
+                if (!bBox || !Number.isFinite(bBox.x) || !Number.isFinite(bBox.y)) continue;
+                if (x >= bBox.x - 6 && x <= bBox.x + bBox.w + 6 && y >= bBox.y - 6 && y <= bBox.y + bBox.h + 6) {
+                  hitOtherSeat = true;
+                  break;
+                }
               }
             }
             if (hitOtherSeat) continue;
@@ -3561,7 +3964,14 @@
     var casterSeat = Number.isInteger(p.casterSeat) ? p.casterSeat : (Number.isInteger(p.actor) ? p.actor : 0);
     var isBleeding = p.mode === 'bleeding' || p.tick === true;
     var destSeat = isBleeding && Number.isInteger(p.targetSeat) ? p.targetSeat : casterSeat;
-    var anchor = getSeatAnchor(state, geo, destSeat, isBleeding ? 'right' : 'left');
+    var anchor = getSeatAnchor(core, state, destSeat);
+    if (!anchor) {
+      return {
+        eyeMod: { state: 'live', open: 0.96, gazeX: 0, gazeY: 0, crimson: true },
+        plaque: { text: isBleeding ? 'VENOM · BLEED' : 'VENOM ARMED', locked: false, lethal: true },
+        missingAnchor: true
+      };
+    }
     var g = gazeToward(geo, anchor.x, anchor.y);
     var mask = makeExclusionMask(geo, null);
     var seed = (casterSeat * 53 + 29) | 0;
@@ -3740,7 +4150,14 @@
     var p = payload || {};
     var geo = resolveGeometry(core, ctx, state);
     var targetSeat = Number.isInteger(p.targetSeat) ? p.targetSeat : (Number.isInteger(p.target) ? p.target : 1);
-    var anchor = getSeatAnchor(state, geo, targetSeat, 'right');
+    var anchor = getSeatAnchor(core, state, targetSeat);
+    if (!anchor) {
+      return {
+        eyeMod: { state: 'watchful', open: 0.92, gazeX: 0, gazeY: 0 },
+        plaque: { text: 'TOLL', locked: false, lethal: false },
+        missingAnchor: true
+      };
+    }
     var g = gazeToward(geo, anchor.x, anchor.y);
     var mask = makeExclusionMask(geo, null);
 
@@ -4089,7 +4506,7 @@
     // Strictly ignores payload.scan; ZERO lattice, ZERO reading text, ZERO crimson!
     // =========================================================================
     if (!isCaster) {
-      var casterAnchor = casterSeat !== null ? getSeatAnchor(state, geo, casterSeat, 'left') : null;
+      var casterAnchor = casterSeat !== null ? getSeatAnchor(core, state, casterSeat) : null;
       var gB = casterAnchor ? gazeToward(geo, casterAnchor.x, casterAnchor.y) : { gx: 0, gy: 0 };
 
       // Veiled upper half-lid (top 35% of Eye aperture in #000000 + 1px #666666 edge)
@@ -4248,8 +4665,15 @@
     var geo = resolveGeometry(core, ctx, state);
     var casterSeat = Number.isInteger(p.casterSeat) ? p.casterSeat : (Number.isInteger(p.actor) ? p.actor : 0);
     var targetSeat = Number.isInteger(p.targetSeat) ? p.targetSeat : (Number.isInteger(p.target) ? p.target : 1);
-    var casterAnchor = getSeatAnchor(state, geo, casterSeat, 'left');
-    var targetAnchor = getSeatAnchor(state, geo, targetSeat, 'right');
+    var casterAnchor = getSeatAnchor(core, state, casterSeat);
+    var targetAnchor = getSeatAnchor(core, state, targetSeat);
+    if (!casterAnchor || !targetAnchor) {
+      return {
+        eyeMod: { state: 'watchful', open: 0.92, gazeX: 0, gazeY: 0 },
+        plaque: { text: 'OATH', locked: false, lethal: false },
+        missingAnchor: true
+      };
+    }
     var mask = makeExclusionMask(geo, null);
 
     // Eye Mod: alternates gaze caster -> target in Anticipation, locks target in Channel/Impact
@@ -4838,54 +5262,28 @@
     };
   }
 
-  function resolveSeat(core, state, seatId, geom, fallbackSlot) {
-    if (seatId != null && core && typeof core.getSeatAnchor === 'function') {
-      var a = core.getSeatAnchor(seatId);
-      if (a && Number.isFinite(a.x) && Number.isFinite(a.y)) {
-        return normalizeSeatBox(a, geom);
-      }
+  function resolveSeat(core, state, seatId) {
+    if (seatId === null || seatId === undefined) return null;
+    var a = null;
+    if (core && typeof core.resolveAnchorById === 'function') {
+      a = core.resolveAnchorById(state && state.anchorsById, seatId);
+    } else if (core && typeof core.getSeatAnchor === 'function') {
+      a = core.getSeatAnchor(seatId);
     }
-    var seats = (state && (state.seats || state.seatAnchors || state.players)) || null;
-    if (seats && seatId != null) {
-      if (Array.isArray(seats)) {
-        for (var i = 0; i < seats.length; i++) {
-          var s = seats[i];
-          if (s && (s.id === seatId || s.seat === seatId || i === seatId)) {
-            if (Number.isFinite(s.x) && Number.isFinite(s.y)) return normalizeSeatBox(s, geom);
-            if (Number.isFinite(s.cx) && Number.isFinite(s.cy)) return normalizeSeatBox(s, geom);
-          }
-        }
-      } else if (typeof seats === 'object' && seats[seatId]) {
-        var m = seats[seatId];
-        if (Number.isFinite(m.x) && Number.isFinite(m.y)) return normalizeSeatBox(m, geom);
-        if (Number.isFinite(m.cx) && Number.isFinite(m.cy)) return normalizeSeatBox(m, geom);
-      }
-    }
-
-    /* Deterministic perimeter fallback outside EYE_NO_STOMP & plaque moat */
-    var rx = Math.round(Math.min(geom.W * 0.38, geom.hw * geom.k + 120));
-    var ry = Math.round(Math.min(geom.H * 0.34, geom.hh * geom.k + 92));
-    var boxSize = geom.isCompact ? 42 : 76;
-    var slot = typeof fallbackSlot === 'number' ? fallbackSlot : (seatId != null ? (Number(seatId) || 0) : 0);
-    var angles = [-0.25, 0.25, 0.75, -0.75, 0.5]; /* rad * PI */
-    var ang = angles[Math.abs(slot) % angles.length] * Math.PI;
-    var fx = clamp(Math.round(geom.cx + Math.cos(ang) * rx), boxSize, geom.W - boxSize);
-    var fy = clamp(Math.round(geom.cy + Math.sin(ang) * ry), boxSize, geom.H - boxSize);
+    if (!a) return null;
     return {
-      cx: fx, cy: fy,
-      x: fx - (boxSize >> 1), y: fy - (boxSize >> 1),
-      w: boxSize, h: boxSize
+      seatId: a.seatId,
+      cx: a.cx,
+      cy: a.cy,
+      x: a.x,
+      y: a.y,
+      w: a.w,
+      h: a.h,
+      halfW: a.halfW,
+      halfH: a.halfH,
+      portraitCenter: a.portraitCenter,
+      flashRect: a.flashRect
     };
-  }
-
-  function normalizeSeatBox(s, geom) {
-    var w = Math.round(s.w || (geom.isCompact ? 42 : 76));
-    var h = Math.round(s.h || (geom.isCompact ? 48 : 88));
-    var cx = Math.round(s.cx != null ? s.cx : (s.x + (w >> 1)));
-    var cy = Math.round(s.cy != null ? s.cy : (s.y + (h >> 1)));
-    var x = Math.round(s.x != null ? s.x : (cx - (w >> 1)));
-    var y = Math.round(s.y != null ? s.y : (cy - (h >> 1)));
-    return { cx: cx, cy: cy, x: x, y: y, w: w, h: h };
   }
 
   function gazeToward(geom, target) {
@@ -5153,8 +5551,8 @@
     var hasTarget = (p.targetSeat != null || p.target != null);
     var targetSeat = p.targetSeat != null ? p.targetSeat : p.target;
 
-    var shooter = resolveSeat(core, state, shooterSeat, geom, 0);
-    var target = hasTarget ? resolveSeat(core, state, targetSeat, geom, 2) : null;
+    var shooter = resolveSeat(core, state, shooterSeat);
+    var target = hasTarget ? resolveSeat(core, state, targetSeat) : null;
 
     /* Discrete 5-second countdown (5 -> 1) */
     var totalMs = p.totalMs > 0 ? p.totalMs : 5000;
@@ -5212,59 +5610,63 @@
     } else if (t < 0.92) {
       /* Stage 2 (Channel) & Stage 3 (Impact) — Stepped Art Deco ray + brackets */
       var isImpact = t >= 0.72;
-      var rayDest = hasTarget ? target : shooter;
-      var start = rayStartOutsideBox(geom.cx, geom.cy, rayDest.cx, rayDest.cy, geom.eyeNoStomp);
-      var endX = rayDest.cx;
-      var endY = rayDest.cy;
+      var rayDest = (hasTarget && target) ? target : shooter;
+      if (rayDest) {
+        var start = rayStartOutsideBox(geom.cx, geom.cy, rayDest.cx, rayDest.cy, geom.eyeNoStomp);
+        var endX = rayDest.cx;
+        var endY = rayDest.cy;
 
-      if (!hasTarget) {
-        /* Mode B (hidden bot target): short 32*k stepped crimson vector toward shooter only */
-        var vx = rayDest.cx - start.x;
-        var vy = rayDest.cy - start.y;
-        var vLen = Math.hypot(vx, vy) || 1;
-        var capLen = Math.min(vLen, 32 * k);
-        endX = Math.round(start.x + (vx / vLen) * capLen);
-        endY = Math.round(start.y + (vy / vLen) * capLen);
-      }
+        if (!hasTarget || !target) {
+          /* Mode B (hidden bot target): short 32*k stepped crimson vector toward shooter only */
+          var vx = rayDest.cx - start.x;
+          var vy = rayDest.cy - start.y;
+          var vLen = Math.hypot(vx, vy) || 1;
+          var capLen = Math.min(vLen, 32 * k);
+          endX = Math.round(start.x + (vx / vLen) * capLen);
+          endY = Math.round(start.y + (vy / vLen) * capLen);
+        }
 
-      /* Outer crimson stepped ray */
-      var rayThick = (isImpact ? 3 : 2) * k;
-      lineInt(ctx, start.x, start.y, endX, endY, PAL.ARTERIAL, rayThick, 1, 0, clipBoxes);
+        /* Outer crimson stepped ray */
+        var rayThick = (isImpact ? 3 : 2) * k;
+        lineInt(ctx, start.x, start.y, endX, endY, PAL.ARTERIAL, rayThick, 1, 0, clipBoxes);
 
-      /* Inner 1px stark core (dotted marching in Channel, solid in Impact) */
-      if (isImpact) {
-        lineInt(ctx, start.x, start.y, endX, endY, PAL.STARK, k, 1, 0, clipBoxes);
-      } else {
-        lineInt(ctx, start.x, start.y, endX, endY, PAL.STARK, k, 2 * k, 4 * k, clipBoxes);
-      }
+        /* Inner 1px stark core (dotted marching in Channel, solid in Impact) */
+        if (isImpact) {
+          lineInt(ctx, start.x, start.y, endX, endY, PAL.STARK, k, 1, 0, clipBoxes);
+        } else {
+          lineInt(ctx, start.x, start.y, endX, endY, PAL.STARK, k, 2 * k, 4 * k, clipBoxes);
+        }
 
-      /* Stepped 5x5 crimson chevrons spaced every 24*k along ray */
-      var rdx = endX - start.x;
-      var rdy = endY - start.y;
-      var rLen = Math.hypot(rdx, rdy);
-      var stepDist = 24 * k;
-      var phaseShift = Math.floor((t * 12) % 4) * (4 * k);
-      for (var d = stepDist + phaseShift; d < rLen - 10 * k; d += stepDist) {
-        var frac = d / (rLen || 1);
-        var mx = Math.round(start.x + rdx * frac);
-        var my = Math.round(start.y + rdy * frac);
-        if (!pointInAnyBox(mx, my, clipBoxes)) {
-          diamondOutline(ctx, mx, my, 2 * k, PAL.ARTERIAL, k, 1, 0, clipBoxes);
+        /* Stepped 5x5 crimson chevrons spaced every 24*k along ray */
+        var rdx = endX - start.x;
+        var rdy = endY - start.y;
+        var rLen = Math.hypot(rdx, rdy);
+        var stepDist = 24 * k;
+        var phaseShift = Math.floor((t * 12) % 4) * (4 * k);
+        for (var d = stepDist + phaseShift; d < rLen - 10 * k; d += stepDist) {
+          var frac = d / (rLen || 1);
+          var mx = Math.round(start.x + rdx * frac);
+          var my = Math.round(start.y + rdy * frac);
+          if (!pointInAnyBox(mx, my, clipBoxes)) {
+            diamondOutline(ctx, mx, my, 2 * k, PAL.ARTERIAL, k, 1, 0, clipBoxes);
+          }
         }
       }
 
       /* Target/Shooter lock brackets */
-      if (hasTarget) {
+      if (hasTarget && target) {
         var pad = isImpact ? 0 : 2 * k;
         drawSteppedCornerBrackets(ctx, {
           x: target.x - pad, y: target.y - pad,
           w: target.w + pad * 2, h: target.h + pad * 2
         }, 7 * k, PAL.ARTERIAL, k);
       }
-      drawSteppedCornerBrackets(ctx, {
-        x: shooter.x - 2 * k, y: shooter.y - 2 * k,
-        w: shooter.w + 4 * k, h: shooter.h + 4 * k
-      }, 5 * k, PAL.ASH_LIGHT, k);
+      if (shooter) {
+        drawSteppedCornerBrackets(ctx, {
+          x: shooter.x - 2 * k, y: shooter.y - 2 * k,
+          w: shooter.w + 4 * k, h: shooter.h + 4 * k
+        }, 5 * k, PAL.ASH_LIGHT, k);
+      }
 
       if (t >= 0.88) plaqueText = 'TRIGGER LOCKED';
 
@@ -5328,7 +5730,14 @@
     var targetSeat = p.target != null ? p.target : (p.targetSeat != null ? p.targetSeat : actorSeat);
     var isSelfShot = Boolean(p.selfShot || p.bonusTurn || (p.actor != null && p.target != null && p.actor === p.target));
 
-    var target = resolveSeat(core, state, targetSeat, geom, isSelfShot ? 0 : 2);
+    var target = resolveSeat(core, state, targetSeat);
+    if (!target) {
+      return {
+        eyeMod: baseEyeMod({ state: 'watchful', open: 0.92 }),
+        plaque: makePlaque(geom, isSelfShot ? 'BLANK · BONUS TURN' : 'BLANK', { color: PAL.STARK, borderColor: PAL.STARK, lethal: false }),
+        missingAnchor: true
+      };
+    }
     var gz = gazeToward(geom, target);
     var clipBoxes = [geom.eyeNoStomp, geom.plaqueMoat];
     var plaqueText = isSelfShot ? 'BLANK · BONUS TURN' : 'BLANK';
@@ -5562,7 +5971,14 @@
     var k = geom.k;
 
     var targetSeat = p.target != null ? p.target : (p.targetSeat != null ? p.targetSeat : 2);
-    var target = resolveSeat(core, state, targetSeat, geom, 2);
+    var target = resolveSeat(core, state, targetSeat);
+    if (!target) {
+      return {
+        eyeMod: baseEyeMod({ state: 'live', open: 1.04, irisCrimson: true }),
+        plaque: makePlaque(geom, 'LIVE', { color: PAL.STARK, borderColor: PAL.ARTERIAL, lethal: true }),
+        missingAnchor: true
+      };
+    }
     var gz = gazeToward(geom, target);
     var isPoisoned = Boolean(p.poisoned || p.venom);
     var isSoulClaimed = Boolean(p.soulClaimed);
@@ -5775,7 +6191,14 @@
     var p = payload || {};
 
     var targetSeat = p.target != null ? p.target : (p.targetSeat != null ? p.targetSeat : 2);
-    var target = resolveSeat(core, state, targetSeat, geom, 2);
+    var target = resolveSeat(core, state, targetSeat);
+    if (!target) {
+      return {
+        eyeMod: baseEyeMod({ state: 'live', open: 1.00, irisCrimson: true }),
+        plaque: makePlaque(geom, 'SOUL CLAIMED', { color: PAL.STARK, borderColor: PAL.ARTERIAL, lethal: true }),
+        missingAnchor: true
+      };
+    }
     var gz = gazeToward(geom, target);
     var seed = (Number(targetSeat) || 2) * 1423 + 901;
     var clipBoxes = [geom.eyeNoStomp, geom.plaqueMoat];
@@ -5893,8 +6316,15 @@
       return { eyeMod: baseEyeMod({ state: 'idle' }), plaque: null, suppressed: true };
     }
 
-    var seatA = resolveSeat(core, state, seatAId, geom, 3);
-    var seatB = resolveSeat(core, state, seatBId, geom, 1);
+    var seatA = resolveSeat(core, state, seatAId);
+    var seatB = resolveSeat(core, state, seatBId);
+    if (!seatA || !seatB) {
+      return {
+        eyeMod: baseEyeMod({ state: 'watchful', open: 0.92 }),
+        plaque: makePlaque(geom, 'EXCHANGE', { color: PAL.STARK, borderColor: PAL.STARK, lethal: false }),
+        missingAnchor: true
+      };
+    }
 
     /* Wave 3 P0-2 / AS-05: Diamond fulcrum strictly below Eye AND below plaque moat */
     var rf = (geom.isCompact ? 7 : 9) * k;
@@ -6072,7 +6502,14 @@
     var k = geom.k;
 
     var targetSeat = p.target != null ? p.target : (p.targetSeat != null ? p.targetSeat : 2);
-    var target = resolveSeat(core, state, targetSeat, geom, 2);
+    var target = resolveSeat(core, state, targetSeat);
+    if (!target) {
+      return {
+        eyeMod: baseEyeMod({ state: 'watchful', open: 0.94 }),
+        plaque: makePlaque(geom, 'CONVERTED', { color: PAL.STARK, borderColor: PAL.STARK, lethal: false }),
+        missingAnchor: true
+      };
+    }
     var gz = gazeToward(geom, target);
 
     /* Wave 3 P1-4: normalize wire team BLUE/RED -> SAINT/SINNER */
@@ -6243,7 +6680,7 @@
 
     var hasWinnerSeat = (p.winnerSeat != null || p.winner != null);
     var winnerSeatId = p.winnerSeat != null ? p.winnerSeat : p.winner;
-    var winner = hasWinnerSeat ? resolveSeat(core, state, winnerSeatId, geom, 4) : null;
+    var winner = hasWinnerSeat ? resolveSeat(core, state, winnerSeatId) : null;
 
     /* Monumental Descending 5-Flute Cathedral Beam (P0-V2): ALWAYS pours from Eye throat to stage floor */
     var beamCx = geom.cx;
@@ -6363,9 +6800,124 @@
     return wrapped;
   }
 
+  /* --------------------------------------------------------------------------
+   * 12. RITUAL (15): FINE_STING (1200ms · #C8102E PERMITTED · SHARP FANG-STRIKE)
+   *     Anticipation [0.00..0.16] -> Fang-Strike [0.16..0.42] ->
+   *     Impact Sting [0.42..0.74] -> Settle [0.74..1.00]
+   *     Strictly smaller/sharper than SHOT_LIVE; zero item identity (D14).
+   * -------------------------------------------------------------------------- */
+  function renderFineSting(core, ctx, state, payload, tNorm) {
+    var t = clamp01(tNorm);
+    var geom = resolveGeometry(core, ctx, state);
+    var p = payload || {};
+    var k = geom.k;
+    var seatId = p.seat != null ? p.seat : (p.target != null ? p.target : (p.targetSeat != null ? p.targetSeat : p.actor));
+    var target = resolveSeat(core, state, seatId);
+    var gz = gazeToward(geom, target);
+    var clipBoxes = [geom.eyeNoStomp, geom.plaqueMoat];
+    var plaque = null;
+    var eyeMod;
+
+    if (!target) {
+      eyeMod = baseEyeMod({
+        state: t < 0.78 ? 'live' : 'watchful',
+        open: t < 0.78 ? 1.04 : 0.92,
+        pupilStyle: t < 0.78 ? 'slit' : 'circle',
+        slitWidth: 1,
+        slitCollarPx: 3,
+        slitCollarDensity: 0.625,
+        browOffset: t < 0.78 ? 4 : 1,
+        irisCrimson: t < 0.78,
+        sunburstCrimson: t < 0.78
+      });
+      if (t >= 0.42 && t < 0.92) {
+        plaque = makePlaque(geom, 'FINED', { color: PAL.STARK, borderColor: PAL.ARTERIAL, lethal: true });
+      }
+      return { eyeMod: eyeMod, plaque: plaque, missingAnchor: true };
+    }
+
+    var tx = target.portraitCenter ? target.portraitCenter.x : target.cx;
+    var ty = target.portraitCenter ? target.portraitCenter.y : target.cy;
+    var start = rayStartOutsideBox(geom.cx, geom.cy, tx, ty, geom.eyeNoStomp);
+    var dx = tx - start.x;
+    var dy = ty - start.y;
+    var dist = Math.hypot(dx, dy) || 1;
+    var ux = dx / dist;
+    var uy = dy / dist;
+    var px = -uy;
+    var py = ux;
+
+    if (t < 0.16) {
+      var u1 = t / 0.16;
+      var prongLen = Math.max(2 * k, Math.round(6 * k * u1));
+      var off = 2 * k;
+      lineInt(ctx, start.x + px * off, start.y + py * off, start.x + px * off + ux * prongLen, start.y + py * off + uy * prongLen, PAL.ARTERIAL, 1, 1, 0, clipBoxes);
+      lineInt(ctx, start.x - px * off, start.y - py * off, start.x - px * off + ux * prongLen, start.y - py * off + uy * prongLen, PAL.ARTERIAL, 1, 1, 0, clipBoxes);
+      eyeMod = baseEyeMod({
+        state: 'live', open: 1.04, gazeX: gz.gx, gazeY: gz.gy,
+        pupilStyle: 'slit', slitWidth: 1, slitCollarPx: 3, slitCollarDensity: 0.625,
+        browOffset: 4, irisCrimson: true, sunburstCrimson: true, sunburstScale: 1.08
+      });
+    } else if (t < 0.42) {
+      var strikeU = clamp01((t - 0.16) / 0.18);
+      var tailU = t > 0.34 ? clamp01((t - 0.34) / 0.08) : 0;
+      var headX = Math.round(start.x + dx * strikeU);
+      var headY = Math.round(start.y + dy * strikeU);
+      var tailX = Math.round(start.x + dx * tailU);
+      var tailY = Math.round(start.y + dy * tailU);
+      var railOff = 2 * k;
+      lineInt(ctx, tailX, tailY, headX, headY, PAL.ARTERIAL, 1, 2 * k, 4 * k, clipBoxes);
+      lineInt(ctx, tailX + px * railOff, tailY + py * railOff, headX, headY, PAL.ARTERIAL, 1, 1, 0, clipBoxes);
+      lineInt(ctx, tailX - px * railOff, tailY - py * railOff, headX, headY, PAL.ARTERIAL, 1, 1, 0, clipBoxes);
+      lineInt(ctx, tailX, tailY, headX, headY, PAL.STARK, 1, 1, 0, clipBoxes);
+      var recoil = (t >= 0.24 && t <= 0.30) ? ((Math.floor(t * 60) & 1) ? k : -k) : 0;
+      eyeMod = baseEyeMod({
+        state: 'live', open: 1.06, gazeX: gz.gx, gazeY: gz.gy,
+        pupilStyle: 'slit', slitWidth: 1, slitCollarPx: 3, slitCollarDensity: 0.75,
+        browOffset: 4, irisCrimson: true, sunburstCrimson: true, sunburstScale: 1.14,
+        recoilX: recoil
+      });
+    } else if (t < 0.74) {
+      var fangLen = 7 * k;
+      var sep = 3 * k;
+      lineInt(ctx, tx - sep - fangLen, ty - fangLen, tx - sep, ty, PAL.ARTERIAL, 1, 1, 0, clipBoxes);
+      lineInt(ctx, tx + sep + fangLen, ty - fangLen, tx + sep, ty, PAL.ARTERIAL, 1, 1, 0, clipBoxes);
+      fillRectInt(ctx, tx - sep, ty, 1, 1, PAL.STARK);
+      fillRectInt(ctx, tx + sep, ty, 1, 1, PAL.STARK);
+      diamondOutline(ctx, tx, ty, 5 * k, PAL.ARTERIAL, 1, 1, 0, clipBoxes);
+      drawSteppedCornerBrackets(ctx, { x: target.x, y: target.y, w: target.w, h: target.h }, 4 * k, PAL.ARTERIAL, 1);
+      eyeMod = baseEyeMod({
+        state: 'live', open: 1.02, gazeX: gz.gx, gazeY: gz.gy,
+        pupilStyle: 'slit', slitWidth: 1, slitCollarPx: 3, slitCollarDensity: 0.625,
+        browOffset: 4, irisCrimson: true, sunburstCrimson: true, sunburstScale: 1.06
+      });
+      plaque = makePlaque(geom, 'FINED', { color: PAL.STARK, borderColor: PAL.ARTERIAL, lethal: true });
+    } else {
+      var u4 = (t - 0.74) / 0.26;
+      var dissolve = u4 < 0.50 ? 0.50 : 0.75;
+      if (u4 < 0.75) {
+        diamondOutline(ctx, tx, ty, 5 * k, PAL.ARTERIAL, 1, 1, 2, clipBoxes);
+        plaque = makePlaque(geom, 'FINED', {
+          color: PAL.STARK, borderColor: PAL.ARTERIAL, lethal: true, dissolveDensity: dissolve
+        });
+      }
+      eyeMod = baseEyeMod({
+        state: 'watchful', open: lerp(1.00, 0.90, u4), gazeX: gz.gx * (1 - u4), gazeY: gz.gy * (1 - u4),
+        pupilStyle: 'circle', browOffset: Math.round(2 * (1 - u4)), irisCrimson: false, sunburstCrimson: false
+      });
+    }
+
+    return { eyeMod: eyeMod, plaque: plaque };
+  }
+
   var CHAMBER_LOAD = wrapRitual(renderChamberLoad, {
-    name: 'CHAMBER_LOAD', durationMs: 3000, minHoldMs: 2800, allowCrimson: false,
+    name: 'CHAMBER_LOAD', durationMs: 3500, minHoldMs: 3200, allowCrimson: true,
     keyframes: [0.06, 0.20, 0.55, 0.92, 1.00]
+  });
+
+  var FINE_STING = wrapRitual(renderFineSting, {
+    name: 'FINE_STING', durationMs: 1200, minHoldMs: 1000, allowCrimson: true,
+    keyframes: [0.16, 0.42, 0.74, 1.00]
   });
 
   var AIMING = wrapRitual(renderAiming, {
@@ -6412,7 +6964,9 @@
     TRADE_EXCHANGE: TRADE_EXCHANGE,
     CONVERT: CONVERT,
     WINNER_JUDGMENT: WINNER_JUDGMENT,
+    FINE_STING: FINE_STING,
     /* Explicit aliases */
+    FINE: FINE_STING,
     WINNER: WINNER_JUDGMENT,
     TRADE: TRADE_EXCHANGE,
     FLIP: CONVERT,
@@ -6433,9 +6987,11 @@
     PALETTE: PAL,
     KEYS: Object.freeze([
       'CHAMBER_LOAD', 'AIMING', 'SHOT_BLANK', 'SHOT_LIVE',
-      'SOUL_CLAIMED', 'TRADE_EXCHANGE', 'CONVERT', 'WINNER_JUDGMENT'
+      'SOUL_CLAIMED', 'TRADE_EXCHANGE', 'CONVERT', 'WINNER_JUDGMENT', 'FINE_STING'
     ]),
     CHAMBER_LOAD: CHAMBER_LOAD,
+    FINE_STING: FINE_STING,
+    FINE: FINE_STING,
     AIMING: AIMING,
     SHOT_BLANK: SHOT_BLANK,
     SHOT_LIVE: SHOT_LIVE,
@@ -6463,7 +7019,7 @@
   var RITUAL_TYPES = Object.freeze([
     "CHALICE", "VENOM", "TOLL", "PURGE", "OMEN", "OATH",
     "CHAMBER_LOAD", "AIMING", "SHOT_BLANK", "SHOT_LIVE", "SOUL_CLAIMED",
-    "TRADE_EXCHANGE", "CONVERT", "WINNER_JUDGMENT"
+    "TRADE_EXCHANGE", "CONVERT", "WINNER_JUDGMENT", "FINE_STING"
   ]);
 
   var RITUAL_ALIAS_MAP = Object.freeze({
@@ -6480,8 +7036,32 @@
     SOUL_CLAIMED: "SOUL_CLAIMED", ELIMINATION: "SOUL_CLAIMED",
     TRADE_EXCHANGE: "TRADE_EXCHANGE", TRADE: "TRADE_EXCHANGE", GIFT: "TRADE_EXCHANGE",
     CONVERT: "CONVERT", FLIP: "CONVERT",
-    WINNER_JUDGMENT: "WINNER_JUDGMENT", WINNER: "WINNER_JUDGMENT"
+    WINNER_JUDGMENT: "WINNER_JUDGMENT", WINNER: "WINNER_JUDGMENT",
+    FINE_STING: "FINE_STING", FINE: "FINE_STING"
   });
+
+  var _warnedPluginKeys = Object.create(null);
+  function warnPluginOnce(tag, err) {
+    if (_warnedPluginKeys[tag]) return;
+    _warnedPluginKeys[tag] = true;
+    if (typeof console !== "undefined" && typeof console.warn === "function") {
+      console.warn("[OLMEyeVFX] Plugin fallback (" + tag + "):", err && err.message ? err.message : err);
+    }
+  }
+
+  function sanitizePrivatePayload(type, payload, isCaster) {
+    var p = payload ? Object.assign({}, payload) : {};
+    if ((type === "OMEN" || type === "PURGE") && !isCaster) {
+      delete p.scan;
+      delete p.ejected;
+      delete p.result;
+      delete p.you;
+      delete p.live;
+      delete p.of;
+      p.private = false;
+    }
+    return p;
+  }
 
   function resolveRitualEntry(rawType) {
     if (!rawType) return null;
@@ -6617,40 +7197,58 @@
     var lastStageName = "IDLE";
     var lastEyeMod = null;
     var lastStageResult = null;
+    var lastAnchorsById = null;
 
-    function getCurrentGeometry() {
-      var curW = isSurfaceTarget ? canvas.w : (canvas.width || (ctx.canvas ? ctx.canvas.width : width));
-      var curH = isSurfaceTarget ? canvas.h : (canvas.height || (ctx.canvas ? ctx.canvas.height : height));
+    function getCurrentGeometry(geomOverride) {
+      var curW = (geomOverride && Number.isFinite(geomOverride.width))
+        ? geomOverride.width
+        : (isSurfaceTarget ? canvas.w : (canvas.width || (ctx.canvas ? ctx.canvas.width : width)));
+      var curH = (geomOverride && Number.isFinite(geomOverride.height))
+        ? geomOverride.height
+        : (isSurfaceTarget ? canvas.h : (canvas.height || (ctx.canvas ? ctx.canvas.height : height)));
+      var cxUse = (geomOverride && Number.isFinite(geomOverride.cx))
+        ? Math.round(geomOverride.cx)
+        : state.eyeCenterX;
+      var cyUse = (geomOverride && Number.isFinite(geomOverride.cy))
+        ? Math.round(geomOverride.cy)
+        : state.eyeCenterY;
+      var presetUse = (geomOverride && geomOverride.eye && geomOverride.eye.preset && _part_core.PRESETS[geomOverride.eye.preset])
+        ? geomOverride.eye.preset
+        : state.preset;
+      var scaleUse = (geomOverride && geomOverride.eye && Number.isFinite(geomOverride.eye.scale))
+        ? Math.max(1, Math.round(geomOverride.eye.scale))
+        : state.pixelScale;
       state.width = curW;
       state.height = curH;
       state.stageW = curW;
       state.stageH = curH;
+      state.eyeCenterX = cxUse;
+      state.eyeCenterY = cyUse;
+      state.eyeCx = cxUse;
+      state.eyeCy = cyUse;
       return _part_core.computeEyeGeometry(
-        state.preset,
-        state.eyeCenterX,
-        state.eyeCenterY,
-        state.pixelScale,
+        presetUse,
+        cxUse,
+        cyUse,
+        scaleUse,
         state.mode,
         curW,
         curH
       );
     }
 
-    function buildAdapterFor(family, geom) {
+    function buildAdapterFor(family, geom, anchorsById) {
       var p = geom.presetDef;
       var k = geom.pixelScale;
+      var activeMap = (anchorsById && typeof anchorsById === "object" && !Array.isArray(anchorsById))
+        ? anchorsById
+        : lastAnchorsById;
       var seatLookup = function (stOrId, maybeId) {
         var sid = maybeId !== undefined ? maybeId : stOrId;
-        var list = (lastStageResult && lastStageResult.seats) ? lastStageResult.seats : (state.seats || []);
-        for (var i = 0; i < list.length; i++) {
-          var s = list[i];
-          if (s && (s.id === sid || s.index === sid || i === sid)) return s;
-        }
-        return null;
+        return _part_core.resolveAnchorById(activeMap, sid);
       };
 
       if (family === "relic") {
-        // rituals_relics expects hw/hh/ri already scaled by k
         var relicGeo = {
           preset: geom.preset,
           pixelScale: k,
@@ -6669,11 +7267,11 @@
           DecoArt: global && global.DecoArt ? global.DecoArt : null,
           assets: state.assets,
           getGeometry: function () { return relicGeo; },
-          getSeatAnchor: seatLookup
+          getSeatAnchor: seatLookup,
+          resolveAnchorById: _part_core.resolveAnchorById
         };
       }
 
-      // rituals_match expects unscaled logical hw/hh/ri plus k
       var unscaledGeo = {
         W: state.width,
         H: state.height,
@@ -6708,7 +7306,8 @@
         geom: unscaledGeo,
         computeEyeGeometry: function () { return unscaledGeo; },
         getGeometry: function () { return unscaledGeo; },
-        getSeatAnchor: seatLookup
+        getSeatAnchor: seatLookup,
+        resolveAnchorById: _part_core.resolveAnchorById
       };
     }
 
@@ -6732,6 +7331,10 @@
           ? _part_core.clamp(eyeMod.pupilScale / (out.baseState === "watchful" ? 0.25 : 0.40), 0.55, 1.30)
           : _part_core.clamp(eyeMod.pupilScale, 0.55, 1.30);
       }
+      if (eyeMod.pupilStyle) out.pupilStyle = String(eyeMod.pupilStyle);
+      if (typeof eyeMod.slitWidth === "number") out.slitWidth = eyeMod.slitWidth;
+      if (typeof eyeMod.slitCollarPx === "number") out.slitCollarPx = eyeMod.slitCollarPx;
+      if (typeof eyeMod.slitCollarDensity === "number") out.slitCollarDensity = eyeMod.slitCollarDensity;
       if (typeof eyeMod.sunburstScale === "number") out.sunburstReachMult = eyeMod.sunburstScale;
       if (typeof eyeMod.eclipseProgress === "number") out.eclipseProgress = eyeMod.eclipseProgress;
       if (eyeMod.suppressCatchlight) out.suppressCatchlight = true;
@@ -6740,6 +7343,7 @@
       if (typeof eyeMod.shakeX === "number") out.recoilX = eyeMod.shakeX;
       if (eyeMod.cardinalNotches) out.showReticleNotches = true;
       out.irisTickCrimson = Boolean(eyeMod.irisCrimson || eyeMod.crimson);
+      out.sunburstCrimson = Boolean(eyeMod.sunburstCrimson || eyeMod.irisCrimson || eyeMod.crimson);
       return out;
     }
 
@@ -6750,23 +7354,11 @@
       if (nextState.eyeCenterY !== undefined) state.eyeCy = Math.round(nextState.eyeCenterY);
       if (nextState.eyeCx !== undefined && nextState.eyeCenterX === undefined) state.eyeCenterX = Math.round(nextState.eyeCx);
       if (nextState.eyeCy !== undefined && nextState.eyeCenterY === undefined) state.eyeCenterY = Math.round(nextState.eyeCy);
-      if (Array.isArray(state.seats) && state.seats.length > 0) {
-        var needsCoords = false;
-        for (var si = 0; si < state.seats.length; si++) {
-          var s = state.seats[si];
-          if (s && (!isFinite(s.x) || !isFinite(s.y))) { needsCoords = true; break; }
-        }
-        if (needsCoords) {
-          var geomNow = getCurrentGeometry();
-          var fallbackSeats = _part_stage.resolveSeatLayout(_part_core, null, {
-            stageW: state.width, stageH: state.height, seatCount: state.seats.length
-          }, geomNow);
-          state.seats = state.seats.map(function (s, idx) {
-            if (!s || (isFinite(s.x) && isFinite(s.y))) return s;
-            var fb = fallbackSeats[idx % fallbackSeats.length];
-            return Object.assign({}, s, { x: fb.x, y: fb.y, cardW: s.cardW || fb.cardW, cardH: s.cardH || fb.cardH });
-          });
-        }
+      if (nextState.anchorsById && typeof nextState.anchorsById === "object" && !Array.isArray(nextState.anchorsById)) {
+        lastAnchorsById = nextState.anchorsById;
+        state.anchorsById = lastAnchorsById;
+      } else if (lastAnchorsById && !state.anchorsById) {
+        state.anchorsById = lastAnchorsById;
       }
       eyeChar.setContext(state);
     }
@@ -6833,14 +7425,8 @@
     }
 
     function drawCathedralStage(drawTarget, geom, stageCrimsonAllowed) {
+      // NEVER wipe canvas with ABYSS when showStage === false (protects Layer 0 Sanctum Table!)
       if (!showStage) {
-        if (isSurfaceTarget) {
-          canvas.clear(_part_core.RGBA.ABYSS);
-        } else {
-          ctx.imageSmoothingEnabled = false;
-          ctx.fillStyle = _part_core.PALETTE.ABYSS;
-          ctx.fillRect(0, 0, state.width, state.height);
-        }
         lastStageResult = null;
         return;
       }
@@ -6852,42 +7438,9 @@
       lastStageResult = _part_stage.renderStage(_part_core, drawTarget, stageState, geom);
     }
 
-    function render() {
-      if (destroyed) return null;
-      var geom = getCurrentGeometry();
-      var drawTarget = isSurfaceTarget ? canvas : ctx;
-      var ritualCtx = isSurfaceTarget ? makeSurfaceCanvasCtxAdapter(canvas) : ctx;
-
-      lastPlaque = null;
-      lastPrivacyMasked = false;
-      lastSuppressed = false;
-      lastEyeMod = null;
-
-      // 1. Idle mode (no active ritual)
-      if (!activeRitual) {
-        lastStageName = "IDLE";
-        var charSt = eyeChar.getState();
-        var idleCrimson = Boolean(charSt.pose && charSt.pose.irisTickCrimson);
-        drawCathedralStage(drawTarget, geom, idleCrimson);
-        eyeChar.renderToTarget(drawTarget, geom, null);
-        return {
-          width: state.width,
-          height: state.height,
-          activeBehavior: charSt.activeBehavior,
-          activeRitual: null,
-          stageName: "IDLE",
-          tNorm: forcedIdleSeek ? forcedIdleSeek.tNorm : 0,
-          crimsonPermitted: idleCrimson,
-          privacyMasked: false,
-          plaque: null,
-          antiStompOk: geom.antiStompOk && (!lastStageResult || lastStageResult.antiStompOk)
-        };
-      }
-
-      // 2. Active ritual mode — fail-closed privacy check for OMEN & PURGE (zero Rite VFX)
-      var r = activeRitual;
+    function evaluateRitualPrivacy(r, st) {
       var casterSeat = resolveCasterSeat(r.payload);
-      var viewerSeat = Number.isInteger(state.viewerSeat) ? state.viewerSeat : null;
+      var viewerSeat = Number.isInteger(st.viewerSeat) ? st.viewerSeat : null;
       var payloadViewer = (r.payload && Number.isInteger(r.payload.viewerSeat)) ? r.payload.viewerSeat : null;
       var payloadPrivateDenied = Boolean(r.payload && r.payload.private === false);
       var isCaster = (
@@ -6897,49 +7450,270 @@
         && viewerSeat === casterSeat
         && (payloadViewer === null || payloadViewer === casterSeat)
       );
-      lastStageName = stageNameForT(r.tNorm, true);
-
-      if ((r.type === "OMEN" || r.type === "PURGE") && !isCaster) {
-        lastPrivacyMasked = true;
-      }
-
-      // Crimson quarantine for stage chrome during ritual
-      var ritualCrimsonPermitted = Boolean(r.entry.allowCrimson && !lastPrivacyMasked);
+      var privacyMasked = Boolean((r.type === "OMEN" || r.type === "PURGE") && !isCaster);
+      var ritualCrimsonPermitted = Boolean(r.entry.allowCrimson && !privacyMasked);
       if (r.type === "OMEN") {
         var scanObj = r.payload && r.payload.scan;
-        var allLive = Boolean(
-          scanObj && scanObj.of > 0 && scanObj.live === scanObj.of
-        );
+        var allLive = Boolean(scanObj && scanObj.of > 0 && scanObj.live === scanObj.of);
         ritualCrimsonPermitted = Boolean(isCaster && allLive);
       }
+      return {
+        isCaster: isCaster,
+        privacyMasked: privacyMasked,
+        ritualCrimsonPermitted: ritualCrimsonPermitted
+      };
+    }
 
-      // 2a. Render 1-bit Art Deco cathedral stage & seat monoliths FIRST
-      drawCathedralStage(drawTarget, geom, ritualCrimsonPermitted);
+    function resolveDrawTarget(ctxOverride) {
+      if (ctxOverride) {
+        var isSurf = Boolean(typeof ctxOverride.px === "function" && typeof ctxOverride.fillRect === "function" && ctxOverride.data);
+        if (isSurf) return { drawTarget: ctxOverride, ritualCtx: makeSurfaceCanvasCtxAdapter(ctxOverride) };
+        var c2d = typeof ctxOverride.getContext === "function" ? ctxOverride.getContext("2d") : ctxOverride;
+        return { drawTarget: c2d, ritualCtx: c2d };
+      }
+      return {
+        drawTarget: isSurfaceTarget ? canvas : ctx,
+        ritualCtx: isSurfaceTarget ? makeSurfaceCanvasCtxAdapter(canvas) : ctx
+      };
+    }
 
-      var adapter = buildAdapterFor(r.entry.family, geom);
+    /**
+     * LAYER 1: renderBase(ctx, geom, state, now)
+     * Renders ONLY Eye sclera/iris/pupil, idle gaze/blinks, active ritual eyeMod,
+     * and Layer 1 concentric heartbeat aura — strictly UNDER Layer 2-5 seats.
+     */
+    function renderBase(ctxOverride, geomOverride, stateOverride, nowOverride) {
+      if (destroyed) return null;
+      if (stateOverride && typeof stateOverride === "object") {
+        if (stateOverride.anchorsById && typeof stateOverride.anchorsById === "object" && !Array.isArray(stateOverride.anchorsById)) {
+          lastAnchorsById = stateOverride.anchorsById;
+          state.anchorsById = lastAnchorsById;
+        }
+      }
+      var geom = getCurrentGeometry(geomOverride);
+      var targets = resolveDrawTarget(ctxOverride);
+      var drawTarget = targets.drawTarget;
+      var frameState = stateOverride ? Object.assign({}, state, stateOverride, { anchorsById: lastAnchorsById }) : Object.assign({}, state, { anchorsById: lastAnchorsById });
+      lastEyeMod = null;
 
-      // 2b. Dry-run probe to extract eyeMod + plaque metadata without mutating canvas
-      var probeCtx = makeProbeCtx(state.width, state.height);
-      var probeResult = r.entry.render(adapter, probeCtx, state, r.payload, r.tNorm) || {};
-      lastEyeMod = probeResult.eyeMod || null;
+      if (!activeRitual) {
+        lastStageName = "IDLE";
+        lastPrivacyMasked = false;
+        lastSuppressed = false;
+        var charSt = eyeChar.getState();
+        var idleCrimson = Boolean(charSt.pose && (charSt.pose.irisTickCrimson || charSt.pose.sunburstCrimson));
+        drawCathedralStage(drawTarget, geom, idleCrimson);
+        // Layer 1 concentric 1-bit heartbeat aura directly on stage canvas (zero _workSurface clip)
+        _part_core.drawHeartbeatRings(drawTarget, geom, eyeChar.getHeartbeatState(), {
+          reducedMotion: Boolean(frameState.reducedMotion)
+        });
+        eyeChar.renderToTarget(drawTarget, geom, null);
+        return {
+          width: state.width,
+          height: state.height,
+          eyeGeom: geom,
+          activeBehavior: charSt.activeBehavior,
+          activeRitual: null,
+          stageName: "IDLE",
+          tNorm: forcedIdleSeek ? forcedIdleSeek.tNorm : 0,
+          crimsonPermitted: idleCrimson,
+          privacyMasked: false,
+          pose: charSt.pose,
+          antiStompOk: geom.antiStompOk && (!lastStageResult || lastStageResult.antiStompOk)
+        };
+      }
 
-      // 2c. Render sentient Eye driven by ritual's eyeMod
+      var r = activeRitual;
+      var priv = evaluateRitualPrivacy(r, frameState);
+      lastStageName = stageNameForT(r.tNorm, true);
+      lastPrivacyMasked = priv.privacyMasked;
+
+      drawCathedralStage(drawTarget, geom, priv.ritualCrimsonPermitted);
+
+      // Extract active ritual eyeMod (preferring Track 2 / optional Track 3 getEyeMod hooks)
+      var eyeMod = null;
+      if (r.type === "CHAMBER_LOAD" && global && global.OLMRitualChamberLoad && typeof global.OLMRitualChamberLoad.getEyeMod === "function") {
+        try {
+          eyeMod = global.OLMRitualChamberLoad.getEyeMod(r.tNorm, r.payload) || null;
+        } catch (errC) {
+          warnPluginOnce("OLMRitualChamberLoad.getEyeMod", errC);
+          eyeMod = null;
+        }
+      } else if (r.type !== "CHAMBER_LOAD" && global && global.OLMRitualOccultPack && typeof global.OLMRitualOccultPack.getEyeMod === "function") {
+        try {
+          var safePay = sanitizePrivatePayload(r.type, r.payload, priv.isCaster);
+          eyeMod = global.OLMRitualOccultPack.getEyeMod(r.type, r.tNorm, safePay, lastAnchorsById) || null;
+        } catch (errO) {
+          warnPluginOnce("OLMRitualOccultPack.getEyeMod:" + r.type, errO);
+          eyeMod = null;
+        }
+      }
+
+      if (!eyeMod) {
+        var adapter = buildAdapterFor(r.entry.family, geom, lastAnchorsById);
+        var probeCtx = makeProbeCtx(state.width, state.height);
+        var probeResult = r.entry.render(adapter, probeCtx, frameState, r.payload, r.tNorm) || {};
+        eyeMod = probeResult.eyeMod || null;
+      }
+
+      lastEyeMod = eyeMod;
       var ritualPose = eyeModToPose(lastEyeMod);
       eyeChar.renderToTarget(drawTarget, geom, ritualPose);
 
-      // 2d. Render exterior ritual VFX + ocular interior accents onto real canvas
-      var liveResult = r.entry.render(adapter, ritualCtx, state, r.payload, r.tNorm) || probeResult;
+      void nowOverride;
+      return {
+        width: state.width,
+        height: state.height,
+        eyeGeom: geom,
+        activeBehavior: null,
+        activeRitual: r.type,
+        stageName: lastStageName,
+        tNorm: r.tNorm,
+        crimsonPermitted: priv.ritualCrimsonPermitted,
+        privacyMasked: lastPrivacyMasked,
+        pose: ritualPose,
+        antiStompOk: geom.antiStompOk && (!lastStageResult || lastStageResult.antiStompOk)
+      };
+    }
+
+    /**
+     * LAYER 5B: renderOverlay(ctx, geom, anchorsById, state, now)
+     * Also accepts (anchorsById, ctx?, geom?, state?, now?) shorthand for compatibility.
+     * Renders ALL active ritual beams, cages, runes, bursts, FINE_STING, CHAMBER_LOAD,
+     * Track 2/3 optional plugins, postEye, and Anti-Stomp Altar Plaque — strictly ABOVE seats.
+     */
+    function renderOverlay(a0, a1, a2, a3, a4) {
+      if (destroyed) return null;
+      var ctxOverride = null;
+      var geomOverride = null;
+      var anchorsArg = null;
+      var stateOverride = null;
+      var nowVal = (typeof performance !== "undefined" && typeof performance.now === "function") ? performance.now() : Date.now();
+
+      var a0IsCtx = Boolean(a0 && (typeof a0.fillRect === "function" || typeof a0.px === "function" || typeof a0.getContext === "function"));
+      if (a0IsCtx) {
+        ctxOverride = a0;
+        geomOverride = a1 || null;
+        anchorsArg = a2 || null;
+        stateOverride = a3 || null;
+        if (typeof a4 === "number" && isFinite(a4)) nowVal = a4;
+      } else {
+        anchorsArg = a0 || null;
+        ctxOverride = a1 || null;
+        geomOverride = a2 || null;
+        stateOverride = a3 || null;
+        if (typeof a4 === "number" && isFinite(a4)) nowVal = a4;
+      }
+
+      if (anchorsArg && typeof anchorsArg === "object" && !Array.isArray(anchorsArg)) {
+        lastAnchorsById = anchorsArg;
+        state.anchorsById = lastAnchorsById;
+      } else if (stateOverride && stateOverride.anchorsById && typeof stateOverride.anchorsById === "object" && !Array.isArray(stateOverride.anchorsById)) {
+        lastAnchorsById = stateOverride.anchorsById;
+        state.anchorsById = lastAnchorsById;
+      }
+      var activeAnchors = lastAnchorsById;
+
+      lastPlaque = null;
+      lastSuppressed = false;
+
+      if (!activeRitual) {
+        return {
+          width: state.width,
+          height: state.height,
+          activeRitual: null,
+          rendered: false,
+          stageName: "IDLE",
+          tNorm: forcedIdleSeek ? forcedIdleSeek.tNorm : 0,
+          plaque: null,
+          antiStompOk: true
+        };
+      }
+
+      var geom = getCurrentGeometry(geomOverride);
+      var targets = resolveDrawTarget(ctxOverride);
+      var drawTarget = targets.drawTarget;
+      var ritualCtx = targets.ritualCtx;
+      var overlayState = stateOverride
+        ? Object.assign({}, state, stateOverride, { anchorsById: activeAnchors })
+        : Object.assign({}, state, { anchorsById: activeAnchors });
+
+      var r = activeRitual;
+      var priv = evaluateRitualPrivacy(r, overlayState);
+      lastStageName = stageNameForT(r.tNorm, true);
+      lastPrivacyMasked = priv.privacyMasked;
+
+      var adapter = buildAdapterFor(r.entry.family, geom, activeAnchors);
+      var unscaledAdapter = r.entry.family === "match" ? adapter : buildAdapterFor("match", geom, activeAnchors);
+      var pluginGeom = unscaledAdapter.getGeometry();
+      var liveResult = null;
+      var pluginHandled = false;
+
+      // Track 2 Frozen Optional Hook: window.OLMRitualChamberLoad.render(ctx, geom, payload, tNorm, opts)
+      if (r.type === "CHAMBER_LOAD" && global && global.OLMRitualChamberLoad && typeof global.OLMRitualChamberLoad.render === "function") {
+        try {
+          var chamberOpts = {
+            now: nowVal,
+            state: overlayState,
+            anchorsById: activeAnchors,
+            palette: _part_core.PALETTE,
+            core: _part_core,
+            allowCrimson: true,
+            reducedMotion: Boolean(overlayState.reducedMotion)
+          };
+          var cRes = global.OLMRitualChamberLoad.render(ritualCtx, pluginGeom, r.payload, r.tNorm, chamberOpts);
+          if (cRes !== false && !(cRes && cRes.handled === false)) {
+            pluginHandled = true;
+            liveResult = (cRes && typeof cRes === "object") ? cRes : {};
+          }
+        } catch (errCh) {
+          warnPluginOnce("OLMRitualChamberLoad.render", errCh);
+          pluginHandled = false;
+        }
+      }
+
+      // Track 3 Frozen Optional Hook: window.OLMRitualOccultPack.render(ritualType, ctx, geom, anchorsById, payload, tNorm, opts)
+      if (!pluginHandled && r.type !== "CHAMBER_LOAD" && global && global.OLMRitualOccultPack && typeof global.OLMRitualOccultPack.render === "function") {
+        try {
+          var sanitizedPay = sanitizePrivatePayload(r.type, r.payload, priv.isCaster);
+          var occultOpts = {
+            now: nowVal,
+            state: overlayState,
+            palette: _part_core.PALETTE,
+            core: _part_core,
+            resolveAnchor: function (sid) { return _part_core.resolveAnchorById(activeAnchors, sid); },
+            isCaster: priv.isCaster,
+            privacyMasked: priv.privacyMasked,
+            allowCrimson: priv.ritualCrimsonPermitted,
+            reducedMotion: Boolean(overlayState.reducedMotion)
+          };
+          var oRes = global.OLMRitualOccultPack.render(r.type, ritualCtx, pluginGeom, activeAnchors, sanitizedPay, r.tNorm, occultOpts);
+          if (oRes !== false && !(oRes && oRes.handled === false)) {
+            pluginHandled = true;
+            liveResult = (oRes && typeof oRes === "object") ? oRes : {};
+          }
+        } catch (errOc) {
+          warnPluginOnce("OLMRitualOccultPack.render:" + r.type, errOc);
+          pluginHandled = false;
+        }
+      }
+
+      // Built-in fallback renderer
+      if (!pluginHandled) {
+        liveResult = r.entry.render(adapter, ritualCtx, overlayState, r.payload, r.tNorm) || {};
+      }
+
       if (liveResult && liveResult.suppressed) {
         lastPrivacyMasked = true;
         lastSuppressed = true;
       }
-      if (typeof liveResult.postEye === "function") {
+      if (liveResult && typeof liveResult.postEye === "function") {
         liveResult.postEye(ritualCtx);
       }
 
-      // 2e. Unified Stepped Altar Plaque with hard Anti-Stomp Law guard
-      //     CHAMBER_LOAD strictly leaves ZERO persistent hints when tNorm > 0.88
-      var plaqueSpec = liveResult.plaque;
+      // Unified Stepped Altar Plaque with hard Anti-Stomp Law guard
+      // CHAMBER_LOAD strictly leaves ZERO persistent hints when tNorm > 0.88
+      var plaqueSpec = liveResult ? liveResult.plaque : null;
       if (r.type === "CHAMBER_LOAD" && r.tNorm > 0.88) {
         plaqueSpec = null;
       }
@@ -6951,7 +7725,7 @@
         );
         if (plaqueText) {
           var isLocked = Boolean(plaqueSpec.locked || plaqueSpec.dotted);
-          var isLethal = !isLocked && Boolean(plaqueSpec.lethal || plaqueSpec.danger) && ritualCrimsonPermitted;
+          var isLethal = !isLocked && Boolean(plaqueSpec.lethal || plaqueSpec.danger) && priv.ritualCrimsonPermitted;
           lastPlaque = _part_core.drawAltarPlaque(drawTarget, geom, plaqueText, {
             locked: isLocked,
             lethal: isLethal
@@ -6975,14 +7749,23 @@
         height: state.height,
         activeBehavior: null,
         activeRitual: r.type,
+        rendered: true,
+        pluginHandled: pluginHandled,
         stageName: lastStageName,
         tNorm: r.tNorm,
-        crimsonPermitted: ritualCrimsonPermitted,
+        crimsonPermitted: priv.ritualCrimsonPermitted,
         privacyMasked: lastPrivacyMasked,
         suppressed: lastSuppressed,
         plaque: lastPlaque,
         antiStompOk: (lastPlaque ? lastPlaque.antiStompOk : geom.antiStompOk) && stageAntiStomp
       };
+    }
+
+    function render(anchorsById) {
+      if (destroyed) return null;
+      var baseRes = renderBase(null, null, anchorsById ? { anchorsById: anchorsById } : null, null);
+      if (!activeRitual) return baseRes;
+      return renderOverlay(anchorsById || lastAnchorsById);
     }
 
     function seekRitual(type, payload, tNorm) {
@@ -7091,6 +7874,8 @@
       setContext: setContext,
       triggerRitual: triggerRitual,
       update: update,
+      renderBase: renderBase,
+      renderOverlay: renderOverlay,
       render: render,
       seekRitual: seekRitual,
       destroy: destroy,
@@ -7111,6 +7896,8 @@
     SeatStage: _part_stage,
     resolveIdleBehavior: _part_core.resolveIdleBehavior,
     computeEyeGeometry: _part_core.computeEyeGeometry,
+    resolveAnchorById: _part_core.resolveAnchorById,
+    drawHeartbeatRings: _part_core.drawHeartbeatRings,
     getSeatPositions: function (a, b, c, d) {
       var width, height, seatCount, presetOrLayout;
       if (typeof a === "number" && a <= 12 && typeof b === "number" && b >= 160) {

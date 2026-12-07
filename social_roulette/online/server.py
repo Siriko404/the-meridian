@@ -628,7 +628,7 @@ def _portraits(lb):
     return out
 
 
-async def _broadcast_views(lb, payloads=None, *, events=True):
+async def _broadcast_views(lb, payloads=None, *, events=True, only_seats=None):
     roster = _roster(lb)
     portraits = _portraits(lb)
     vote = None
@@ -638,6 +638,8 @@ async def _broadcast_views(lb, payloads=None, *, events=True):
                           for m in lb.members if m["seat"] is not None}}
     for m in list(lb.members):
         if m["ws"] is not None and m["seat"] is not None:
+            if only_seats is not None and m["seat"] not in only_seats:
+                continue
             if payloads is not None and m["seat"] in payloads:
                 p = payloads[m["seat"]]
             else:
@@ -1530,9 +1532,18 @@ async def ws(ws: WebSocket):
                 if tut_done:
                     await _finish_tutorial_to_real_match(lb)
                 else:
-                    await _broadcast_views(lb, payloads)
                     if ended_winner is not None:
+                        await _broadcast_views(lb, payloads)
                         await _broadcast_end(lb, ended_winner)
+                    else:
+                        # GR-02 (RT-02): Unicast Rite updates strictly to acting seat + seats with private events
+                        # so uninvolved bystanders receive 0 messages and 0 gen bumps.
+                        notify_seats = {me["seat"]}
+                        if payloads:
+                            for seat_id, seat_payload in payloads.items():
+                                if seat_payload.get("events"):
+                                    notify_seats.add(seat_id)
+                        await _broadcast_views(lb, payloads, only_seats=notify_seats)
 
             elif t == "tax" and lb and lb.room and me and me["seat"] is not None:
                 try:

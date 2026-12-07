@@ -340,10 +340,16 @@
     var halfRel = relW >> 1;
     var brkTotal = dim.brkGap + 1; // Includes 1px stepped outer ear (Critique Fix #2)
 
+    var excludeSelf = Boolean(opts.excludeSelf);
+    var southGapRad = excludeSelf ? (n <= 5 ? 0.56 : (n <= 7 ? 0.42 : 0.30)) : 0;
     var seats = [];
     for (var i = 0; i < n; i++) {
       var angleRad;
-      if (!isDesktop && n === 5 && !opts.regularAngles) {
+      if (excludeSelf) {
+        var tStartArc = Math.PI / 2 + southGapRad;
+        var tSpanArc = Math.PI * 2 - 2 * southGapRad;
+        angleRad = n <= 1 ? -Math.PI / 2 : (tStartArc + (i * tSpanArc) / (n - 1));
+      } else if (!isDesktop && n === 5 && !opts.regularAngles) {
         angleRad = (MOBILE_5P_ANGLES_DEG[i] * Math.PI) / 180;
       } else {
         angleRad = -Math.PI / 2 + i * ((Math.PI * 2) / n);
@@ -500,6 +506,8 @@
       height: H,
       mode: mode,
       seatCount: n,
+      excludeSelf: excludeSelf,
+      southGapRad: southGapRad,
       frame: frame,
       innerOff: innerOff,
       pierSize: pierSize,
@@ -678,6 +686,7 @@
       isFfa: isFfa,
       active: active,
       isActiveTurn: active,
+      isLocal: Boolean(rawSeat.isLocal != null ? rawSeat.isLocal : (state && state.you != null && (id === state.you || String(id) === String(state.you)))),
       fading: fading,
       selected: selected,
       lethalTarget: lethalTarget,
@@ -1022,12 +1031,20 @@
     var minRy = fy + innerOff + 2;
     var maxRy = fy2 - innerOff - 2;
 
+    var openSouth = Boolean(geom && geom.excludeSelf);
+    var southApertureHalf = openSouth ? ((geom.southGapRad || 0.42) * 0.55) : 0;
     ctx.fillStyle = PALETTE.ASH_DARK;
     for (var m = 0, ptIdx = 0; m < ringPts.length; m += 2, ptIdx++) {
       if ((ptIdx % 3) !== 0) continue; // Strict 1px ON / 2px OFF dotted rhythm
       var px = ringPts[m];
       var py = ringPts[m + 1];
       if (px < minRx || px > maxRx || py < minRy || py > maxRy) continue;
+      if (openSouth && py > cy) {
+        var angDiff = Math.atan2(py - cy, px - cx) - Math.PI / 2;
+        while (angDiff > Math.PI) angDiff -= Math.PI * 2;
+        while (angDiff < -Math.PI) angDiff += Math.PI * 2;
+        if (Math.abs(angDiff) < southApertureHalf) continue;
+      }
       var insideSeat = false;
       for (var sj = 0; sj < seatBoxes.length; sj++) {
         if (pointInExpandedBox(px, py, seatBoxes[sj], moat)) { insideSeat = true; break; }
@@ -1045,6 +1062,7 @@
     var outTick = isDesktop ? 5 : 3;
     var inTick = isDesktop ? 4 : 2;
     for (var ci = 0; ci < cardinals.length; ci++) {
+      if (openSouth && ci === 2) continue; // Vacated southern aperture toward grounded YOU Reliquary
       var c = cardinals[ci];
       var occ = false;
       for (var sk = 0; sk < seatBoxes.length; sk++) {
@@ -1108,20 +1126,34 @@
 
     /* === PASS P7: Active-Turn Floor Sightline (Stops Cleanly Outside Eye Bezel) === */
     var sightline = null;
+    var isActionPhase = (phase !== "TALK" && phase !== "LOBBY" && phase !== "WINNER");
+    var isYourActive = Boolean(
+      state.you != null && activeId !== null &&
+      (activeId === state.you || String(activeId) === String(state.you))
+    );
+    var sightlineLethal = Boolean(isLethal || (isYourActive && isActionPhase));
+    var extAnchor = (!activeSeat && isYourActive) ? (state.externalActiveAnchor || state.dockSelfAnchor || null) : null;
+
     if (
       state.showSightline !== false &&
       phase !== "LOBBY" && phase !== "WINNER" &&
-      activeSeat && activeSeat.alive !== false && !activeSeat.shade
+      ((activeSeat && activeSeat.alive !== false && !activeSeat.shade) || extAnchor)
     ) {
-      var asx = toInt(activeSeat.cx != null ? activeSeat.cx : activeSeat.x);
-      var asy = toInt(activeSeat.cy != null ? activeSeat.cy : activeSeat.y);
+      var asx = activeSeat ? toInt(activeSeat.cx != null ? activeSeat.cx : activeSeat.x) : toInt(extAnchor.cx != null ? extAnchor.cx : extAnchor.x);
+      var asy = activeSeat ? toInt(activeSeat.cy != null ? activeSeat.cy : activeSeat.y) : toInt(extAnchor.cy != null ? extAnchor.cy : extAnchor.y);
       var adx = cx - asx, ady = cy - asy;
       var adist = Math.hypot(adx, ady);
       if (adist >= 1) {
         var aux = adx / adist, auy = ady / adist;
-        var aEdge = computeSubcomponentRayExit(activeSeat, asx, asy, aux, auy, moat);
-        var aStartOff = isDesktop ? 8 : 5;
-        var tStart = aEdge + aStartOff;
+        var tStart;
+        if (activeSeat) {
+          var aEdge = computeSubcomponentRayExit(activeSeat, asx, asy, aux, auy, moat);
+          tStart = aEdge + (isDesktop ? 8 : 5);
+        } else {
+          // Clip off-ring YOU ray cleanly at bottom proscenium interior rail
+          var clipY = fy2 - innerOff - 2;
+          tStart = (Math.abs(auy) > 1e-6 && asy > clipY) ? Math.max(0, (clipY - asy) / auy) : 0;
+        }
         var rBezel = Math.ceil(eyeBezelRadiusAt(aux, auy, eyeRx, eyeRy));
         var rStopEye = rBezel + eyeMargin;
         var tEnd = adist - rStopEye;
@@ -1131,10 +1163,11 @@
           var yStart = toInt(asy + auy * tStart);
           var xEnd = toInt(asx + aux * tEnd);
           var yEnd = toInt(asy + auy * tEnd);
-          var shaftCol = isLethal ? PALETTE.ARTERIAL : PALETTE.ASH_MID;
-          var dotGap = isLethal ? 1 : 2;
+          var shaftCol = sightlineLethal ? PALETTE.ARTERIAL : (isYourActive ? PALETTE.ASH_LIGHT : PALETTE.ASH_MID);
+          var dotGap = (sightlineLethal || isYourActive) ? 1 : 2;
 
           drawBresenhamLine(ctx, xStart, yStart, xEnd, yEnd, shaftCol, dotGap, function (px, py) {
+            if (px < minRx || px > maxRx || py < minRy || py > maxRy) return true;
             for (var oj = 0; oj < seatBoxes.length; oj++) {
               if (oj === activeSeatIdx) continue;
               if (pointInExpandedBox(px, py, seatBoxes[oj], moat)) return true;
@@ -1142,8 +1175,10 @@
             return false;
           });
 
-          if (isLethal) {
+          if (sightlineLethal) {
             drawHollowDiamond(ctx, xEnd, yEnd, 2, PALETTE.ARTERIAL, PALETTE.STARK);
+          } else if (isYourActive) {
+            drawHollowDiamond(ctx, xEnd, yEnd, 2, PALETTE.STARK, PALETTE.STARK);
           } else {
             drawHollowDiamond(ctx, xEnd, yEnd, 1, PALETTE.ASH_MID, PALETTE.STARK);
           }
@@ -1154,7 +1189,7 @@
             xEnd: xEnd,
             yEnd: yEnd,
             length: toInt(tEnd - tStart),
-            lethal: isLethal
+            lethal: sightlineLethal
           };
         }
       }
@@ -1730,6 +1765,7 @@
       shade: shade,
       base: base,
       active: active,
+      isLocal: Boolean(firstDefined(s.isLocal, o.isLocal, false)),
       fading: fading,
       selected: selected,
       lethalTarget: lethalTarget
@@ -2147,8 +2183,18 @@
       if (seat.active) {
         var diademScale = scale === 3 ? 2 : 1;
         var diademY = crestTopY - dim.diademGap - dim.diademH;
-        stampBitmap(ctx, ACTIVE_DIADEM_20X7, crownX, diademY, { "1": PALETTE.STARK }, diademScale);
-        drawCornerBrackets(ctx, bx0, by0, bx1, by1, dim.brkArm, 2, PALETTE.STARK, true);
+        var isLocalAction = Boolean(seat.isLocal && o.isActionPhase);
+        var turnCol = isLocalAction ? PALETTE.ARTERIAL : PALETTE.STARK;
+        stampBitmap(ctx, ACTIVE_DIADEM_20X7, crownX, diademY, { "1": turnCol }, diademScale);
+        if (seat.isLocal) {
+          // R2 Stepped Double-Frame + Corner Finials for local active turn (#FFFFFF Talk / #C8102E Action)
+          strokeRect1Int(ctx, rx - 2, ry - 2, relW + 4, relW + 4, turnCol);
+          hlineInt(ctx, bx0 + dim.brkArm + 1, bx1 - dim.brkArm - 2, by0, turnCol);
+          hlineInt(ctx, bx0 + dim.brkArm + 1, bx1 - dim.brkArm - 2, by1 - 1, turnCol);
+          vlineInt(ctx, bx0, by0 + dim.brkArm + 1, by1 - dim.brkArm - 2, turnCol);
+          vlineInt(ctx, bx1 - 1, by0 + dim.brkArm + 1, by1 - dim.brkArm - 2, turnCol);
+        }
+        drawCornerBrackets(ctx, bx0, by0, bx1, by1, dim.brkArm, 2, turnCol, true);
         crownY = diademY;
         crownW = Math.max(crownW, dim.diademW);
         crownH = ry - diademY;
@@ -3675,7 +3721,22 @@
       }));
     }
 
+    var seatId = (o.seat && o.seat.id !== undefined) ? o.seat.id : ((o.id !== undefined) ? o.id : (box && box.id !== undefined ? box.id : null));
+    var inDock = Boolean(o.inDomDock || o.isDockProjected);
+    var frozenFrameRect = Object.freeze({ x: toInt(fr.x), y: toInt(fr.y), w: toInt(fr.w), h: toInt(fr.h) });
     return Object.freeze({
+      id:               seatId,
+      cx:               centerX,
+      cy:               centerY,
+      x:                toInt(fr.x),
+      y:                toInt(fr.y),
+      w:                toInt(fr.w),
+      h:                toInt(fr.h),
+      halfW:            toInt(fr.w / 2),
+      halfH:            toInt(fr.h / 2),
+      frameRect:        frozenFrameRect,
+      inDomDock:        inDock,
+      isDockProjected:  inDock,
       center:           Object.freeze({ x: centerX, y: centerY }),
       portraitCenter:   Object.freeze({ x: portCx, y: portCy }),
       crownApex:        Object.freeze({ x: centerX, y: topY }),
@@ -3689,7 +3750,7 @@
       claimedOrigin:    Object.freeze({ x: portCx, y: portCy }),
       sightlineRoot:    Object.freeze(sightlineRoot),
       slashEndpoints:   Object.freeze({ x0: wr.x + 1, y0: wr.y + 1, x1: wr.x + wr.w - 2, y1: wr.y + wr.h - 2 }),
-      flashRect:        Object.freeze({ x: fr.x, y: fr.y, w: fr.w, h: fr.h }),
+      flashRect:        frozenFrameRect,
       recoilBounds:     Object.freeze({ x: ob.x, y: ob.y, w: ob.w, h: ob.h })
     });
   }
@@ -3785,34 +3846,133 @@
     if (Array.isArray(state.order) && !geomOpts.order) geomOpts.order = state.order;
     var geom = opts.geom || computeTableGeometry(W, H, seatCount, geomOpts);
 
-    /* Normalize all seats in ring order */
+    function buildDockProjectedAnchor(seatId, rawRectOrAnchor, g) {
+      var fr;
+      if (rawRectOrAnchor && rawRectOrAnchor.frameRect) {
+        fr = rawRectOrAnchor.frameRect;
+      } else if (rawRectOrAnchor && typeof rawRectOrAnchor.x === "number" && typeof rawRectOrAnchor.y === "number") {
+        fr = {
+          x: _toInt(rawRectOrAnchor.x),
+          y: _toInt(rawRectOrAnchor.y),
+          w: Math.max(16, _toInt(rawRectOrAnchor.w || 48)),
+          h: Math.max(16, _toInt(rawRectOrAnchor.h || 48))
+        };
+      } else {
+        // Clean bottom-left canvas fallback when DOM dock rect is unavailable (e.g., headless Node)
+        var fbW = g.width >= 768 ? 72 : 48;
+        var fbH = g.width >= 768 ? 72 : 48;
+        var fbX = (g.frame ? g.frame.x : 6) + 12;
+        var fbY = g.height - fbH - 8;
+        fr = { x: _toInt(fbX), y: _toInt(fbY), w: fbW, h: fbH };
+      }
+      var fx0 = _toInt(fr.x), fy0 = _toInt(fr.y), fw0 = Math.max(1, _toInt(fr.w)), fh0 = Math.max(1, _toInt(fr.h));
+      var fcx = _toInt(fx0 + fw0 / 2);
+      var fcy = _toInt(fy0 + fh0 / 2);
+      var pr = (rawRectOrAnchor && rawRectOrAnchor.portraitRect) ? rawRectOrAnchor.portraitRect : null;
+      var pcx = (rawRectOrAnchor && rawRectOrAnchor.portraitCenter)
+        ? _toInt(rawRectOrAnchor.portraitCenter.x)
+        : (pr ? _toInt(pr.x + pr.w / 2) : fcx);
+      var pcy = (rawRectOrAnchor && rawRectOrAnchor.portraitCenter)
+        ? _toInt(rawRectOrAnchor.portraitCenter.y)
+        : (pr ? _toInt(pr.y + pr.h / 2) : fcy);
+      var pipCenters = (rawRectOrAnchor && Array.isArray(rawRectOrAnchor.pipCenters))
+        ? rawRectOrAnchor.pipCenters
+        : (function () {
+            var arr = [];
+            var prBox = (rawRectOrAnchor && rawRectOrAnchor.pipRect) || { x: fx0 + 4, y: fy0 + fh0 - 12, w: Math.max(30, fw0 - 8), h: 10 };
+            for (var pi = 0; pi < 5; pi++) {
+              var px = _toInt(prBox.x + (pi + 0.5) * (prBox.w / 5));
+              var py = _toInt(prBox.y + prBox.h / 2);
+              arr.push(Object.freeze({ index: pi, x: px, y: py, left: px - 2, top: py - 3, w: 5, h: 7 }));
+            }
+            return arr;
+          })();
+      var badgeSlots = (rawRectOrAnchor && Array.isArray(rawRectOrAnchor.badgeSlots))
+        ? rawRectOrAnchor.badgeSlots
+        : (function () {
+            var arr = [];
+            var brBox = (rawRectOrAnchor && rawRectOrAnchor.badgeRect) || { x: fx0 + 4, y: fy0 + fh0 - 24, w: Math.max(55, fw0 - 8), h: 11 };
+            for (var bi = 0; bi < 5; bi++) {
+              var bx = _toInt(brBox.x + bi * 13);
+              var by = _toInt(brBox.y);
+              arr.push(Object.freeze({ slot: bi, rail: "dock", x: bx, y: by, cx: bx + 5, cy: by + 5, w: 11, h: 11 }));
+            }
+            return arr;
+          })();
+      var frozenFrame = Object.freeze({ x: fx0, y: fy0, w: fw0, h: fh0 });
+      var sl = (rawRectOrAnchor && rawRectOrAnchor.slashEndpoints) || { x0: fx0 + 2, y0: fy0 + 2, x1: fx0 + fw0 - 3, y1: fy0 + fh0 - 3 };
+      var rb = (rawRectOrAnchor && rawRectOrAnchor.recoilBounds) || frozenFrame;
+      return Object.freeze({
+        id:               seatId,
+        cx:               fcx,
+        cy:               fcy,
+        x:                fx0,
+        y:                fy0,
+        w:                fw0,
+        h:                fh0,
+        halfW:            _toInt(fw0 / 2),
+        halfH:            _toInt(fh0 / 2),
+        frameRect:        frozenFrame,
+        portraitCenter:   Object.freeze({ x: pcx, y: pcy }),
+        pipCenters:       Object.freeze(pipCenters),
+        badgeSlots:       Object.freeze(badgeSlots),
+        inDomDock:        true,
+        isDockProjected:  true,
+        center:           Object.freeze({ x: fcx, y: fcy }),
+        crownApex:        Object.freeze({ x: fcx, y: fy0 }),
+        nameplateCenter:  Object.freeze({ x: fcx, y: fy0 + Math.min(10, fh0) }),
+        pipAnchor:        Object.freeze({ x: pipCenters[0] ? pipCenters[0].x : fcx, y: pipCenters[0] ? pipCenters[0].y : fcy, mode: "dock" }),
+        badgeLeftAnchor:  Object.freeze({ x: badgeSlots[0] ? badgeSlots[0].x : fx0, y: badgeSlots[0] ? badgeSlots[0].y : fy0, pitch: 13 }),
+        badgeRightAnchor: Object.freeze({ x: fx0 + fw0, y: fy0, pitch: 13 }),
+        calloutOrigin:    Object.freeze({ x: fcx, y: Math.min(fy0 - 4, g.height - 16) }),
+        claimedOrigin:    Object.freeze({ x: pcx, y: pcy }),
+        sightlineRoot:    Object.freeze({ x: fcx, y: Math.min(fy0 - 2, g.height - 4) }),
+        slashEndpoints:   Object.freeze({ x0: _toInt(sl.x0), y0: _toInt(sl.y0), x1: _toInt(sl.x1), y1: _toInt(sl.y1) }),
+        flashRect:        frozenFrame,
+        recoilBounds:     Object.freeze({ x: _toInt(rb.x), y: _toInt(rb.y), w: _toInt(rb.w), h: _toInt(rb.h) })
+      });
+    }
+
+    /* Normalize all seats in ring order (strictly by ID, zero positional rawSeats[i] fallback) */
     var byId = Object.create(null);
+    var fullLivingCount = 0;
     for (var r = 0; r < rawSeats.length; r++) {
-      if (rawSeats[r] && rawSeats[r].id !== undefined) byId[String(rawSeats[r].id)] = rawSeats[r];
+      var rs = rawSeats[r];
+      if (!rs) continue;
+      if (rs.id !== undefined) byId[String(rs.id)] = rs;
+      var rg = (rs.grace != null) ? rs.grace : ((rs.lives != null) ? rs.lives : ((rs.cover != null) ? rs.cover : 3));
+      if (rs.alive !== false && !rs.claimed && !rs.dead && rg > 0) fullLivingCount++;
     }
 
     var seats = [];
     var activeSeatId = null;
-    var livingCount = 0;
+    var ringLivingCount = 0;
     for (var i = 0; i < geom.seats.length; i++) {
       var gSeat = geom.seats[i];
-      var raw = (byId[String(gSeat.id)] !== undefined) ? byId[String(gSeat.id)] : (rawSeats[i] || { id: gSeat.id });
+      var raw = (byId[String(gSeat.id)] !== undefined) ? byId[String(gSeat.id)] : { id: gSeat.id };
       var norm = normalizeSeat(raw, i, state);
       seats.push(norm);
       gSeat.isActive = norm.active;
       gSeat.alive = norm.alive;
       gSeat.shade = norm.shade;
       if (norm.active) activeSeatId = norm.id;
-      if (norm.alive) livingCount++;
+      if (norm.alive) ringLivingCount++;
     }
+    var livingCount = rawSeats.length > 0 ? fullLivingCount : ringLivingCount;
 
     var teamsActive = _sanctum.deriveTeamsActive(state);
     var phase = _sanctum.normalizePhase(state.phase);
+    var isActionPhase = (phase !== "TALK" && phase !== "LOBBY" && phase !== "WINNER");
     var lethal = Boolean(phase === "AIMING" || state.lethal === true);
+    var extYouInput = (opts.externalAnchors && state.you != null && Object.prototype.hasOwnProperty.call(opts.externalAnchors, String(state.you)))
+      ? opts.externalAnchors[String(state.you)]
+      : (opts.dockSelfRect || state.dockSelfRect || null);
     var tableState = {
       activeSeatId: activeSeatId != null ? activeSeatId : (state.activeSeatId != null ? state.activeSeatId : state.current),
+      you: state.you,
       phase: phase,
       lethal: lethal,
+      externalActiveAnchor: state.externalActiveAnchor || (extYouInput ? buildDockProjectedAnchor(state.you, extYouInput, geom) : null),
       showSightline: opts.showSightline !== undefined ? opts.showSightline : state.showSightline
     };
 
@@ -3841,8 +4001,10 @@
       /* Layer 0: Sanctum Table */
       tableMetrics = drawSanctumTable(ctx, geom, tableState);
 
-      /* Layer 1: Optional Central Eye Hook */
-      if (typeof opts.drawEye === "function") {
+      /* Layer 1: Eye Base (strictly BEFORE Layers 2-5 Reliquaries/Pips/Badges/Callouts) */
+      if (typeof opts.drawEyeBase === "function") {
+        opts.drawEyeBase(ctx, geom, state, tableMetrics);
+      } else if (typeof opts.drawEye === "function") {
         opts.drawEye(ctx, geom, state, tableMetrics);
       }
 
@@ -3852,6 +4014,8 @@
           scale: geom.seats[sIdx].scale,
           livingCount: livingCount,
           teamsActive: teamsActive,
+          phase: phase,
+          isActionPhase: isActionPhase,
           phaseMs: opts.phaseMs,
           reducedMotion: opts.reducedMotion,
           portraitImage: opts.portraitImage,
@@ -3899,18 +4063,47 @@
         }
       }
 
-      /* Optional HUD & Dock hooks */
-      if (typeof opts.drawHud === "function") opts.drawHud(ctx, geom, state, tableMetrics);
-      if (typeof opts.drawDock === "function") opts.drawDock(ctx, geom, state, tableMetrics);
-
-      /* Build Anchors Map */
+      /* Build strict Anchors Map (keyed by String(seat.id)) BEFORE Layer 5B Overlay */
       for (var aIdx = 0; aIdx < seats.length; aIdx++) {
-        anchorsById[seats[aIdx].id] = getSeatAnchors(reliquaries[aIdx], {
+        anchorsById[String(seats[aIdx].id)] = getSeatAnchors(reliquaries[aIdx], {
           cx: geom.cx,
           cy: geom.cy,
           seat: seats[aIdx]
         });
       }
+
+      /* Merge external anchors (e.g., dock-projected YOU) and guarantee anchorsById[String(you)] */
+      if (opts.externalAnchors && typeof opts.externalAnchors === "object") {
+        var extKeys = Object.keys(opts.externalAnchors);
+        for (var ek = 0; ek < extKeys.length; ek++) {
+          var extKey = String(extKeys[ek]);
+          if (opts.externalAnchors[extKey]) {
+            anchorsById[extKey] = buildDockProjectedAnchor(
+              opts.externalAnchors[extKey].id !== undefined ? opts.externalAnchors[extKey].id : extKey,
+              opts.externalAnchors[extKey],
+              geom
+            );
+          }
+        }
+      }
+      if (state.you != null && !Object.prototype.hasOwnProperty.call(anchorsById, String(state.you))) {
+        anchorsById[String(state.you)] = buildDockProjectedAnchor(
+          state.you,
+          opts.dockSelfRect || state.dockSelfRect || null,
+          geom
+        );
+      }
+
+      /* Layer 5B: Eye Ritual Overlay (strictly AFTER Layers 2-5 & anchorsById, INSIDE camera translate) */
+      if (typeof opts.drawEyeRitualOverlay === "function") {
+        opts.drawEyeRitualOverlay(ctx, geom, state, anchorsById, tableMetrics);
+      } else if (typeof opts.drawEyeOverlay === "function") {
+        opts.drawEyeOverlay(ctx, geom, state, anchorsById, tableMetrics);
+      }
+
+      /* Optional HUD & Dock hooks */
+      if (typeof opts.drawHud === "function") opts.drawHud(ctx, geom, state, tableMetrics);
+      if (typeof opts.drawDock === "function") opts.drawDock(ctx, geom, state, tableMetrics);
     } finally {
       ctx.restore();
     }

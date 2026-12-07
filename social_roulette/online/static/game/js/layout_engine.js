@@ -27,12 +27,12 @@
   ]);
 
   const CHROME_PRESETS = Object.freeze({
-    "compact-mobile":  Object.freeze({ padX: 6,  padTop: 4,  topBarH: 40, timerBarH: 2, whispersH: 28, dockH: 64, padBot: 4,  dockMaxW: null }),
-    "standard-mobile": Object.freeze({ padX: 6,  padTop: 6,  topBarH: 42, timerBarH: 2, whispersH: 32, dockH: 72, padBot: 6,  dockMaxW: null }),
-    "large-mobile":    Object.freeze({ padX: 6,  padTop: 6,  topBarH: 42, timerBarH: 2, whispersH: 32, dockH: 72, padBot: 6,  dockMaxW: null }),
-    "tablet":          Object.freeze({ padX: 12, padTop: 10, topBarH: 44, timerBarH: 2, whispersH: 36, dockH: 76, padBot: 10, dockMaxW: 600  }),
-    "desktop-std":     Object.freeze({ padX: 16, padTop: 12, topBarH: 44, timerBarH: 2, whispersH: 34, dockH: 58, padBot: 12, dockMaxW: 600  }),
-    "desktop-wide":    Object.freeze({ padX: 24, padTop: 16, topBarH: 48, timerBarH: 2, whispersH: 38, dockH: 68, padBot: 16, dockMaxW: 680  }),
+    "compact-mobile":  Object.freeze({ padX: 6,  padTop: 4,  topBarH: 40, timerBarH: 2, whispersH: 28, dockH: 68, padBot: 4,  dockMaxW: null, youW: 122, dockGap: 5,  secondaryW: 54,  ctrlGap: 4, youPortraitScale: 1 }),
+    "standard-mobile": Object.freeze({ padX: 6,  padTop: 6,  topBarH: 42, timerBarH: 2, whispersH: 30, dockH: 72, padBot: 6,  dockMaxW: null, youW: 130, dockGap: 6,  secondaryW: 58,  ctrlGap: 4, youPortraitScale: 1 }),
+    "large-mobile":    Object.freeze({ padX: 6,  padTop: 6,  topBarH: 42, timerBarH: 2, whispersH: 30, dockH: 72, padBot: 6,  dockMaxW: null, youW: 142, dockGap: 8,  secondaryW: 64,  ctrlGap: 4, youPortraitScale: 1 }),
+    "tablet":          Object.freeze({ padX: 12, padTop: 10, topBarH: 44, timerBarH: 2, whispersH: 34, dockH: 84, padBot: 10, dockMaxW: 744,  youW: 228, dockGap: 10, secondaryW: 120, ctrlGap: 8, youPortraitScale: 2 }),
+    "desktop-std":     Object.freeze({ padX: 16, padTop: 12, topBarH: 44, timerBarH: 2, whispersH: 32, dockH: 84, padBot: 12, dockMaxW: 880,  youW: 248, dockGap: 12, secondaryW: 150, ctrlGap: 8, youPortraitScale: 2 }),
+    "desktop-wide":    Object.freeze({ padX: 24, padTop: 16, topBarH: 48, timerBarH: 2, whispersH: 36, dockH: 88, padBot: 16, dockMaxW: 960,  youW: 264, dockGap: 14, secondaryW: 160, ctrlGap: 8, youPortraitScale: 2 }),
   });
 
   const EYE_BASE_PRESETS = Object.freeze({
@@ -125,12 +125,14 @@
 
     const dockW = c.dockMaxW ? Math.min(c.dockMaxW, innerW) : innerW;
     const dockX = Math.floor((W - dockW) / 2);
-    const dockGap = 8;
-
-    const wingW = W < 600
-      ? Math.max(72, Math.min(Math.floor(dockW * 0.27), Math.floor((dockW - 136) / 2)))
-      : (dockW >= 680 ? 176 : 156);
-    const podiumW = Math.max(80, dockW - 2 * wingW - 2 * dockGap);
+    const dockGap = c.dockGap;
+    const youW = Math.min(c.youW, Math.max(96, dockW - 180 - dockGap));
+    const youPortraitScale = c.youPortraitScale;
+    const youPortraitPx = 36 * youPortraitScale;
+    const controlsW = Math.max(180, dockW - youW - dockGap);
+    const controlGap = c.ctrlGap;
+    const secondaryW = Math.min(c.secondaryW, Math.max(44, Math.floor((controlsW - 80 - 2 * controlGap) / 2)));
+    const actionW = Math.max(80, controlsW - 2 * secondaryW - 2 * controlGap);
 
     const whispersY = stageY + stageH;
     const dockY = whispersY + c.whispersH;
@@ -152,8 +154,15 @@
       w: dockW,
       h: c.dockH,
       gap: dockGap,
-      wingW,
-      podiumW,
+      youW,
+      youPortraitScale,
+      youPortraitPx,
+      controlsW,
+      controlGap,
+      actionW,
+      secondaryW,
+      wingW: secondaryW,
+      podiumW: actionW,
     };
     const seizeOverride = { x: dock.x, y: dock.y, w: dock.w, h: dock.h };
 
@@ -171,6 +180,7 @@
       timerBar,
       stage,
       whispers,
+      eventBar: whispers,
       dock,
       seizeOverride,
     };
@@ -239,16 +249,22 @@
     return { preset, scale, w: base.w * scale, h: base.h * scale };
   }
 
-  function sampleSuperellipseSeats(cx, cy, rx, ry, expN, seatCount, seatSpec) {
+  function computeSouthGapRad(ringCount) {
+    return ringCount <= 5 ? 0.56 : (ringCount <= 7 ? 0.42 : 0.30);
+  }
+
+  function sampleSuperellipseSeats(cx, cy, rx, ry, expN, seatCount, seatSpec, excludeSelf) {
     const M = SUPERELLIPSE_SAMPLES;
     const xs = new Float64Array(M + 1);
     const ys = new Float64Array(M + 1);
     const S = new Float64Array(M + 1);
     const p = 2 / expN;
-    const startT = Math.PI / 2; // Seat 0 anchored at bottom-center
+    const southGapRad = excludeSelf ? computeSouthGapRad(seatCount) : 0;
+    const startT = excludeSelf ? (Math.PI / 2 + southGapRad) : (Math.PI / 2);
+    const tSpan = excludeSelf ? (2 * Math.PI - 2 * southGapRad) : (2 * Math.PI);
 
     for (let k = 0; k <= M; k++) {
-      const t = startT + (2 * Math.PI * k) / M;
+      const t = startT + (tSpan * k) / M;
       const ct = Math.cos(t);
       const st = Math.sin(t);
       const x = cx + rx * (ct >= 0 ? 1 : -1) * Math.pow(Math.abs(ct), p);
@@ -266,7 +282,9 @@
     const seats = new Array(seatCount);
 
     for (let i = 0; i < seatCount; i++) {
-      const target = (i * totalLen) / seatCount;
+      const target = excludeSelf
+        ? (seatCount <= 1 ? totalLen / 2 : (i * totalLen) / (seatCount - 1))
+        : (i * totalLen) / seatCount;
       let lo = 0;
       let hi = M;
       while (lo < hi) {
@@ -317,7 +335,7 @@
     return Math.max(gx, gy);
   }
 
-  function measureRenderedMetrics(seats, stage, eye) {
+  function measureRenderedMetrics(seats, stage, eye, excludeSelf) {
     let minSeatGap = Infinity;
     for (let i = 0; i < seats.length; i++) {
       for (let j = i + 1; j < seats.length; j++) {
@@ -341,17 +359,24 @@
       if (edge < minEdge) minEdge = edge;
     }
 
-    // Seat 0 is always bottom-center directly below the Eye + Stepped Altar Plaque.
-    const southGap = seats[0].y - (eye.y + eye.h);
+    // When excludeSelf is true, South is vacated (no bottom-center seat blocking Altar Plaque).
+    const southGap = excludeSelf
+      ? ((stage.y + stage.h) - (eye.y + eye.h))
+      : (seats[0].y - (eye.y + eye.h));
 
     return { minSeatGap, minEyeClr, southGap, minEdge };
   }
 
   /**
    * Pure deterministic integer geometry solver for the Live Match Sanctum.
+   * Opt-in opts.excludeSelf removes YOU from the opponent ring (horseshoe arc)
+   * while preserving 100% backward compatibility for 3-arg callers/tests.
    */
-  function computeSanctumGeometry(w, h, seatCount) {
+  function computeSanctumGeometry(w, h, seatCount, opts) {
+    const excludeSelf = Boolean(opts && opts.excludeSelf);
     const N = Math.max(5, Math.min(12, Math.round(Number(seatCount) || 5)));
+    const ringCount = excludeSelf ? Math.max(4, N - 1) : N;
+    const southGapRad = excludeSelf ? computeSouthGapRad(ringCount) : 0;
     const chrome = computeChromeMetrics(w, h);
     const { width: W, height: H, tier, mode, orientation, stage } = chrome;
     const isDesktop = mode === "desktop";
@@ -359,26 +384,31 @@
     const reqGap = isDesktop ? 16 : 6;
     const reqEyeClr = 18;
 
-    let seatSpec = selectSeatSpec(tier, N, null);
-    let eyeSpec = selectEyeSpec(tier, N, false);
+    let seatSpec = selectSeatSpec(tier, ringCount, null);
+    let eyeSpec = selectEyeSpec(tier, ringCount, false);
     let expN = (
-      N <= 6 ||
-      (tier === "standard-mobile" && N <= 7) ||
-      ((tier === "large-mobile" || tier === "tablet" || isDesktop) && N <= 8)
+      ringCount <= 6 ||
+      (tier === "standard-mobile" && ringCount <= 7) ||
+      ((tier === "large-mobile" || tier === "tablet" || isDesktop) && ringCount <= 8)
     ) ? 2.6 : 2.8;
+
+    const ringCy = excludeSelf ? Math.floor(stage.y + stage.h * 0.50) : stage.cy;
+    const eyeCy = excludeSelf ? Math.floor(stage.y + stage.h * 0.52) : stage.cy;
 
     let result = null;
     for (let attempt = 0; attempt < 4; attempt++) {
       const rx = Math.max(0, Math.floor((stage.w - seatSpec.w) / 2) - RING_INSET);
-      const ry = Math.max(0, Math.floor((stage.h - seatSpec.h) / 2) - RING_INSET);
+      const maxRyTop = ringCy - stage.y - Math.ceil(seatSpec.h / 2) - RING_INSET;
+      const maxRyBot = (stage.y + stage.h) - ringCy - Math.ceil(seatSpec.h / 2) - RING_INSET;
+      const ry = Math.max(0, Math.min(maxRyTop, maxRyBot));
 
       const eyeX = Math.floor(stage.cx - eyeSpec.w / 2);
-      const eyeY = Math.floor(stage.cy - eyeSpec.h / 2);
+      const eyeY = Math.floor(eyeCy - eyeSpec.h / 2);
       const eye = {
         preset: eyeSpec.preset,
         scale: eyeSpec.scale,
         cx: stage.cx,
-        cy: stage.cy,
+        cy: eyeCy,
         x: eyeX,
         y: eyeY,
         w: eyeSpec.w,
@@ -387,8 +417,8 @@
         altarPlaqueH: ALTAR_PLAQUE_HEIGHT,
       };
 
-      const seats = sampleSuperellipseSeats(stage.cx, stage.cy, rx, ry, expN, N, seatSpec);
-      const m = measureRenderedMetrics(seats, stage, eye);
+      const seats = sampleSuperellipseSeats(stage.cx, ringCy, rx, ry, expN, ringCount, seatSpec, excludeSelf);
+      const m = measureRenderedMetrics(seats, stage, eye, excludeSelf);
       const passed =
         m.minSeatGap >= reqGap &&
         m.minEyeClr >= reqEyeClr &&
@@ -397,7 +427,10 @@
 
       result = {
         viewport: { width: W, height: H, tier, mode, orientation },
+        excludeSelf,
         seatCount: N,
+        totalSeatCount: N,
+        ringSeatCount: ringCount,
         chrome: {
           padX: chrome.padX,
           padTop: chrome.padTop,
@@ -406,11 +439,12 @@
           topBar: chrome.topBar,
           timerBar: chrome.timerBar,
           whispers: chrome.whispers,
+          eventBar: chrome.eventBar,
           dock: chrome.dock,
           seizeOverride: chrome.seizeOverride,
         },
         stage,
-        ring: { cx: stage.cx, cy: stage.cy, rx, ry, expN, inset: RING_INSET },
+        ring: { cx: stage.cx, cy: ringCy, rx, ry, expN, inset: RING_INSET, excludeSelf, southGapRad },
         seatSpec,
         eye,
         seats,
@@ -429,10 +463,10 @@
       if (passed) break;
 
       if (seatSpec.portraitScale > 1) {
-        seatSpec = selectSeatSpec(tier, N, seatSpec.portraitScale - 1);
+        seatSpec = selectSeatSpec(tier, ringCount, seatSpec.portraitScale - 1);
         expN = 2.8;
       } else if (eyeSpec.scale > 1 || eyeSpec.preset !== "compact_12p") {
-        eyeSpec = selectEyeSpec(tier, N, true);
+        eyeSpec = selectEyeSpec(tier, ringCount, true);
       } else {
         break;
       }
@@ -601,6 +635,14 @@
       "--olm-altar-h": geom.eye.altarPlaqueH + "px",
       "--olm-rx": geom.ring.rx + "px",
       "--olm-ry": geom.ring.ry + "px",
+      "--olm-dock-you-w": geom.chrome.dock.youW + "px",
+      "--olm-dock-controls-w": geom.chrome.dock.controlsW + "px",
+      "--olm-dock-action-w": geom.chrome.dock.actionW + "px",
+      "--olm-dock-secondary-w": geom.chrome.dock.secondaryW + "px",
+      "--olm-dock-gap": geom.chrome.dock.gap + "px",
+      "--olm-dock-ctrl-gap": geom.chrome.dock.controlGap + "px",
+      "--olm-you-portrait-px": geom.chrome.dock.youPortraitPx + "px",
+      "--olm-eventbar-h": geom.chrome.whispers.h + "px",
     };
 
     const attrs = {
@@ -678,6 +720,7 @@
       {
         seatCount: 5,
         screen: null,
+        excludeSelf: null,
         fixedWidth: null,
         fixedHeight: null,
         syncDocumentRoot: null,
@@ -745,14 +788,15 @@
       const { w, h } = readViewportDimensions();
       const seatCount = Math.max(5, Math.min(12, Math.round(Number(options.seatCount) || 5)));
       const screen = options.screen || "";
-      const key = w + "x" + h + ":" + seatCount + ":" + screen;
+      const excludeSelf = options.excludeSelf !== null ? Boolean(options.excludeSelf) : (screen === "live");
+      const key = w + "x" + h + ":" + seatCount + ":" + screen + ":" + (excludeSelf ? "1" : "0");
 
       if (!force && key === lastKey && currentGeom) {
         return currentGeom;
       }
 
       lastKey = key;
-      currentGeom = computeSanctumGeometry(w, h, seatCount);
+      currentGeom = computeSanctumGeometry(w, h, seatCount, { excludeSelf });
       currentShellGeom = screen ? computeShellGeometry(w, h, screen) : null;
 
       if (rootEl) {
