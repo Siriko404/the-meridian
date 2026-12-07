@@ -205,6 +205,7 @@
   var curView = null;
   var roster = {};
   var portraits = {};
+  var avatarLoops = {};
   var acceptGate = null;
   var firstView = true;
   var queue = [];
@@ -335,7 +336,13 @@
    * AUXILIARY 1-BIT MONOCHROME MODAL (EDIT PROFILE / LEAVE MATCH / HOLD)
    * Strictly #000/#FFF/#666/#888, 0 gradients, 0 blur, 0 dashed, 0 audio
    * -------------------------------------------------------------------------- */
+  var auxModalCleanup = null;
   function closeAuxModal() {
+    try {
+      if (typeof auxModalCleanup === "function") auxModalCleanup();
+    } finally {
+      auxModalCleanup = null;
+    }
     if (auxModalEl && auxModalEl.parentNode) {
       auxModalEl.parentNode.removeChild(auxModalEl);
     }
@@ -599,10 +606,12 @@
       if (pl.shaken || pl.taxed) statuses.push("TAXED");
     }
     var rawPort = (portraits && portraits[v.you] != null) ? portraits[v.you] : (pl.portrait != null ? pl.portrait : (v.you % 12));
+    var youLoop = (avatarLoops && (avatarLoops[v.you] || avatarLoops[String(v.you)])) || (profile && profile.avatar_loop) || null;
     return {
       id: v.you,
       initials: seatLabel(v.you),
       portrait: validPortrait(rawPort) ? rawPort : (v.you % 12),
+      avatar_loop: youLoop,
       side: side,
       grace: isClaimed ? 0 : grace,
       maxGrace: (window.THEME && window.THEME.MAX_COVER) || 5,
@@ -779,6 +788,7 @@
     mountShell("landing", {
       initials: init.fi + init.li,
       portraitIdx: defaultPortrait,
+      avatar_loop: (profile && profile.avatar_loop) || null,
       drawerOpen: Boolean(o.drawerOpen),
       restoreMode: o.restoreMode || "reclaim"
     }, {
@@ -786,7 +796,8 @@
         return api("POST", "/mark", {
           fi: payload.fi,
           li: payload.li,
-          portrait: payload.portrait
+          portrait: payload.portrait,
+          avatar_loop: payload.avatar_loop || null
         }).then(function (prof) {
           saveProfile(prof);
           gotoDashboard();
@@ -850,6 +861,8 @@
     if (!profile) return;
     var curInit = parseInitials(profile.initials);
     var editPortrait = validPortrait(profile.portrait) ? profile.portrait : 0;
+    var editAvatarLoop = profile.avatar_loop || null;
+    var editCamWidget = null;
 
     var wrap = document.createElement("div");
     wrap.style.cssText = "display:flex;flex-direction:column;gap:12px;";
@@ -872,10 +885,47 @@
       window.DecoArt.Entry.mountPortraitSelector(grid, {
         selectedIdx: editPortrait,
         cellSize: 36,
-        onSelect: function (idx) { editPortrait = idx; }
+        onSelect: function (idx) { editPortrait = idx; editAvatarLoop = null; }
       });
     }
     wrap.appendChild(grid);
+
+    var camRow = document.createElement("div");
+    camRow.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:6px;";
+    var camBtn = document.createElement("button");
+    camBtn.type = "button";
+    camBtn.textContent = editAvatarLoop ? "RECAPTURE 1-BIT CAMERA LOOP ✓" : "CAPTURE 1-BIT CAMERA LOOP";
+    camBtn.style.cssText = "background:#000;color:#FFF;border:1px solid #FFF;padding:6px 10px;font-size:11px;cursor:pointer;letter-spacing:0.08em;";
+    var camSlot = document.createElement("div");
+    camBtn.addEventListener("click", function () {
+      if (!window.OLMCameraAvatar || typeof window.OLMCameraAvatar.mountCaptureWidget !== "function") {
+        errEl.textContent = "CAMERA UNAVAILABLE";
+        return;
+      }
+      if (editCamWidget && typeof editCamWidget.destroy === "function") { editCamWidget.destroy(); editCamWidget = null; }
+      camSlot.innerHTML = "";
+      editCamWidget = window.OLMCameraAvatar.mountCaptureWidget(camSlot, {
+        mode: "inline",
+        allowArterial: false,
+        onUseLoop: function (lp) {
+          editAvatarLoop = lp || null;
+          camBtn.textContent = editAvatarLoop ? "RECAPTURE 1-BIT CAMERA LOOP ✓" : "CAPTURE 1-BIT CAMERA LOOP";
+          if (editCamWidget && typeof editCamWidget.destroy === "function") { editCamWidget.destroy(); editCamWidget = null; }
+          camSlot.innerHTML = "";
+        },
+        onFallback: function () {
+          if (editCamWidget && typeof editCamWidget.destroy === "function") { editCamWidget.destroy(); editCamWidget = null; }
+          camSlot.innerHTML = "";
+        },
+        onCancel: function () {
+          if (editCamWidget && typeof editCamWidget.destroy === "function") { editCamWidget.destroy(); editCamWidget = null; }
+          camSlot.innerHTML = "";
+        }
+      });
+    });
+    camRow.appendChild(camBtn);
+    camRow.appendChild(camSlot);
+    wrap.appendChild(camRow);
 
     var errEl = document.createElement("div");
     errEl.style.cssText = "font-size:11px;color:#FFFFFF;text-align:center;min-height:14px;";
@@ -890,10 +940,10 @@
           var fi = fiIn.value.toUpperCase().replace(/[^A-Z]/g, "").charAt(0);
           var li = liIn.value.toUpperCase().replace(/[^A-Z]/g, "").charAt(0);
           if (!fi || !li) { errEl.textContent = "ENTER TWO INITIALS"; return; }
-          api("PATCH", "/mark", { pid: profile.pid, fi: fi, li: li, portrait: editPortrait })
+          api("PATCH", "/mark", { pid: profile.pid, fi: fi, li: li, portrait: editPortrait, avatar_loop: editAvatarLoop })
             .catch(function (e) {
               if (e && (e.status === 404 || e.code === "MARK_NOT_FOUND")) {
-                return api("POST", "/mark", { pid: profile.pid, fi: fi, li: li, portrait: editPortrait });
+                return api("POST", "/mark", { pid: profile.pid, fi: fi, li: li, portrait: editPortrait, avatar_loop: editAvatarLoop });
               }
               throw e;
             })
@@ -901,7 +951,7 @@
               saveProfile(updated);
               closeAuxModal();
               if (activeScreen === "dashboard" && activeShell && activeShell.update) {
-                activeShell.update({ profile: { initials: updated.initials, portrait: updated.portrait, pid: updated.pid } });
+                activeShell.update({ profile: { initials: updated.initials, portrait: updated.portrait, pid: updated.pid, avatar_loop: updated.avatar_loop || null } });
               }
               banner("SOUL MARK UPDATED");
             })
@@ -911,6 +961,12 @@
         }
       }
     ]);
+    auxModalCleanup = function () {
+      if (editCamWidget && typeof editCamWidget.destroy === "function") {
+        editCamWidget.destroy();
+        editCamWidget = null;
+      }
+    };
   }
 
   function gotoDashboard(notice) {
@@ -1323,7 +1379,7 @@
     if (!v) return;
 
     if (boardCtrl && typeof boardCtrl.cancelPick === "function") boardCtrl.cancelPick();
-    if (boardCtrl && typeof boardCtrl.render === "function") boardCtrl.render(v, roster, portraits);
+    if (boardCtrl && typeof boardCtrl.render === "function") boardCtrl.render(v, roster, portraits, avatarLoops);
     syncLiveChrome();
     syncHoldOverlay(v);
 
@@ -1472,7 +1528,7 @@
             } else {
               firstView = false;
               if (boardCtrl && typeof boardCtrl.render === "function") {
-                boardCtrl.render(curView, roster, portraits);
+                boardCtrl.render(curView, roster, portraits, avatarLoops);
               }
               p = Promise.resolve();
             }
@@ -1514,6 +1570,7 @@
     curView = null;
     roster = {};
     portraits = {};
+    avatarLoops = {};
     acceptGate = window.NET && window.NET.genGate ? window.NET.genGate() : null;
     firstView = true;
     queue = [];
@@ -1558,7 +1615,8 @@
       fi: parsed.fi,
       li: parsed.li,
       portrait: validPortrait(profile.portrait) ? profile.portrait : 0,
-      pid: profile.pid
+      pid: profile.pid,
+      avatar_loop: profile.avatar_loop || null
     }).then(function (prof) {
       saveProfile(prof);
       return prof;
@@ -1637,6 +1695,7 @@
     if (m.type === "view") {
       if (m.roster) roster = m.roster;
       if (m.portraits) portraits = m.portraits;
+      if (m.avatar_loops) avatarLoops = m.avatar_loops;
       seizeInFlight = false;
       if (seizeInFlightTimer) { clearTimeout(seizeInFlightTimer); seizeInFlightTimer = null; }
 

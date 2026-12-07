@@ -197,6 +197,38 @@
       canvas.className = "ol-pixel";
       canvas.style.display = "block";
       var ctx = preparePixelCanvas(canvas, size, size);
+
+      var camMod = (typeof window !== "undefined" && window.OLMCameraAvatar)
+        || (typeof globalThis !== "undefined" && globalThis.OLMCameraAvatar) || null;
+      if (cfg.avatar_loop && camMod && typeof camMod.createLoopPlayer === "function") {
+        var lp = camMod.createLoopPlayer(cfg.avatar_loop);
+        if (lp) {
+          var isRed = Boolean(cfg.reducedMotion) || (typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+          var pOpts = cfg.veiled ? camMod.RENDER_OPTS.SHADE
+            : (cfg.claimed ? camMod.RENDER_OPTS.CLAIMED
+            : ((cfg.animate && !isRed) ? camMod.RENDER_OPTS.LIVE : camMod.RENDER_OPTS.REDUCED));
+          if (lp.renderFrame(ctx, 0, 0, size, size, Date.now(), pOpts)) {
+            canvas.__olmLoopPlayer = lp;
+            if (cfg.animate && !cfg.veiled && !cfg.claimed && !isRed && typeof setInterval === "function") {
+              var fps = Math.max(4, Math.min(8, Number(cfg.avatar_loop.fps) || 6));
+              var timerId = setInterval(function () {
+                if (!canvas.isConnected) {
+                  clearInterval(timerId);
+                  return;
+                }
+                try {
+                  lp.renderFrame(ctx, 0, 0, size, size, Date.now(), camMod.RENDER_OPTS.LIVE);
+                } catch (_) {
+                  clearInterval(timerId);
+                }
+              }, Math.round(1000 / fps));
+              canvas.__olmLoopTimer = timerId;
+            }
+            return canvas;
+          }
+        }
+      }
+
       if (!DecoArt || !DecoArt.Assets || typeof DecoArt.Assets.drawPortrait !== "function") {
         return canvas;
       }
@@ -731,6 +763,7 @@
         portraitIdx: isValidPortraitIdx(init.portraitIdx)
           ? init.portraitIdx
           : (isValidPortraitIdx(init.portrait) ? init.portrait : 0),
+        avatar_loop: init.avatar_loop || null,
         submitting: Boolean(init.submitting),
         entryError: String(init.entryError || ""),
         drawerOpen: Boolean(init.drawerOpen || init.incognito),
@@ -748,6 +781,8 @@
       var currentMetrics = null;
       var mainPortraitCells = [];
       var restorePortraitCells = [];
+      var camModalBackdrop = null;
+      var camWidget = null;
 
       function isEntryValid() {
         return /^[A-Z]{2}$/.test(st.initials) && isValidPortraitIdx(st.portraitIdx) && !st.submitting;
@@ -803,7 +838,11 @@
           '</div>' +
           '<canvas id="olm-desk-divider" class="ol-pixel" aria-hidden="true"></canvas>' +
           '<div class="olm-moat olm-shell-moat" style="display:flex;flex-direction:column;align-items:center;gap:4px;">' +
-            '<span class="ol-type-micro" style="color:#888888;text-align:center;width:100%;">CHOOSE A FACE</span>' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">' +
+              '<span class="ol-type-micro" style="color:#888888;">CHOOSE A FACE</span>' +
+              '<button id="olm-camera-trigger" type="button" class="ol-type-micro" ' +
+                'style="background:#000000;color:#FFFFFF;border:1px solid #FFFFFF;padding:2px 6px;cursor:pointer;line-height:1.2;">CAMERA 1-BIT</button>' +
+            '</div>' +
             '<div id="olm-portrait-grid" class="olm-shell-landing__face-grid" role="radiogroup" aria-label="Choose a Face"></div>' +
           '</div>' +
           '<p id="olm-entry-error" class="olm-moat olm-shell-moat ol-type-micro" style="margin:0;color:#FFFFFF;" role="alert" hidden></p>' +
@@ -1132,9 +1171,11 @@
         )) {
           mainPortraitCells = buildPortraitGrid(portraitGrid, st.portraitIdx, metrics.portraitPx, metrics.cellPx, metrics.gridGap, function (idx) {
             st.portraitIdx = idx;
+            st.avatar_loop = null;
             st.entryError = "";
+            if (camTriggerBtn) camTriggerBtn.textContent = "CAMERA 1-BIT";
             syncEntryControls();
-            if (typeof cb.onChange === "function") cb.onChange({ initials: st.initials, portraitIdx: st.portraitIdx });
+            if (typeof cb.onChange === "function") cb.onChange({ initials: st.initials, portraitIdx: st.portraitIdx, avatar_loop: null });
           });
         }
 
@@ -1160,7 +1201,8 @@
         var res = fn({
           fi: st.initials[0], li: st.initials[1],
           initials: st.initials[0] + "." + st.initials[1] + ".",
-          portrait: st.portraitIdx, portraitIdx: st.portraitIdx
+          portrait: st.portraitIdx, portraitIdx: st.portraitIdx,
+          avatar_loop: st.avatar_loop || null
         });
         if (res && typeof res.then === "function") {
           res.then(
@@ -1238,6 +1280,48 @@
       initialsInput.addEventListener("keydown", function (e) {
         if (e.key === "Enter") { e.preventDefault(); handleEnterSubmit(); }
       });
+      var camTriggerBtn = section.querySelector("#olm-camera-trigger");
+      function closeCamModal() {
+        try {
+          if (camWidget && typeof camWidget.destroy === "function") camWidget.destroy();
+        } finally {
+          camWidget = null;
+          if (camModalBackdrop && camModalBackdrop.parentNode) {
+            camModalBackdrop.parentNode.removeChild(camModalBackdrop);
+          }
+          camModalBackdrop = null;
+        }
+      }
+      if (camTriggerBtn) {
+        if (st.avatar_loop) camTriggerBtn.textContent = "CAMERA LOOP ✓";
+        camTriggerBtn.addEventListener("click", function () {
+          var camMod = (typeof window !== "undefined" && window.OLMCameraAvatar) || null;
+          if (!camMod || typeof camMod.mountCaptureWidget !== "function") {
+            st.entryError = "CAMERA UNAVAILABLE — PICK A FACE";
+            syncEntryControls();
+            return;
+          }
+          closeCamModal();
+          camModalBackdrop = doc.createElement("div");
+          camModalBackdrop.className = "olm-cam-backdrop";
+          var modalSlot = doc.createElement("div");
+          camModalBackdrop.appendChild(modalSlot);
+          section.appendChild(camModalBackdrop);
+          camWidget = camMod.mountCaptureWidget(modalSlot, {
+            mode: "modal",
+            allowArterial: false,
+            onUseLoop: function (lp) {
+              st.avatar_loop = lp || null;
+              if (camTriggerBtn) camTriggerBtn.textContent = st.avatar_loop ? "CAMERA LOOP ✓" : "CAMERA 1-BIT";
+              closeCamModal();
+              syncEntryControls();
+            },
+            onFallback: function () { closeCamModal(); },
+            onCancel: function () { closeCamModal(); }
+          });
+        });
+      }
+
       enterBtn.addEventListener("click", handleEnterSubmit);
       restoreTrigger.addEventListener("click", function () {
         st.drawerOpen = true;
@@ -1328,6 +1412,7 @@
         destroy: function () {
           if (destroyed) return;
           destroyed = true;
+          closeCamModal();
           doc.removeEventListener("keydown", handleKeyDown);
           if (section.parentNode === container) container.removeChild(section);
         }
@@ -1639,7 +1724,7 @@
       function syncProfileSeal() {
         var budget = DASH_BUDGETS[vp.tier] || DASH_BUDGETS["standard-mobile"];
         sealPortraitWrap.innerHTML = "";
-        sealPortraitWrap.appendChild(renderPortraitCanvas(state.profile.portrait, budget.portraitScale, { doc: doc, veiled: false }, helpers));
+        sealPortraitWrap.appendChild(renderPortraitCanvas(state.profile.portrait, budget.portraitScale, { doc: doc, veiled: false, avatar_loop: state.profile.avatar_loop || null, animate: true }, helpers));
         sealMono.textContent = state.profile.initials || "A.K.";
         if (state.profile.pid) {
           sealPidBtn.hidden = false;
@@ -3427,12 +3512,13 @@
 
         youPortraitEl.style.width = pPx + "px";
         youPortraitEl.style.height = pPx + "px";
-        var pSig = portraitIdx + ":" + pScale + ":" + (claimed ? "1" : "0") + ":" + (assetsReady ? "1" : "0");
+        var youLoop = (ys && ys.avatar_loop) || null;
+        var pSig = portraitIdx + ":" + pScale + ":" + (claimed ? "1" : "0") + ":" + (assetsReady ? "1" : "0") + ":" + (youLoop && youLoop.bits ? youLoop.bits.slice(0, 16) : "");
         if (pSig !== lastYouPortraitSig) {
           lastYouPortraitSig = pSig;
           while (youPortraitEl.firstChild) youPortraitEl.removeChild(youPortraitEl.firstChild);
-          if (DecoArt && DecoArt.Assets) {
-            youPortraitEl.appendChild(renderPortraitCanvas(portraitIdx, pScale, { doc: doc, claimed: claimed }, helpers));
+          if (youLoop || (DecoArt && DecoArt.Assets)) {
+            youPortraitEl.appendChild(renderPortraitCanvas(portraitIdx, pScale, { doc: doc, claimed: claimed, avatar_loop: youLoop, animate: true }, helpers));
           }
         }
 

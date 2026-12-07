@@ -7539,10 +7539,12 @@
           warnPluginOnce("OLMRitualChamberLoad.getEyeMod", errC);
           eyeMod = null;
         }
-      } else if (r.type !== "CHAMBER_LOAD" && global && global.OLMRitualOccultPack && typeof global.OLMRitualOccultPack.getEyeMod === "function") {
+      } else if (r.type !== "CHAMBER_LOAD" && global && global.OLMRitualOccultPack && typeof global.OLMRitualOccultPack.getEyeMod === "function" && (typeof global.OLMRitualOccultPack.supports !== "function" || global.OLMRitualOccultPack.supports(r.type))) {
         try {
           var safePay = sanitizePrivatePayload(r.type, r.payload, priv.isCaster);
-          eyeMod = global.OLMRitualOccultPack.getEyeMod(r.type, r.tNorm, safePay, lastAnchorsById) || null;
+          var baseAdapter = buildAdapterFor("match", geom, lastAnchorsById);
+          var basePluginGeom = baseAdapter.getGeometry();
+          eyeMod = global.OLMRitualOccultPack.getEyeMod(r.type, r.tNorm, basePluginGeom, lastAnchorsById, safePay) || null;
         } catch (errO) {
           warnPluginOnce("OLMRitualOccultPack.getEyeMod:" + r.type, errO);
           eyeMod = null;
@@ -7673,7 +7675,7 @@
       }
 
       // Track 3 Frozen Optional Hook: window.OLMRitualOccultPack.render(ritualType, ctx, geom, anchorsById, payload, tNorm, opts)
-      if (!pluginHandled && r.type !== "CHAMBER_LOAD" && global && global.OLMRitualOccultPack && typeof global.OLMRitualOccultPack.render === "function") {
+      if (!pluginHandled && r.type !== "CHAMBER_LOAD" && global && global.OLMRitualOccultPack && typeof global.OLMRitualOccultPack.render === "function" && (typeof global.OLMRitualOccultPack.supports !== "function" || global.OLMRitualOccultPack.supports(r.type))) {
         try {
           var sanitizedPay = sanitizePrivatePayload(r.type, r.payload, priv.isCaster);
           var occultOpts = {

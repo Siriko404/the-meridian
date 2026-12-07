@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 
 from social_roulette.engine.state import player_by_id
 from social_roulette.online import storage
+from social_roulette.online import avatar_loop as _av
 from social_roulette.online.room import Room, IllegalAction
 
 app = FastAPI()
@@ -118,7 +119,7 @@ def _strip_pids(obj):
 
 # ---- identity endpoints (spec 2026-07-11 §2) — pure (status, body) helpers, thin routes ----
 
-def papers_create(fi, li, portrait, preferred_pid=None):
+def papers_create(fi, li, portrait, preferred_pid=None, avatar_loop=None):
     fi, li = str(fi or "").strip().upper(), str(li or "").strip().upper()
     if not (len(fi) == 1 and fi.isalpha() and len(li) == 1 and li.isalpha()):
         return 400, {"msg": "two letters make a monogram"}
@@ -128,15 +129,19 @@ def papers_create(fi, li, portrait, preferred_pid=None):
         return 400, {"msg": "papers need a face"}
     if not 0 <= portrait <= 11:
         return 400, {"msg": "papers need a face"}
+    try:
+        loop = _av.validate_avatar_loop(avatar_loop)
+    except ValueError as e:
+        return 400, {"msg": str(e)}
     cand = str(preferred_pid or "").strip().upper()
     if cand and cand in PROFILES:
         cand = None
-    p = storage.create_profile(fi + "." + li + ".", portrait, preferred_pid=cand)
+    p = storage.create_profile(fi + "." + li + ".", portrait, preferred_pid=cand, avatar_loop=loop)
     PROFILES[p["pid"]] = p
     return 200, p
 
 
-def papers_update(pid, fi, li, portrait):
+def papers_update(pid, fi, li, portrait, avatar_loop=storage._UNSET):
     pid = str(pid or "").strip().upper()
     if pid not in PROFILES:
         return 404, {"code": "MARK_NOT_FOUND", "msg": "no such mark"}
@@ -149,7 +154,12 @@ def papers_update(pid, fi, li, portrait):
         return 400, {"msg": "choose a face"}
     if not 0 <= portrait <= 11:
         return 400, {"msg": "choose a face"}
-    p = storage.update_profile(pid, fi + "." + li + ".", portrait)
+    if avatar_loop is not storage._UNSET:
+        try:
+            avatar_loop = _av.validate_avatar_loop(avatar_loop)
+        except ValueError as e:
+            return 400, {"msg": str(e)}
+    p = storage.update_profile(pid, fi + "." + li + ".", portrait, avatar_loop=avatar_loop)
     if not p:
         return 404, {"code": "MARK_NOT_FOUND", "msg": "no such mark"}
     PROFILES[pid] = p
@@ -628,9 +638,20 @@ def _portraits(lb):
     return out
 
 
+def _avatar_loops(lb):
+    out = {}
+    for m in lb.members:
+        if m["seat"] is not None:
+            lp = _av.sanitize_avatar_loop(PROFILES.get(m["pid"], {}).get("avatar_loop"))
+            if lp is not None:
+                out[m["seat"]] = lp
+    return out
+
+
 async def _broadcast_views(lb, payloads=None, *, events=True, only_seats=None):
     roster = _roster(lb)
     portraits = _portraits(lb)
+    avatar_loops = _avatar_loops(lb)
     vote = None
     if lb.cold and lb.room is not None:      # the ready-vote tally rides the message —
         vote = {"cold": True,                # it is lobby knowledge, not room knowledge
@@ -647,7 +668,8 @@ async def _broadcast_views(lb, payloads=None, *, events=True, only_seats=None):
                     "events": lb.room.events_for(m["seat"]) if events else [],
                     **lb.room.view(m["seat"]),
                 }
-            out = {"type": "view", "roster": roster, "portraits": portraits, **p}
+            out = {"type": "view", "roster": roster, "portraits": portraits,
+                   "avatar_loops": avatar_loops, **p}
             if vote:
                 out["hold_vote"] = vote
             await _send(m["ws"], out)
@@ -691,6 +713,7 @@ async def _lobby_state(lb):
     seats = lb.seats
     members = [{"name": m["name"], "portrait": m["portrait"], "seat": m["seat"],
                 "host": m["host"], "ready": m.get("ready", False),
+                "avatar_loop": _av.sanitize_avatar_loop(PROFILES.get(m["pid"], {}).get("avatar_loop")),
                 "tutorial_vote": bool(m.get("tutorial_vote", False))} for m in snap]
     all_ready = all(m.get("ready") for m in snap)
     tutorial_votes = sum(1 for m in snap if m.get("tutorial_vote"))
@@ -737,7 +760,8 @@ async def papers_post(body: dict, request: Request):
     if not (_allow(("make", _caller(request)), 10, 3600) and _allow(("make", "*"), 300, 3600)):
         return JSONResponse({"msg": "too many marks issued, try later"}, status_code=429)
     st, out = papers_create(body.get("fi"), body.get("li"), body.get("portrait"),
-                            preferred_pid=body.get("pid"))
+                            preferred_pid=body.get("pid"),
+                            avatar_loop=body.get("avatar_loop"))
     return JSONResponse(out, status_code=st)
 
 
@@ -746,7 +770,9 @@ async def papers_post(body: dict, request: Request):
 async def papers_patch(body: dict, request: Request):
     if not _allow(("look", _caller(request)), 30, 60):
         return JSONResponse({"msg": "slow down"}, status_code=429)
-    st, out = papers_update(body.get("pid"), body.get("fi"), body.get("li"), body.get("portrait"))
+    av_loop = body["avatar_loop"] if "avatar_loop" in body else storage._UNSET
+    st, out = papers_update(body.get("pid"), body.get("fi"), body.get("li"), body.get("portrait"),
+                            avatar_loop=av_loop)
     return JSONResponse(out, status_code=st)
 
 
@@ -1502,8 +1528,10 @@ async def ws(ws: WebSocket):
                     seizer_payload = {"events": lb.room.events_for(seat), **lb.room.view(seat)}
                     roster = _roster(lb)
                     portraits = _portraits(lb)
+                    avatar_loops = _avatar_loops(lb)
                     _persist(lb)
-                await _send(ws, {"type": "view", "roster": roster, "portraits": portraits, **seizer_payload})
+                await _send(ws, {"type": "view", "roster": roster, "portraits": portraits,
+                                 "avatar_loops": avatar_loops, **seizer_payload})
                 _schedule_deadline(lb)
 
             elif t in ("special", "warrant_take") \

@@ -13,6 +13,7 @@ import re
 import secrets
 import time
 from pathlib import Path
+from . import avatar_loop as _av
 
 DATA_DIR = Path(os.environ.get("SR_DATA_DIR") or Path(__file__).parent / "data")
 
@@ -47,6 +48,8 @@ def load_profiles():
                 try:
                     p = json.loads(line)
                     if isinstance(p, dict) and "pid" in p:
+                        if "avatar_loop" in p:
+                            p["avatar_loop"] = _av.sanitize_avatar_loop(p["avatar_loop"])
                         out[p["pid"]] = p
                 except json.JSONDecodeError:
                     continue
@@ -54,14 +57,17 @@ def load_profiles():
 
 
 PID_RE = re.compile(r"^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$")
+_UNSET = object()
 
 
-def create_profile(initials, portrait, preferred_pid=None):
+def create_profile(initials, portrait, preferred_pid=None, avatar_loop=None):
     profs = load_profiles()
     cand = str(preferred_pid or "").strip().upper()
     pid = cand if (cand and PID_RE.fullmatch(cand) and cand not in profs) else issue_pid(existing=profs)
     p = {"pid": pid, "initials": initials,
          "portrait": int(portrait), "created": time.time()}
+    if avatar_loop is not None:
+        p["avatar_loop"] = avatar_loop
     path = _profiles_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a", encoding="utf-8") as f:
@@ -69,7 +75,7 @@ def create_profile(initials, portrait, preferred_pid=None):
     return p
 
 
-def update_profile(pid, initials, portrait):
+def update_profile(pid, initials, portrait, avatar_loop=_UNSET):
     profs = load_profiles()
     pid = str(pid or "").strip().upper()
     existing = profs.get(pid)
@@ -77,6 +83,9 @@ def update_profile(pid, initials, portrait):
         return None
     p = {"pid": pid, "initials": initials, "portrait": int(portrait),
          "created": existing.get("created", time.time()), "updated": time.time()}
+    loop = existing.get("avatar_loop") if avatar_loop is _UNSET else avatar_loop
+    if loop is not None:
+        p["avatar_loop"] = loop
     path = _profiles_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a", encoding="utf-8") as f:

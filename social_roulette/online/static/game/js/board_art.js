@@ -2097,28 +2097,45 @@
       // Layer 3: Portrait Well Obsidian Mat (>= 2px per side)
       fillRectInt(ctx, wellX, wellY, wellSize, wellSize, PALETTE.ABYSS);
 
-      // Layer 4: Integer-Scaled JJ99 Noir Portrait via DecoArt.Assets
-      var srcImg = resolvePortraitSheet(o);
-      var col = seat.portraitIndex % 4;
-      var row = (seat.portraitIndex / 4) | 0;
-      var sx = col * 36;
-      var sy = row * 36;
+      // Layer 4: Animated 1-Bit Camera Loop (Track 4) or Integer-Scaled JJ99 Noir Portrait
+      var camMod = (typeof window !== "undefined" && window.OLMCameraAvatar)
+        || (typeof globalThis !== "undefined" && globalThis.OLMCameraAvatar) || null;
+      var seatLoop = (o.avatarLoops && (o.avatarLoops[seat.id] || o.avatarLoops[String(seat.id)])) || null;
+      var loopPlayer = (camMod && seatLoop && typeof camMod.createLoopPlayer === "function")
+        ? camMod.createLoopPlayer(seatLoop) : null;
+      var loopRendered = false;
+      if (loopPlayer) {
+        var rOpts = seat.base === "SHADE" ? camMod.RENDER_OPTS.SHADE
+          : (seat.base === "FALLEN" ? camMod.RENDER_OPTS.CLAIMED
+          : (o.reducedMotion ? camMod.RENDER_OPTS.REDUCED : camMod.RENDER_OPTS.LIVE));
+        var nowTick = (typeof o.phaseMs === "number" && isFinite(o.phaseMs)) ? o.phaseMs : Date.now();
+        loopRendered = Boolean(loopPlayer.renderFrame(ctx, portX, portY, pSize, pSize, nowTick, rOpts));
+        if (loopRendered) portraitReady = true;
+      }
 
-      if (seat.base === "SHADE") {
-        var shadeSheet = getShadePortraitSheet(srcImg);
-        if (shadeSheet) {
+      if (!loopRendered) {
+        var srcImg = resolvePortraitSheet(o);
+        var col = seat.portraitIndex % 4;
+        var row = (seat.portraitIndex / 4) | 0;
+        var sx = col * 36;
+        var sy = row * 36;
+
+        if (seat.base === "SHADE") {
+          var shadeSheet = getShadePortraitSheet(srcImg);
+          if (shadeSheet) {
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(shadeSheet, sx, sy, 36, 36, portX, portY, pSize, pSize);
+            portraitReady = true;
+          } else {
+            drawGeometricBustFallback(ctx, portX, portY, pSize, scale, PALETTE.ASH_MID);
+          }
+        } else if (isImageDrawable(srcImg)) {
           ctx.imageSmoothingEnabled = false;
-          ctx.drawImage(shadeSheet, sx, sy, 36, 36, portX, portY, pSize, pSize);
+          ctx.drawImage(srcImg, sx, sy, 36, 36, portX, portY, pSize, pSize);
           portraitReady = true;
         } else {
-          drawGeometricBustFallback(ctx, portX, portY, pSize, scale, PALETTE.ASH_MID);
+          drawGeometricBustFallback(ctx, portX, portY, pSize, scale, PALETTE.STARK);
         }
-      } else if (isImageDrawable(srcImg)) {
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(srcImg, sx, sy, 36, 36, portX, portY, pSize, pSize);
-        portraitReady = true;
-      } else {
-        drawGeometricBustFallback(ctx, portX, portY, pSize, scale, PALETTE.STARK);
       }
 
       // Layer 5: Portrait Well Overlays
@@ -2126,13 +2143,13 @@
         drawFadingWellAccents(ctx, wellX, wellY, wellSize, dim, seat, o);
       } else if (seat.base === "FALLEN") {
         // Pure 1-bit Bayer 4x4 62.5% (10/16) #000000 mourning shroud
-        applyBayer4Shroud(ctx, portX, portY, pSize, pSize, 10);
+        if (!loopRendered) applyBayer4Shroud(ctx, portX, portY, pSize, pSize, 10);
         // Critique HIGH-5: Symmetric 4x4 #000000 halo + 2x2 #C8102E diagonal verdict slash
         bresenhamBrush(ctx, slashEndpoints.x0, slashEndpoints.y0, slashEndpoints.x1, slashEndpoints.y1, PALETTE.ABYSS, 4, -1);
         bresenhamBrush(ctx, slashEndpoints.x0, slashEndpoints.y0, slashEndpoints.x1, slashEndpoints.y1, PALETTE.ARTERIAL, 2, 0);
       } else if (seat.base === "SHADE") {
         // Pure 1-bit Bayer 4x4 25% (4/16) #000000 veil (0% #FFFFFF, 0% #C8102E)
-        applyBayer4Shroud(ctx, portX, portY, pSize, pSize, 4);
+        if (!loopRendered) applyBayer4Shroud(ctx, portX, portY, pSize, pSize, 4);
         // Critique HIGH-6: Unified 9x9 SHADE mask; never occlude 1x or duplicate renderBoard badges
         var wantInWellShade = o.showInWellShadeMark != null
           ? Boolean(o.showInWellShadeMark)
@@ -4019,6 +4036,7 @@
           phaseMs: opts.phaseMs,
           reducedMotion: opts.reducedMotion,
           portraitImage: opts.portraitImage,
+          avatarLoops: opts.avatarLoops || state.avatarLoops || null,
           decoArt: opts.decoArt,
           fromRenderBoard: true,
           viewportW: geom.width,

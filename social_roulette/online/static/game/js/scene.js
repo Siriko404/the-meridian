@@ -580,6 +580,7 @@
     var curView = null;
     var curRoster = null;
     var curPortraits = null;
+    var curAvatarLoops = null;
     var portraitImage = null;
     var lastBoardResult = null;
     var activeCallouts = Object.create(null); // String(seatId) -> { text, kind, expiresAt }
@@ -1225,6 +1226,8 @@
             cameraOffset: cam,
             decoArt: DecoArt,
             portraitImage: portraitImage,
+            avatarLoops: curAvatarLoops,
+            phaseMs: Date.now(),
             reducedMotion: isReducedMotion(),
             excludeSelf: isDomYouActive(),
             dockSelfRect: lastYouDockRect,
@@ -1490,11 +1493,12 @@
         renderFrameSync();
       },
 
-      render: function (view, roster, portraits) {
+      render: function (view, roster, portraits, avatarLoops) {
         if (destroyed) return;
         curView = view || curView;
         if (roster !== undefined) curRoster = roster;
         if (portraits !== undefined) curPortraits = portraits;
+        if (avatarLoops !== undefined) curAvatarLoops = avatarLoops;
         latchPhaseTimer(curView);
         rebuildGeometry();
         renderFrameSync();
